@@ -13,7 +13,7 @@ The closed **Filter by First Letter** card retains its label, current selection,
 - `flutter analyze` — passed, no issues.
 - `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-mobile-with-youtube.ps1` — passed. The key was not printed.
 - ADB confirmed `emulator-5556` is the phone and `emulator-5554` is the TV. On `emulator-5556`, `am force-stop com.koke.mobile`, `install -r`, and `monkey -p com.koke.mobile 1` succeeded. `pidof` and `topResumedActivity` confirmed that the phone app reopened.
-- Live phone review confirmed the closed field (historical screenshot excluded from public repository), open alphabet sheet (historical screenshot excluded from public repository), and Z-filtered results (historical screenshot excluded from public repository). The TV app was not touched.
+- Live phone review confirmed the closed field, open alphabet sheet, and Z-filtered results. The TV app was not touched.
 
 ## Changed files
 
@@ -22,9 +22,6 @@ The closed **Filter by First Letter** card retains its label, current selection,
 - `PROJECT_STATUS.md`
 - `CHANGELOG.md`
 - `docs/99-SONGBOOK-ALPHABET-SHEET.md`
-- `docs/screenshots/songbook-alphabet-closed.png`
-- `docs/screenshots/songbook-alphabet-sheet.png`
-- `docs/screenshots/songbook-alphabet-selected.png`
 
 ## Build artifact and limits
 

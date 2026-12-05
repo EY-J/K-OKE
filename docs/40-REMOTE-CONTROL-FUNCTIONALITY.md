@@ -26,25 +26,25 @@ The [official YouTube IFrame API](https://developers.google.com/youtube/iframe_a
 
 ## Build and automated validation
 
-`flutter analyze --no-pub`: PASS, no issues after the final test-panel guard. `flutter test --no-pub -r compact`: PASS, 65 tests. Focused tests cover rapid Play/Pause guard, seek bounds, delayed acknowledgment after a song transition, Stop retaining upcoming songs, Replay after a natural end, and SQLite checkpoint restore. `tv_app/.\gradlew.bat :app:assembleDebug --offline --quiet`: PASS after the final TV changes. `tools/build-mobile-with-youtube.ps1`: PASS after the final mobile change with the existing Git-ignored key configuration; its output did not disclose the key. Both debug APKs were installed with `adb install -r`, without uninstalling or clearing app data. The final phone APK re-paired successfully and displayed Bahay Kubo as the TV's current video; final phone state (historical screenshot excluded from public repository). TV: `emulator-5554`; phone: `emulator-5556`.
+`flutter analyze --no-pub`: PASS, no issues after the final test-panel guard. `flutter test --no-pub -r compact`: PASS, 65 tests. Focused tests cover rapid Play/Pause guard, seek bounds, delayed acknowledgment after a song transition, Stop retaining upcoming songs, Replay after a natural end, and SQLite checkpoint restore. `tv_app/.\gradlew.bat :app:assembleDebug --offline --quiet`: PASS after the final TV changes. `tools/build-mobile-with-youtube.ps1`: PASS after the final mobile change with the existing Git-ignored key configuration; its output did not disclose the key. Both debug APKs were installed with `adb install -r`, without uninstalling or clearing app data. The final phone APK re-paired successfully and displayed Bahay Kubo as the TV's current video; final phone state. TV: `emulator-5554`; phone: `emulator-5556`.
 
 ## Paired-emulator results
 
 | Check | Result | Evidence |
 | --- | --- | --- |
 | QR pairing and authenticated control | PASS | Existing `pair-emulators.ps1` completed; phone showed connected and TV displayed Harana Totoy Bibo. A transient TV server startup failure after install required Activity relaunch before pairing. |
-| Search-only result and Play Now | PASS | Searching `Totoy` showed approved Totoy Bibo and filtered live karaoke results without permanent song numbers. Play Now displayed the actual YouTube video on TV. Phone search (historical screenshot excluded from public repository), TV frame (historical screenshot excluded from public repository). |
+| Search-only result and Play Now | PASS | Searching `Totoy` showed approved Totoy Bibo and filtered live karaoke results without permanent song numbers. Play Now displayed the actual YouTube video on TV. Phone search, TV frame. |
 | Play/Pause and repeated presses | PASS | TV status changed from playing at 0:21 to paused; rapid extra taps left a single paused state, and a subsequent tap resumed playback at 0:27. |
 | Seek forward and backward | PASS | While paused, `+10s` changed 1:17 to 1:27; `-10s` changed 1:27 back to 1:17. |
 | Replay current song | PASS | Replay from paused 1:17 restarted Totoy Bibo and returned TV status to playing at 0:04. |
 | Replay after natural completion | PASS | Totoy Bibo ended naturally and the phone showed `Last completed: Totoy Bibo`; Replay last song loaded it again and showed playing at 0:07. |
-| Next during playback | PASS | With Zombie queued, Next replaced Totoy Bibo with the approved KaraokeyTV Zombie video. The phone showed Zombie playing at 0:00/5:31 and the upcoming queue became empty. Before (historical screenshot excluded from public repository), after (historical screenshot excluded from public repository). |
-| Stop with upcoming song | PASS | With Zombie active and Bahay Kubo upcoming, Stop removed active playback while the phone still showed `PHONE QUEUE (1)` and Bahay Kubo. Stop result (historical screenshot excluded from public repository). |
+| Next during playback | PASS | With Zombie queued, Next replaced Totoy Bibo with the approved KaraokeyTV Zombie video. The phone showed Zombie playing at 0:00/5:31 and the upcoming queue became empty. Before, after. |
+| Stop with upcoming song | PASS | With Zombie active and Bahay Kubo upcoming, Stop removed active playback while the phone still showed `PHONE QUEUE (1)` and Bahay Kubo. Stop result. |
 | Clear upcoming | PASS | Clear upcoming changed `PHONE QUEUE (1)` to `PHONE QUEUE (0)` without changing the approved catalog or pairing. |
-| Temporary TV control-link loss | PASS | During Bahay Kubo playback, TV's Test reconnect action dropped and restored the control link. TV reported one recovered session and continued displaying lyric frames; phone returned to connected with Bahay Kubo current. TV after recovery (historical screenshot excluded from public repository). |
+| Temporary TV control-link loss | PASS | During Bahay Kubo playback, TV's Test reconnect action dropped and restored the control link. TV reported one recovered session and continued displaying lyric frames; phone returned to connected with Bahay Kubo current. TV after recovery. |
 | Phone process exit and relaunch | PARTIAL | Returning the phone to Android Home and relaunching it required a fresh QR handshake. Existing pairing helper restored connection without clearing data; phone then displayed TV's current Zombie playback. Automatic re-pair across complete process exit is not implemented. |
 | Commands during loading and rapid transition | NOT TESTED on emulator | Controller unit tests cover delayed acknowledgments and the one-command guard. A live loading-window race was not captured reliably. |
-| Video frames and timed lyrics | PASS | TV screenshots show Harana Totoy Bibo and Ang Karaoke Kho Bahay Kubo frames, including Bahay Kubo timed lyrics. Bahay Kubo frame (historical screenshot excluded from public repository). |
+| Video frames and timed lyrics | PASS | TV screenshots show Harana Totoy Bibo and Ang Karaoke Kho Bahay Kubo frames, including Bahay Kubo timed lyrics. Bahay Kubo frame. |
 | Audible output in this Phase 5 run | NOT VERIFIED | Visible video and `playing` status alone do not prove sound. Earlier Phase 4.1 human-confirmed audio is recorded in that phase's report, not reused as Phase 5 evidence. |
 | Physical Android TV | NOT TESTED | No physical device was available through ADB for this run. |
 

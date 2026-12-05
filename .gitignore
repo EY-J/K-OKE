@@ -40,6 +40,8 @@ google-services.json
 *.tmp
 *.bak
 *.before-*
+*.avd/
+emulator-data/
 
 # Flutter / Dart
 .dart_tool/
@@ -70,8 +72,7 @@ private_media/
 mobile_app/assets/songbook/platinum-p59-v1.json
 release-candidate/
 
-# Historical captures are retained locally, but require individual publication review.
-docs/screenshots/*.png
-!docs/screenshots/mobile-responsive-home-412x914.png
-!docs/screenshots/global-ui-light-songbook.png
+# Documentation captures are not part of the source repository.
+docs/screenshots/
 docs/phase4-*.png
+docs/*screenshot*.png

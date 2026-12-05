@@ -1,5 +1,7 @@
 # Phase 11F.3 — GitHub source publication and device-acceptance pre-release
 
+> Historical publication record. Phase 11G removed the two Phone screenshots and the local screenshot inventory from the current source tree. The pre-release APK assets and this report's original publication facts remain unchanged. See [the cleanup report](111-PHASE-11G-REPOSITORY-CLEANUP.md).
+
 **Date:** 2026-12-05<br>
 **Status:** Source and pre-release published; physical-device acceptance pending.
 
@@ -9,7 +11,7 @@ The owner supplied the Platinum Volume 59 catalog source and explicitly authoriz
 
 The initial reviewed source commit is [`aa8fc15c12f78e57f7d87acd99b2c7433a2053e0`](https://github.com/EY-J/K-OKE/commit/aa8fc15c12f78e57f7d87acd99b2c7433a2053e0) on `main`. It contains 365 selected files: Android Phone and TV source/tests/resources, build and catalog tools, shared historical documentation, and project documents. `platinum-p59-v2.json` is the only included Songbook catalog. It is the Flutter asset declared in `mobile_app/pubspec.yaml`; its exact bytes and SHA-256 match the asset embedded in the existing Phone release APK. A fresh source clone therefore contains the complete catalog required by the Phone build.
 
-Exactly two previously reviewed Phone screenshots are included: `docs/screenshots/mobile-responsive-home-412x914.png` and `docs/screenshots/global-ui-light-songbook.png`. The other 228 historical screenshots, source PDF, old v1 catalog, local API/signing credentials, private keys, build outputs, and release APKs are excluded from Git. The unsupported local iOS scaffold remains untracked and was not deleted. Links in published documents to excluded screenshots were repaired; the staged tree had zero missing relative links.
+At initial publication, two reviewed Phone images were included; Phase 11G later removed them from the current source tree. The other historical captures, source PDF, old v1 catalog, local API/signing credentials, private keys, build outputs, and release APKs were excluded from Git. The unsupported local iOS scaffold remained untracked and was not deleted. The original staged tree had zero missing relative links.
 
 Before committing, `git diff --cached --check` passed. The staged file list had no disallowed APK, PDF, keystore, credential, or extra screenshot paths. A high-confidence token/private-key literal scan found no matches. The public remote was empty before the normal `main` push; no force push or visibility change occurred. The previously unused annotated tag `koke-2026.12.05-rc1` points to the initial source commit.
 

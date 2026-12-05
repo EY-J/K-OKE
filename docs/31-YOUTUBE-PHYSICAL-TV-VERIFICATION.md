@@ -30,7 +30,7 @@ Both APK timestamps follow the newest relevant source edits. These are existing 
 | Phone disconnection/reconnection | **BLOCKED** | TV **Test reconnect** or temporary phone link loss followed by restored connected status. |
 | Playback after reconnection | **BLOCKED** | Observe picture/audio and phone commands after control link resumes. |
 
-**Physical screenshots:** none. Existing `docs/screenshots/yt011-*` files are emulator evidence only. **Physical logcat errors:** not available because no physical TV was connected; absence of a log is not evidence of an error-free run.
+**Physical visual evidence:** none; only emulator observations were recorded. **Physical logcat errors:** not available because no physical TV was connected; absence of a log is not evidence of an error-free run.
 
 ## Installation and test procedure when devices are available
 

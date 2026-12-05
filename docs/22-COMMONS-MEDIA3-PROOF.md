@@ -35,7 +35,6 @@ The initial Media3 request was unbounded. Wikimedia returned HTTP 429 and `Retry
 | Pairing and generated phone tone regression | NOT TESTED | Existing code retained and both APK builds pass; new runtime regression was not yet run. |
 | Physical Android TV | BLOCKED | No physical stick available in this session. Model, firmware, HDMI audio, D-pad, decoder, and network path remain untested. |
 
-Screenshots: TV home and pairing QR (historical screenshot excluded from public repository), initial generic Media3 HTTP failure (historical screenshot excluded from public repository), post-retry HTTP 429 message (historical screenshot excluded from public repository).
 
 ## Build and installation
 

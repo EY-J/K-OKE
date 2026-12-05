@@ -40,7 +40,7 @@ The debug review UI now shows pending title, channel, thumbnail when available, 
 | Flutter analysis and tests | PASS: no analysis issues; all 39 tests pass |
 | Mobile and TV debug builds | PASS: final mobile APK and unchanged TV Gradle debug APK build |
 
-Screenshots: approved browse with OPM and song 0001 (historical screenshot excluded from public repository), plain Zombie empty result (historical screenshot excluded from public repository), plain Totoy Bibo result (historical screenshot excluded from public repository), queued song 0001 (historical screenshot excluded from public repository), TV player (historical screenshot excluded from public repository), and debug discovery controls (historical screenshot excluded from public repository). The debug screenshot shows the entry point; a real pending-candidate review form and live API response were not captured. No new song or video was approved in Phase 3.
+The recorded UI observations covered OPM browsing, song 0001, a plain Zombie search with no result, a plain Totoy Bibo result, queueing, TV playback, and debug discovery controls. A real pending-candidate review form and live API response were not verified. No new song or video was approved in Phase 3.
 
 ## Changed files
 

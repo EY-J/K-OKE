@@ -19,7 +19,7 @@ For a new ChatGPT or coding session, start with the [current project context](do
 - [Repository map](#repository-map)
 - [Developer setup and debug builds](#developer-setup-and-debug-builds)
 - [Release record and signing](#release-record-and-signing)
-- [Screenshots and documentation](#screenshots-and-documentation)
+- [Documentation](#documentation)
 - [Verification and publication limits](#verification-and-publication-limits)
 
 ## Features and app roles
@@ -72,6 +72,8 @@ The checked release APKs target Android API 36. The phone requires Android **7.0
 ## Install and use K-OKE
 
 The signed APKs are build outputs and are **not committed to this source repository**. Download both assets from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.05-rc1), verify them against its `SHA256SUMS.txt`, and follow [phone installation](docs/04-PHONE-INSTALLATION.md), [TV installation](docs/05-TV-INSTALLATION.md), then [connection and PIN instructions](docs/06-CONNECTION-GUIDE.md). The [user guide](docs/07-USER-GUIDE.md) covers Discover, karaoke search, Songbook, My Library, Queue, Remote and Stage Mode. Do not clear app data or uninstall an existing installation as a routine update; a debug-signed app cannot be replaced in place by a differently signed release APK.
+
+For a Xiaomi Mi TV Stick, install **Send files to TV** on the phone and stick, choose **Receive** on the stick, then send the verified TV APK from the phone. Open the transferred APK on the stick and approve Android's installation prompt for the app opening it. Keep the phone and stick on the same reachable Wi-Fi for pairing; see the [TV installation guide](docs/05-TV-INSTALLATION.md) for the complete steps and signing/update cautions.
 
 ## Troubleshooting
 
@@ -169,15 +171,11 @@ Android emulators require an ADB bridge from host `tcp:18766` to the TV's WSS po
 
 The authoritative logo is [`mobile_app/assets/branding/K-OKE.png`](mobile_app/assets/branding/K-OKE.png). Regenerate launcher icons and the Android TV banner with `tools/generate-branding.ps1` only when the original artwork changes. Mobile colors and theme persistence live in `mobile_app/lib/koke_theme.dart`; the TV join layout is in `MainActivity.kt`. The current TV join screen uses the live QR/PIN, a count-only phone panel, and D-pad actions; it does not show individual participant IDs. See [the TV UI report](docs/78-MINIMALIST-TV-JOIN-SHARED-SESSION.md).
 
-## Screenshots and documentation
+## Documentation
 
-| Recorded phone Home | Recorded phone Songbook |
-| --- | --- |
-| ![K-OKE Home with search, navigation and Discover](docs/screenshots/mobile-responsive-home-412x914.png) | ![K-OKE Songbook with categories and numbered songs](docs/screenshots/global-ui-light-songbook.png) |
+The repository uses written guides and tutorials without application screenshot galleries. Start with the installation and connection guides, then use the user guide for Songbook, search, Queue, Remote and TV Stage Mode.
 
-*These two development screenshots were visually inspected for visible credentials and match the current Phone Home/Songbook layout. Historical captures are excluded by default; current TV and physical-device screens still need a reviewed capture set. See the [screenshot inventory](docs/screenshots/README.md).*
-
-The new reader guides are [overview](docs/01-OVERVIEW.md), [features](docs/02-FEATURES.md), [compatibility](docs/03-COMPATIBILITY.md), [phone installation](docs/04-PHONE-INSTALLATION.md), [TV installation](docs/05-TV-INSTALLATION.md), [connection](docs/06-CONNECTION-GUIDE.md), [user guide](docs/07-USER-GUIDE.md), [troubleshooting](docs/08-TROUBLESHOOTING.md), [developer setup](docs/09-DEVELOPER-SETUP.md), [Git workflow](docs/10-GIT-WORKFLOW.md), [release builds](docs/11-BUILD-RELEASE.md), and [architecture](docs/12-ARCHITECTURE.md). Read the [publication readiness report](docs/109-PHASE-11F2-PUBLICATION-READINESS.md) before preparing a public commit or release. For decisions, use the [ADR index](docs/adr/README.md); older reports remain historical evidence and may describe superseded paths.
+The reader guides are [overview](docs/01-OVERVIEW.md), [features](docs/02-FEATURES.md), [compatibility](docs/03-COMPATIBILITY.md), [phone installation](docs/04-PHONE-INSTALLATION.md), [TV installation](docs/05-TV-INSTALLATION.md), [connection](docs/06-CONNECTION-GUIDE.md), [user guide](docs/07-USER-GUIDE.md), [troubleshooting](docs/08-TROUBLESHOOTING.md), [developer setup](docs/09-DEVELOPER-SETUP.md), [Git workflow](docs/10-GIT-WORKFLOW.md), [release builds](docs/11-BUILD-RELEASE.md), and [architecture](docs/12-ARCHITECTURE.md). The [current project status](PROJECT_STATUS.md) and [Phase 11G cleanup report](docs/111-PHASE-11G-REPOSITORY-CLEANUP.md) describe the published source. For decisions, use the [ADR index](docs/adr/README.md); older reports remain historical evidence and may describe superseded paths.
 
 ## Verification and publication limits
 

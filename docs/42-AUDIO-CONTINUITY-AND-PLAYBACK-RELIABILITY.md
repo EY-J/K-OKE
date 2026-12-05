@@ -16,16 +16,16 @@ The TV was restarted with the same emulator audio backend without wiping data. A
 
 | Sequence | Picture/state | Owner's audio observation | Interpretation |
 | --- | --- | --- | --- |
-| Totoy Bibo individually, before AVD restart | Visible lyric frames, 249.4 s duration, IFrame playing | **Silent** | Initial baseline failure. Screen (historical screenshot excluded from public repository). |
+| Totoy Bibo individually, before AVD restart | Visible lyric frames, 249.4 s duration, IFrame playing | **Silent** | Initial baseline failure. Screen. |
 | Independent 30 s Media3 phone test tone immediately after silent Totoy | TV reported playing | **Silent** | Failure was not limited to the YouTube IFrame in this session. |
 | Totoy after TV AVD restart and saved-session recovery | Visible video, resumed near 3:14 | **Audible** | Rebooting the emulator restored this video temporarily; it does not prove a durable fix. |
-| Zombie individually after audible Totoy | Visible video, 331.8 s duration, IFrame playing | **Silent**; Windows Volume Mixer had no moving Android Emulator meter | Same TV AVD and app, different video. Screen (historical screenshot excluded from public repository). |
+| Zombie individually after audible Totoy | Visible video, 331.8 s duration, IFrame playing | **Silent**; Windows Volume Mixer had no moving Android Emulator meter | Same TV AVD and app, different video. Screen. |
 | Zombie after TV app force-stop/relaunch | Visible video, resumed near 1:57 | **Audible** | Recreating the app/WebView restored this case only. |
 | Bahay Kubo individually after audible Zombie | Visible video, 112.2 s duration, IFrame playing | **Silent** | Subsequent load failed audibly again. |
 | Bahay Kubo after TV app force-stop/relaunch | Visible video, resumed near 0:49 | **Silent** | App/WebView recreation is not a reliable remedy. |
 | Independent Media3 tone after silent Bahay Kubo | TV reported playing | **Audible** | Native audio worked while the YouTube path had failed. |
-| Bahay Kubo reloaded after audible tone | Visible video, IFrame playing | **Silent** | Native tone did not restore YouTube audio. Screen (historical screenshot excluded from public repository). |
-| Official IFrame sample `M7lc1UVf-VE` after silent Bahay | Visible frame, 1343.7 s duration, IFrame playing | **Silent** | Failure was not specific to a karaoke upload. Screen (historical screenshot excluded from public repository). |
+| Bahay Kubo reloaded after audible tone | Visible video, IFrame playing | **Silent** | Native tone did not restore YouTube audio. Screen. |
+| Official IFrame sample `M7lc1UVf-VE` after silent Bahay | Visible frame, 1343.7 s duration, IFrame playing | **Silent** | Failure was not specific to a karaoke upload. Screen. |
 
 The preceding [Phase 6 report](41-CONNECTION-RELIABILITY-AND-SESSION-RECOVERY.md) also records a natural three-song queue after restart: Totoy audible, Zombie and Bahay silent. That run passed order/state advancement but **failed** audible three-song acceptance. A new full three-song run after a confirmed fix has not occurred. Phone restart, temporary WebSocket loss, Play Now, Next, Replay, Pause/Resume, and automatic transitions were not each retested for audible continuity in Phase 6.1.
 
@@ -61,8 +61,8 @@ Both existing emulators were then restarted without clearing app data. The TV re
 
 | Fresh-session step | Picture and queue evidence | Owner's sound check |
 | --- | --- | --- |
-| Narda resumed after both AVDs restarted | Correct video, karaoke lyric frames, phone/TV connected; TV screen (historical screenshot excluded from public repository) | **Audible** |
-| Phone Next from Narda to approved Zombie `aS2mCY0o12k` | Correct Zombie ID, 331.8 s duration, visible frames; TV screen (historical screenshot excluded from public repository) | **Audible** |
-| Zombie ended naturally with approved Bahay Kubo `gKQSNuRQZJ0` upcoming | Phone queue advanced once; Bahay began with 112.2 s duration and timed lyric frames; TV screen (historical screenshot excluded from public repository) | **Audible** |
+| Narda resumed after both AVDs restarted | Correct video, karaoke lyric frames, phone/TV connected; TV screen | **Audible** |
+| Phone Next from Narda to approved Zombie `aS2mCY0o12k` | Correct Zombie ID, 331.8 s duration, visible frames; TV screen | **Audible** |
+| Zombie ended naturally with approved Bahay Kubo `gKQSNuRQZJ0` upcoming | Phone queue advanced once; Bahay began with 112.2 s duration and timed lyric frames; TV screen | **Audible** |
 
 This proves one audible manual Next and one audible automatic transition on the existing APKs. It does **not** prove a permanent application fix or that emulator update lag is the sole cause. Silence was observed before Phase 6 in the earlier [audio report](37-YOUTUBE-AUDIO-DIAGNOSIS.md); Phase 4.1 also had an audible three-song run with the existing IFrame approach. Phase 6 added TV lifecycle and recovery handling, but the earlier failures and this successful unchanged-code run do not establish a Phase 6 audio regression. AVD/Windows media instability is plausible, especially given the stuck phone boot, but remains an inference. Physical TV and repeated restart/transition endurance tests remain open. No player source or system volume was changed.

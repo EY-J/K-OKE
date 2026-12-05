@@ -19,7 +19,7 @@ No backend, V2 protocol, security, TV, search service, or queue mutation code ch
 - Key-safe mobile debug build: passed using tools/build-mobile-with-youtube.ps1. The API key was not printed.
 - APK: mobile_app/build/app/outputs/flutter-apk/app-debug.apk.
 - ADB: emulator-5556 confirmed as the phone; emulator-5554 confirmed as the TV. The phone APK installed with adb install -r and relaunched; com.koke.mobile had process ID 9667. The Connection modal showed Connected afterward. The TV APK and data were untouched.
-- Visual emulator review: Dark Home, Light Home, Light Queue, Light Connection, Light Songbook, Light Remote, and Light floating Search. The Queue Clear all action is at the right content edge. Screenshots: Dark Home (historical screenshot excluded from public repository), Light Home (historical screenshot excluded from public repository), Light Queue (historical screenshot excluded from public repository), Light Connection (historical screenshot excluded from public repository), [Light Songbook](screenshots/global-ui-light-songbook.png), Light Remote (historical screenshot excluded from public repository), Light Search (historical screenshot excluded from public repository).
+- Visual emulator review: Dark Home, Light Home, Light Queue, Light Connection, Light Songbook, Light Remote, and Light floating Search. The Queue Clear all action is at the right content edge. These observations remain recorded here; the captured images were removed from the current repository tree in Phase 11G.
 
 ## Limitations
 
@@ -30,12 +30,5 @@ No physical phone review or measured frame-time/FPS benchmark was performed, so 
 - mobile_app/lib/main.dart
 - mobile_app/test/discovery_home_test.dart
 - docs/102-GLOBAL-MOBILE-UI-INTEGRATION-AUDIT.md
-- docs/screenshots/global-ui-dark-home.png
-- docs/screenshots/global-ui-light-home.png
-- docs/screenshots/global-ui-light-queue.png
-- docs/screenshots/global-ui-light-connection.png
-- docs/screenshots/global-ui-light-songbook.png
-- docs/screenshots/global-ui-light-remote.png
-- docs/screenshots/global-ui-light-search.png
 - PROJECT_STATUS.md
 - CHANGELOG.md

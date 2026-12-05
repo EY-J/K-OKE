@@ -38,15 +38,15 @@ Android TV emulator: API 36 x86_64, 1920×1080, `emulator-5556` during this run.
 | Thoughtness Media3 preparation | **BLOCKED** | `DefaultHttpDataSource.open` returned 429 from `CommonsRangeDataSource.read()` while the Ogg seeker read another range; screen stayed `IDLE`, `0.0 s / 0.0 s`. |
 | Actual audible Thoughtness playback | **NOT TESTED** | No READY state; player state alone would not prove sound. |
 | Thoughtness Play/Pause, forward/back seek, duration accuracy | **NOT TESTED** | Preparation blocked. |
-| Error handling | **PASS** | TV showed `Commons HTTP 429: request limited; wait before retrying`. Screenshot (historical screenshot excluded from public repository). |
+| Error handling | **PASS** | TV showed `Commons HTTP 429: request limited; wait before retrying`. |
 | TV debug build | **PASS** | `.\gradlew.bat assembleDebug --console=plain` after the final UI label edit; existing Gradle deprecation warnings remain. |
 | Phone-to-TV QR pairing and communication | **PASS** | Existing QR helper paired the two emulators; phone showed connected and host running. The helper now finds ZXing in `GRADLE_USER_HOME` after the SDK/cache migration. |
 | Phone generated-tone Media3 preparation | **PASS** | TV reported paused, duration 30 s; phone host counted HTTP 200: 1. |
-| Phone Play/Pause and seek; TV local seek | **PASS** | Phone Play showed playing at 5/30 s; phone Pause showed paused. Phone seek, TV +5 s, and phone backward seek produced 3 s, 8 s, then 0 s; host counted HTTP 206: 2. TV screenshot (historical screenshot excluded from public repository). This verifies command/status and range behavior, not audible speaker output. |
+| Phone Play/Pause and seek; TV local seek | **PASS** | Phone Play showed playing at 5/30 s; phone Pause showed paused. Phone seek, TV +5 s, and phone backward seek produced 3 s, 8 s, then 0 s; host counted HTTP 206: 2. This verifies command/status and range behavior, not audible speaker output. |
 | Flutter analysis, tests, mobile debug build | **PASS** | `flutter analyze` clean; five tests passed; `flutter build apk --debug` passed. No mobile source changed. |
 | Physical Android TV and audible audio | **BLOCKED** | No device/speaker confirmation in this session. |
 
-The TV home screenshot (historical screenshot excluded from public repository) was captured before the final label was shortened from “Instrumental proof” to “CC0 proof”; playback behavior did not change after that text edit.
+The TV home screenshot was captured before the final label was shortened from “Instrumental proof” to “CC0 proof”; playback behavior did not change after that text edit.
 
 ## Files changed and limits
 

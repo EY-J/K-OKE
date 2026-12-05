@@ -34,7 +34,7 @@ The phone presents one live karaoke search, result thumbnails and channel attrib
 | Flutter analysis / full test suite / mobile debug APK | PASS: zero analysis issues, 48 tests, build succeeded |
 | TV debug APK | NOT REBUILT: no TV source, manifest, or protocol changed; the installed TV app performed the emulator regression |
 
-Screenshots: connected search at the top of the phone UI (historical screenshot excluded from public repository), approved Totoy Bibo result and queue on the final APK (historical screenshot excluded from public repository), and timed lyrics on TV from the final APK (historical screenshot excluded from public repository). The TV screenshot is visual evidence; sound is recorded from the owner's separate listening confirmation earlier in this work.
+The recorded UI observations covered connected search, the approved Totoy Bibo result and queue on the final APK, and timed lyrics on TV. Sound was confirmed separately by the owner's listening report.
 
 ## Changed files
 

@@ -24,7 +24,7 @@ This audit covers the current Flutter phone UI. It preserves the existing V2 ses
 - Tested logical widths: **320, 360, 375, 390, 393, 412, 430, 480 px**. Tested heights: **640, 720, 800, 900 px**. Tested text scales: **100%, 120%, 150%**. Tested landscape: **640×360** for Home, Remote, and Songbook.
 - `flutter analyze`: **no issues**.
 - Key-safe mobile debug build: **passed**, output `mobile_app/build/app/outputs/flutter-apk/app-debug.apk`.
-- Installed with `adb install -r` on the identified phone emulator `emulator-5556`; app data was retained. Live visual review covered Home at approximately 412×914 and temporarily at 320×640, plus Connection at approximately 412×914. The emulator size was restored to 1080×2400 physical pixels afterward. Screenshots: [standard Home](screenshots/mobile-responsive-home-412x914.png), compact Home (historical screenshot excluded from public repository), Connection (historical screenshot excluded from public repository).
+- Installed with `adb install -r` on the identified phone emulator `emulator-5556`; app data was retained. Live visual review covered Home at approximately 412×914 and temporarily at 320×640, plus Connection at approximately 412×914. The emulator size was restored to 1080×2400 physical pixels afterward. The observations remain recorded here; the captured images were removed from the current repository tree in Phase 11G.
 
 ## Files changed
 

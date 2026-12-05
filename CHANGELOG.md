@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Phase 11G repository cleanup, 2026-12-05
+
+- Removed 237 documentation screenshot PNGs from the local working tree, including the two images previously tracked in Git, plus the screenshot-only inventory and gallery files. The current source tree retains the 23 official Phone/TV branding and launcher images needed for builds. Git history and the existing device-acceptance APK release were left intact.
+- Replaced the README image gallery with written documentation navigation and Xiaomi Mi TV Stick installation guidance. Removed dead image links, filename inventories, stale screenshot placeholders and a screenshot-only historical audit section while preserving substantive tutorial and test observations. Scoped `.gitignore` to documentation captures and emulator data without ignoring application PNG assets.
+- Audited all 28 Phone and 17 TV test files. No exact duplicate, unused fixture, or demonstrably obsolete test was found, so all 45 files remain. No production code, test infrastructure, signing or APK content changed. See [Phase 11G report](docs/111-PHASE-11G-REPOSITORY-CLEANUP.md).
+
 ## Phase 11F.3 GitHub source and device-acceptance pre-release, 2026-12-05
 
 - Included the owner-authorized active Platinum Volume 59 catalog JSON in the reviewed Android source snapshot. Its exact bytes match the catalog inside the existing signed Phone APK. The owner also authorized distribution of the official K-OKE branding; the source PDF, unrelated assets, local credentials, and signing keys remain excluded.

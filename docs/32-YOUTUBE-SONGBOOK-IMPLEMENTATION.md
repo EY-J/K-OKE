@@ -16,7 +16,7 @@
 
 ### Files changed
 
-Created: `mobile_app/lib/songbook/youtube_result.dart`, `youtube_search_api.dart`, `session_queue.dart`, `songbook_controller.dart`, `songbook_section.dart`; `mobile_app/test/youtube_search_api_test.dart`, `songbook_queue_test.dart`, `songbook_section_test.dart`; this report; `docs/screenshots/yt02-keyless-songbook.png` and `docs/screenshots/yt02-yt01-regression.png`.
+Created: `mobile_app/lib/songbook/youtube_result.dart`, `youtube_search_api.dart`, `session_queue.dart`, `songbook_controller.dart`, `songbook_section.dart`; `mobile_app/test/youtube_search_api_test.dart`, `songbook_queue_test.dart`, `songbook_section_test.dart`; and this report.
 
 Modified: `mobile_app/lib/main.dart`, `mobile_app/android/app/src/main/kotlin/com/koke/mobile/MainActivity.kt`, `mobile_app/test/widget_test.dart`, `README.md`, `PROJECT_STATUS.md`, and `CHANGELOG.md`. No TV source or WebSocket protocol file changed.
 
@@ -44,8 +44,8 @@ The [official search reference](https://developers.google.com/youtube/data/refer
 | Flutter tests | **PASS** | 17 tests total, including original host/pairing/URL tests; new parsing, missing ID/thumbnail/empty/invalid response, missing key, request parameter/header, HTTP key/quota/error, queue insertion/removal/order/duplicate, acknowledgement-gated Play Now, queued Play and widget result-to-queue tests. API requests in tests went to a local fixture server only. |
 | Mobile debug build without key | **PASS** | `flutter build apk --debug`; installed with `adb install -r` on phone emulator. The APK does not include a real YouTube key. |
 | TV debug build | **PASS** | Unchanged `tv_app/gradlew.bat assembleDebug --console=plain`; all tasks up to date. No TV source changed. |
-| Keyless Songbook UI | **PASS on phone emulator** | Search for `OPM karaoke` displayed the clear missing-key message and did not produce results. Phone capture (historical screenshot excluded from public repository). |
-| Existing QR pairing and YT-01 playback | **PASS for observed emulator picture/control path** | Updated phone APK paired with unchanged TV APK using the current QR flow. The manual YT-01 test sent `M7lc1UVf-VE`; TV displayed that exact ID, playback status and actual video frames. TV capture (historical screenshot excluded from public repository). Audio was not independently rechecked in this YT-02 run; [YT-01.1](30-YOUTUBE-WEBVIEW-RENDERING-DIAGNOSIS.md) records prior user-confirmed emulator sound. |
+| Keyless Songbook UI | **PASS on phone emulator** | Search for `OPM karaoke` displayed the clear missing-key message and did not produce results. Phone capture. |
+| Existing QR pairing and YT-01 playback | **PASS for observed emulator picture/control path** | Updated phone APK paired with unchanged TV APK using the current QR flow. The manual YT-01 test sent `M7lc1UVf-VE`; TV displayed that exact ID, playback status and actual video frames. TV capture. Audio was not independently rechecked in this YT-02 run; [YT-01.1](30-YOUTUBE-WEBVIEW-RENDERING-DIAGNOSIS.md) records prior user-confirmed emulator sound. |
 | Live Data API search and result-to-TV playback | **BLOCKED** | No configured API key; no real response, karaoke result, queue entry from a live result, or exact-result TV playback was observed. |
 | Physical Android TV | **NOT TESTED** | ADB listed only the two emulators; see [YT-01.2](31-YOUTUBE-PHYSICAL-TV-VERIFICATION.md). |
 

@@ -22,7 +22,7 @@ The idle Play button still sends the existing TV `PLAY` command. `TvSharedPlayba
 - `flutter test -r expanded test/remote_ui_test.dart`: **PASS**, 17 focused tests. They cover connection/idle states, metadata, progress, Play/Pause, Restart, Next, both seeks, Stop, Open Queue, idle queued Play command routing, Queue Clear confirmation and current-song preservation, and layout in both themes at 320, 360, 375, 390, 412, and 430 logical px. Also checked 320 px at 150% text and short landscape scrolling.
 - `flutter analyze`: **PASS**, no issues.
 - `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-mobile-with-youtube.ps1`: **PASS**. The local key was not printed.
-- ADB confirmed `emulator-5556` is the phone and `emulator-5554` is the TV. On the phone only, `am force-stop com.koke.mobile`, `install -r`, and `monkey -p com.koke.mobile 1` succeeded. `pidof` returned a running process. The Home screen (historical screenshot excluded from public repository) and redesigned Remote (historical screenshot excluded from public repository) were visually reviewed.
+- ADB confirmed `emulator-5556` is the phone and `emulator-5554` is the TV. On the phone only, `am force-stop com.koke.mobile`, `install -r`, and `monkey -p com.koke.mobile 1` succeeded. `pidof` returned a running process. The Home screen and redesigned Remote were visually reviewed.
 
 ## Changed files
 
@@ -31,8 +31,6 @@ The idle Play button still sends the existing TV `PLAY` command. `TvSharedPlayba
 - `PROJECT_STATUS.md`
 - `CHANGELOG.md`
 - `docs/100-PREMIUM-TV-REMOTE-REDESIGN.md`
-- `docs/screenshots/koke-remote-home.png`
-- `docs/screenshots/koke-remote-redesign.png`
 
 APK: `mobile_app/build/app/outputs/flutter-apk/app-debug.apk`.
 

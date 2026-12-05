@@ -31,7 +31,7 @@ The phone accepts a bare video ID or `youtube.com/watch?v=`, `youtu.be/`, `youtu
 | Autoplay-blocked and non-embeddable video errors | **NOT TESTED** | The callbacks and user messages are implemented; these conditions were not reproduced. |
 | YouTube WebSocket reconnection | **NOT TESTED** | The existing session-resume path was preserved; no dedicated YT-01 reconnection run was recorded. |
 
-The black player area and connected UI are captured in TV emulator screenshot (historical screenshot excluded from public repository). The phone screenshot (historical screenshot excluded from public repository) shows the temporary input and player status. Screenshot capture cannot prove audible playback.
+The TV emulator showed a black player area and connected UI; the phone showed the temporary input and player status. Those visual observations cannot prove audible playback.
 
 ## Manual visual and audio verification
 

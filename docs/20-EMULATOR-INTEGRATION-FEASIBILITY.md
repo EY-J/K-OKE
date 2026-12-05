@@ -54,12 +54,12 @@ The TV's **Test reconnect** tile closes the active WebSocket without deleting th
 
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |
-| TV displays a current pairing QR | PASS | TV pairing screen (historical screenshot excluded from public repository); host ZXing helper decoded it. |
-| Phone decodes TV QR from emulator screenshot | PASS | Phone `mobile_scanner` image analysis reached TV confirmation and paired; paired phone (historical screenshot excluded from public repository). |
+| TV displays a current pairing QR | PASS | TV pairing screen; host ZXing helper decoded it. |
+| Phone decodes TV QR from emulator screenshot | PASS | Phone `mobile_scanner` image analysis reached TV confirmation and paired; paired phone. |
 | Phone camera scans TV QR live | NOT TESTED | Emulator camera could not be aimed at the other emulator's display in this run. |
-| Both apps show connected status | PASS | Phone (historical screenshot excluded from public repository) and TV (historical screenshot excluded from public repository); final image-scan pairing also passed. |
+| Both apps show connected status | PASS | Phone and TV; final image-scan pairing also passed. |
 | Play command received and acknowledged | PASS | Phone snackbar reported `play acknowledged: true`; TV and phone showed playing. |
-| Pause command received and acknowledged | PASS | Phone snackbar reported `pause acknowledged: true`; phone (historical screenshot excluded from public repository) and TV (historical screenshot excluded from public repository) showed paused at 5/30 seconds. |
+| Pause command received and acknowledged | PASS | Phone snackbar reported `pause acknowledged: true`; phone and TV showed paused at 5/30 seconds. |
 | Phone serves original fixture and TV requests it | PASS | TV Media3 prepared the 30-second WAV; phone HTTP 200 counter reached 1 and host status showed running. |
 | HTTP `200`, `HEAD`, `206`, `416`, lengths and range headers | PASS | Flutter host tests passed full `GET`, `HEAD`, bounded/suffix ranges, `Content-Length`, `Content-Range`, and `416`. On emulators, phone counter observed one `200` and two `206` requests after seeks. |
 | TV Media3 plays fixture | PASS | Player changed to playing and position advanced. Audible speaker output was not independently measured. |
@@ -68,8 +68,8 @@ The TV's **Test reconnect** tile closes the active WebSocket without deleting th
 | Invalid pairing request rejected | PASS | `dart tools/ws_probe.dart` received `pair.reject: invalid_or_expired_offer`. |
 | Expired QR rejected by phone parser | PASS | Flutter unit test rejected expired and unsupported offers. Live server-side expiry check is listed separately below. |
 | Server rejects an expired QR after two minutes | PASS | A previously captured offer was replayed after its two-minute lifetime; `dart tools/ws_probe.dart` received `pair.reject: invalid_or_expired_offer`. |
-| Explicit disconnect stops hosting | PASS | Phone showed disconnected/host stopped; TV showed disconnected (historical screenshot excluded from public repository); host bridge then returned connection failure (`000`). |
-| Controlled WebSocket loss and recovery | PASS | TV (historical screenshot excluded from public repository) and phone (historical screenshot excluded from public repository) returned to connected with recovery count 1; playback commands still worked after resume. |
+| Explicit disconnect stops hosting | PASS | Phone showed disconnected/host stopped; TV showed disconnected; host bridge then returned connection failure (`000`). |
+| Controlled WebSocket loss and recovery | PASS | TV and phone returned to connected with recovery count 1; playback commands still worked after resume. |
 | Real Wi-Fi interruption/reconnection | NOT TESTED | ADB bridge and emulators do not prove router behavior. |
 | Physical phone, TV stick, iOS, or background host | NOT TESTED | No physical/iOS test was performed. |
 

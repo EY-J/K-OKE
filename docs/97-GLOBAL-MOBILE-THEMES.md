@@ -21,7 +21,6 @@ Home, Discover Songs, Songbook and its shared song rows, floating Search, Queue,
 - `mobile_app/test/koke_theme_test.dart` — new focused theme tests.
 - `mobile_app/test/widget_test.dart` — current Queue empty-state expectation.
 - `PROJECT_STATUS.md`, `CHANGELOG.md`, and this report.
-- `docs/screenshots/theme-*.png` — emulator visual evidence.
 
 No TV source or protocol files were changed. No dependency was added.
 

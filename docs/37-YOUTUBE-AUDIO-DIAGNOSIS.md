@@ -38,7 +38,7 @@ Logcat contained a YouTube iframe WebGPU warning and a redacted CORS fetch error
 - `flutter analyze`: **PASS**. `flutter test`: **PASS, 48 tests**. Mobile APK was not rebuilt because mobile source was unchanged.
 - QR pairing helper: **PASS** after the final WASAPI restart. ADB forwards are present and both UIs showed connected.
 
-Screenshots: audible native tone UI (historical screenshot excluded from public repository) and silent sample video frame (historical screenshot excluded from public repository). Audible status comes from the owner's listening report, not from these images.
+The owner's separate listening report established audible status; the visual player state alone did not.
 
 ## Regression gate
 

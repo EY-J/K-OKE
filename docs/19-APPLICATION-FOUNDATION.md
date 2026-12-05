@@ -30,7 +30,6 @@ K-OKE/
     gradle/wrapper/       Gradle 9.5.0 wrapper
   shared/PROTOCOL-DRAFT.md
   prototypes/phase-0.5/   Reserved; no prototype implementation
-  docs/screenshots/       Emulator evidence
 ```
 
 The existing READMEs and Phase 0 documents were preserved and updated where their status became stale. No nested duplicate app directory, catalog, cloud service, media host, or karaoke asset was added.
@@ -57,7 +56,7 @@ The user approved the Android NDK (Side by side) 28.2.13676358 installation. The
 
 From `tv_app/`, build with `.\gradlew.bat assembleDebug --console=plain`. On this Windows machine, the ignored `tv_app/local.properties` supplies the local SDK path; another developer can set `ANDROID_HOME` or let Android Studio create that file. Install with `adb -s emulator-5554 install -r app\build\outputs\apk\debug\app-debug.apk`. Launch with `adb -s emulator-5554 shell am start -n com.koke.tv/.MainActivity`.
 
-Installation returned `Success`; launch returned a started intent; `dumpsys activity` reported `com.koke.tv/.MainActivity` as top resumed. No immediate `FATAL EXCEPTION` for `com.koke.tv` appeared in the inspected recent logcat window. Home screenshot (historical screenshot excluded from public repository) shows K-OKE branding, disconnected status, pairing placeholder, songbook, categories, recent songs, and queue at 1920×1080. D-pad focus screenshot (historical screenshot excluded from public repository) shows a cyan focus outline after Down; selection screenshot (historical screenshot excluded from public repository) shows the planned-feature notice after Left and OK. Back dismissed it while the app remained visible in the Back screenshot (historical screenshot excluded from public repository). An initial Tab check did not move focus; an explicit Tab cycle was added and the final Tab screenshot (historical screenshot excluded from public repository) shows focus on Songbook. Keyboard Enter activated a placeholder notice in the prior check; a physical keyboard was not attached.
+Installation returned `Success`; launch returned a started intent; `dumpsys activity` reported `com.koke.tv/.MainActivity` as top resumed. No immediate `FATAL EXCEPTION` for `com.koke.tv` appeared in the inspected recent logcat window. The 1920×1080 Home UI showed K-OKE branding, disconnected status, pairing placeholder, songbook, categories, recent songs, and queue. D-pad Down showed a cyan focus outline; Left and OK showed the planned-feature notice. Back dismissed it while the app remained visible. An initial Tab check did not move focus; an explicit Tab cycle was added and the final check showed focus on Songbook. Keyboard Enter activated a placeholder notice in the prior check; a physical keyboard was not attached.
 
 These are emulator checks only. They do not verify a physical Mi TV Stick, playback, pairing, remote model compatibility, iOS, accessibility, or media codecs.
 

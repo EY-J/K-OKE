@@ -30,12 +30,12 @@ The IFrame API cannot measure acoustic output. Its volume, mute and playing stat
 | Flutter analysis and full suite | PASS: no analysis issues; 75/75 Flutter tests |
 | TV and key-configured mobile debug builds | PASS; installed with `adb install -r` on `emulator-5554` and `emulator-5556` |
 | Saved pairing after both AVDs restarted | PASS: both UIs showed connected, without new QR; ADB forwards restored |
-| Final mobile APK after recovery fix | PASS: rebuilt with key-safe script, installed with `adb install -r`, reconnected without QR; replayed Zombie with visible advancing frames. The owner confirmed audible backing on this replay. TV replay (historical screenshot excluded from public repository). |
-| Final APK phone remote | PASS: Pause showed `paused` at 2:35, +10 seconds showed 2:45 while paused, then -10 seconds and Play restored `playing` with advancing time. Paused (historical screenshot excluded from public repository), forward seek (historical screenshot excluded from public repository), resumed (historical screenshot excluded from public repository). Replay from the persisted last-completed Zombie entry loaded the same video on TV. Next/Stop and a full three-song queue were not rerun in this phase. |
-| Live `Zombie` search on installed phone | PASS: seven eligible results shown, including one human-approved entry; phone screen (historical screenshot excluded from public repository) |
-| Approved Zombie Play Now on installed TV | PASS for video and reported playback; TV frame (historical screenshot excluded from public repository) |
+| Final mobile APK after recovery fix | PASS: rebuilt with key-safe script, installed with `adb install -r`, reconnected without QR; replayed Zombie with visible advancing frames. The owner confirmed audible backing on this replay. TV replay. |
+| Final APK phone remote | PASS: Pause showed `paused` at 2:35, +10 seconds showed 2:45 while paused, then -10 seconds and Play restored `playing` with advancing time. Paused, forward seek, resumed. Replay from the persisted last-completed Zombie entry loaded the same video on TV. Next/Stop and a full three-song queue were not rerun in this phase. |
+| Live `Zombie` search on installed phone | PASS: seven eligible results shown, including one human-approved entry; phone screen |
+| Approved Zombie Play Now on installed TV | PASS for video and reported playback; TV frame |
 | Audible Zombie after APK update | FAIL by owner report despite visible video |
-| Audible Zombie after data-preserving emulator restart | PASS for this session: owner personally heard its backing track; advancing TV frame (historical screenshot excluded from public repository) |
+| Audible Zombie after data-preserving emulator restart | PASS for this session: owner personally heard its backing track; advancing TV frame |
 | Physical TV and three-song audible run on final APKs | NOT TESTED in this phase |
 
 The pre-restart silent video did not establish an application audio regression. In the restarted run, Logcat showed WebView 157.0.8103.50, hardware acceleration enabled, 500 × 281 CSS-pixel IFrame, IFrame volume 100, unmuted, Android music volume 12/15, and active music playback. This is diagnostic state, not sound proof. The owner’s listening result is authoritative. The [Phase 6.1 report](42-AUDIO-CONTINUITY-AND-PLAYBACK-RELIABILITY.md) records earlier intermittent silence across both Media3 and YouTube, plus an audible unchanged-code transition after a prior emulator restart.
@@ -44,7 +44,7 @@ The pre-restart silent video did not establish an application audio regression. 
 
 Modified: `mobile_app/lib/songbook/live_karaoke_search.dart`, `mobile_app/lib/songbook/songbook_controller.dart`, `mobile_app/lib/songbook/youtube_search_api.dart`, `mobile_app/lib/songbook/songbook_section.dart`, `mobile_app/test/live_karaoke_search_test.dart`, `mobile_app/test/songbook_queue_test.dart`, `mobile_app/test/youtube_search_api_test.dart`, `tv_app/app/src/main/java/com/koke/tv/MainActivity.kt`, `README.md`, `PROJECT_STATUS.md`, and `CHANGELOG.md`.
 
-Created this report and `docs/screenshots/phase7-tv-after-install.png`, `phase7-phone-after-install.png`, `phase7-live-search.png`, `phase7-tv-zombie-playback.png`, `phase7-tv-after-restart.png`, `phase7-tv-after-restart2.png`, `phase7-phone-recovered.png`, `phase7-final-phone.png`, `phase7-final-tv-replay.png`, `phase7-controls-before.png`, `phase7-remote-paused.png`, `phase7-remote-seek.png`, and `phase7-remote-resumed.png`. No database schema, pairing protocol, IFrame HTML, API-key file, or build script was modified.
+Created this report. No database schema, pairing protocol, IFrame HTML, API-key file, or build script was modified.
 
 ## Remaining limits and next check
 

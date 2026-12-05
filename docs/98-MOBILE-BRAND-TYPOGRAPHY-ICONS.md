@@ -16,7 +16,7 @@ Date: 2026-11-26
 | Assets/configuration | `mobile_app/pubspec.yaml`; `mobile_app/assets/branding/K-OKE-header.png`; `mobile_app/assets/fonts/Inter.ttf`, `Sora.ttf`, `OFL-Inter.txt`, `OFL-Sora.txt` |
 | Mobile UI | `mobile_app/lib/koke_ui_tokens.dart`, `koke_theme.dart`, `main.dart`, `connection_modal.dart`, `koke_motion.dart`, `remote_screens.dart`, `songbook/songbook_section.dart`, `songbook/songbook_song_row.dart` |
 | Tests | `mobile_app/test/brand_typography_test.dart`, `koke_theme_test.dart`, `widget_test.dart`, `connection_modal_test.dart`, `floating_search_test.dart`, `remote_ui_test.dart`, `songbook/songbook_section_test.dart` |
-| Tooling/docs | `tools/generate-branding.ps1`, `PROJECT_STATUS.md`, `CHANGELOG.md`, this report, `docs/screenshots/brand-dark-home.png`, `brand-light-home.png` |
+| Tooling/docs | `tools/generate-branding.ps1`, `PROJECT_STATUS.md`, `CHANGELOG.md`, this report |
 
 The fonts were obtained from the [official Google Fonts Inter directory](https://github.com/google/fonts/tree/main/ofl/inter) and [Sora directory](https://github.com/google/fonts/tree/main/ofl/sora), each under the bundled SIL Open Font License. The official logo master was not edited.
 
@@ -30,7 +30,7 @@ The fonts were obtained from the [official Google Fonts Inter directory](https:/
 | Key-safe mobile debug build | Passed: `mobile_app/build/app/outputs/flutter-apk/app-debug.apk` |
 | Branding generator PowerShell parser | Zero syntax errors; full generator was not rerun |
 | Installed phone emulator | `emulator-5556`, `adb install -r`; app data preserved |
-| Visual evidence | Dark Home (historical screenshot excluded from public repository), Light Home (historical screenshot excluded from public repository); official cutout, wordmark, navigation, and Search/Discover rows visibly aligned |
+| Visual evidence | Dark Home, Light Home; official cutout, wordmark, navigation, and Search/Discover rows visibly aligned |
 
 ## Remaining limits
 

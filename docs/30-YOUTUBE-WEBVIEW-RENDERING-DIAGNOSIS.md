@@ -18,7 +18,7 @@ The emulator pairing helper now checks the exact `Connection: connected` status.
 - `tv_app/app/src/main/java/com/koke/tv/YouTubeWebPlayer.kt` — capture bounded WebView console, load errors, version and rendering configuration.
 - `tv_app/app/src/main/AndroidManifest.xml` — explicitly enable hardware acceleration.
 - `tools/pair-emulators.ps1` — reject a disconnected phone instead of reporting a false pass.
-- `docs/29-YOUTUBE-IFRAME-PROOF.md`, this report, `README.md`, `PROJECT_STATUS.md`, and `CHANGELOG.md` — link the new evidence and record the outcome. Two screenshots were added under `docs/screenshots/`.
+- `docs/29-YOUTUBE-IFRAME-PROOF.md`, this report, `README.md`, `PROJECT_STATUS.md`, and `CHANGELOG.md` — link the written evidence and record the outcome.
 
 No mobile application source, pairing protocol, YouTube search, queue or Media3 implementation was changed.
 
@@ -32,7 +32,7 @@ The page continues to use the Android application ID as `loadDataWithBaseURL("ht
 
 | Test | Result | Observation |
 | --- | --- | --- |
-| Visible TV emulator | **PASS** | `Television_1080p`, Android TV API 36, 1920 × 1080, started with `-gpu software`; the official sample `M7lc1UVf-VE` showed changing video frames in the K-OKE player area. Visible emulator capture (historical screenshot excluded from public repository); full TV capture (historical screenshot excluded from public repository). |
+| Visible TV emulator | **PASS** | `Television_1080p`, Android TV API 36, 1920 × 1080, started with `-gpu software`; the official sample `M7lc1UVf-VE` showed changing video frames in the K-OKE player area. Visible emulator capture; full TV capture. |
 | Frame and layout | **PASS** | Fresh fixed APK logged `attached hardwareAccelerated=true layerType=0 size=1000x563` and `KOKE iframe ready size=500x281 visibility=visible dpr=2`. Controls, branding and video were visible. |
 | Pause and seek | **PASS on emulator** | Local TV Pause froze the displayed frame at 26.3 s; Seek +5s changed position to 31.3 s and showed a different frame while paused; Play resumed. The existing phone controls had passed in YT-01 and were not rewritten. |
 | Original phone test tone | **PASS on emulator** | Switching from YouTube restored the 30-second Media3 tone screen and cleared the YouTube panel. A final tone Play advanced to 5/30 s and the phone host reported HTTP 200. Reloading the same YouTube ID showed frames again. Phone QR pairing and WebSocket session remained connected during these source changes. |
