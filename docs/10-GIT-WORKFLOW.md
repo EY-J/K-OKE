@@ -40,4 +40,4 @@ git remote -v
 git push -u origin main
 ```
 
-For later work, `git pull --ff-only` updates a clean branch when possible; if it cannot fast-forward, inspect the divergent commits instead of forcing. Resolve a conflict by editing the marked files, reviewing the result, staging only resolved paths, and committing. Never use `git clean`, `git reset --hard`, force-push, or overwrite local credential files as a routine fix. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+For later work, `git pull --ff-only` updates a clean branch when possible; if it cannot fast-forward, inspect the divergent commits instead of forcing. Resolve a conflict by editing the marked files, reviewing the result, staging only resolved paths, and committing. Never use `git clean`, `git reset --hard`, force-push, or overwrite local credential files as a routine fix. K-OKE updates are maintained by the project owner.

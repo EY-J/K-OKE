@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — Phase 11H public product presentation, 2026-12-05
+
+- Rewrote the public README as an Android Phone/TV karaoke product page with actual pre-release APK links, installation, QR joining, FAQs and support paths. Simplified the eight linked user guides and added a user-only documentation index; current automatic TV session opening and single-TV phone pairing are reflected.
+- Preserved the obsolete contributor guide in ignored local owner notes, removed its public root copy, and kept developer reports outside the public guide index. Application source, tests, signed APKs and GitHub Release assets were not changed.
+
 ## Unreleased — Phase 11G repository cleanup, 2026-12-05
 
 - Removed 237 documentation screenshot PNGs from the local working tree, including the two images previously tracked in Git, plus the screenshot-only inventory and gallery files. The current source tree retains the 23 official Phone/TV branding and launcher images needed for builds. Git history and the existing device-acceptance APK release were left intact.

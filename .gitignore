@@ -76,3 +76,6 @@ release-candidate/
 docs/screenshots/
 docs/phase4-*.png
 docs/*screenshot*.png
+
+# Private owner-only development records
+owner-notes/

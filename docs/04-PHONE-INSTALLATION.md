@@ -1,25 +1,22 @@
-# Install the Android phone app
+# Install K-OKE on an Android phone
 
-The signed phone APK is produced at `mobile_app/build/app/outputs/flutter-apk/app-release.apk`. Build output is Git-ignored and is **not** part of a source clone. Obtain the APK through the [device-acceptance GitHub pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.05-rc1) or build it with [release instructions](11-BUILD-RELEASE.md). The checked Phase 11F.1 artifact is version `1.0.0` (code 1), package `com.koke.mobile`, 72,351,860 bytes. Its owner-provided Platinum catalog is intentionally included.
+The Phone app requires **Android 7.0 or newer**. Download the [K-OKE Phone 1.0.0 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.05-rc1/K-OKE-PHONE-1.0.0.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.05-rc1). The TV APK is a different file and will not replace the Phone app.
 
-## On a phone
+## Install
 
-1. Confirm Android 7.0/API 24 or newer and enough free storage. Matching the API level alone does not guarantee compatibility.
-2. Transfer the trusted APK to the phone. Open it with the system package installer; if prompted, allow that file manager or browser to **install unknown apps**, then return to the installer.
-3. Review the package label and permissions. Camera is used for scanning the TV QR; Internet is used for search and secure session communication.
-4. Open K-OKE. Use **Connection** to scan the TV invitation and enter the TV's shared PIN; choose a singer nickname when prompted. See [connection guide](06-CONNECTION-GUIDE.md).
+1. Download the Phone APK to your Android phone from the linked release.
+2. Open the downloaded file with your phone's file manager or browser.
+3. If Android asks, allow that app to **install unknown apps**, then return to the installer.
+4. Review the K-OKE app name and permissions, and tap **Install**.
+5. Open K-OKE. Camera permission is needed when you scan the TV QR code.
 
-A phone can keep only one TV/session pairing. To join a different TV or a new session on the same TV, open Connection and tap **Unpair** first, even if the previous TV is offline.
+Before connecting, install and open the [TV app](05-TV-INSTALLATION.md) on an Android TV or Google TV device. Then follow the [connection guide](06-CONNECTION-GUIDE.md). If asked, choose a singer nickname for your phone.
 
-For a development device, first identify the serial with `adb devices`, then run `adb -s <PHONE_SERIAL> install -r <APK_PATH>`. `-r` preserves app data when the installed and incoming APKs use a compatible signing identity. A production-signed APK cannot update a debug-signed build of the same package in place. Plan a separate test device or an explicit data migration; do not routinely uninstall or clear data.
+## If installation or updating fails
 
-## If installation fails
+- Check that the phone runs Android 7.0 or newer and has enough free space.
+- If installation from the browser or file manager is blocked, allow **Install unknown apps** for that specific app in Android settings.
+- If Android rejects an update, the installed app may have a different signing identity. Do not clear its data or uninstall it without deciding how to preserve your saved pairing, favorites, and other local data.
+- If the app installs but cannot connect, check the live TV QR/PIN and network using [troubleshooting](08-TROUBLESHOOTING.md).
 
-| Symptom | Check |
-| --- | --- |
-| Parse/incompatible-device error | Android version and APK ABI from [compatibility](03-COMPATIBILITY.md) |
-| Update incompatible | Installed app may have a different signing certificate; preserve its data before any replacement decision |
-| Installer blocked | The selected source app may need the Android “Install unknown apps” permission |
-| App installs but cannot join | Use a fresh TV QR/PIN and the same reachable network; see [troubleshooting](08-TROUBLESHOOTING.md) |
-
-The release APK and signature were checked locally. Installation, login, karaoke picture, and sound on a physical phone/TV pair remain separate acceptance tests.
+The download is a pre-release candidate. Physical phone-and-TV acceptance is still pending.

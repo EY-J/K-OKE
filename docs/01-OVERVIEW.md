@@ -1,30 +1,17 @@
-# K-OKE overview
+# About K-OKE
 
-K-OKE is a two-application Android karaoke system. A phone finds karaoke-oriented YouTube results and acts as a shared remote. An Android TV hosts the session, maintains the only authoritative queue, and displays video through the official YouTube IFrame Player in an Android WebView.
+K-OKE is a karaoke app with two parts: one for an Android TV and one for Android phones. The TV shows the karaoke video and keeps the shared song order. Guests use their phones to find songs, add them to the queue, and control playback together.
 
-The aim is a shared karaoke session in which several phones can submit eligible songs without an owner reviewing every result. The offline Platinum Volume 59 Songbook is an index for finding songs; it does not contain media or preapprove videos. See [features](02-FEATURES.md) and [content rights](08-SONG-CATALOG-AND-CONTENT-RIGHTS.md).
+You can find songs by searching, browsing the offline numbered Songbook, or exploring Discover Songs. Choosing a Songbook or Discover entry opens karaoke search; it does not start playback by itself. Music and videos are not bundled with the app.
 
-```mermaid
-flowchart LR
-    P1[Android phone 1] -->|Pinned WSS: authenticated commands| TV[Android TV: V2 session host]
-    P2[Android phone 2] -->|Pinned WSS: authenticated commands| TV
-    TV -->|Authoritative snapshots| P1
-    TV -->|Authoritative snapshots| P2
-    TV --> Q[(Durable queue, playback and history)]
-    TV --> Y[Official YouTube IFrame player]
-    P1 --> A[YouTube Data API search]
-    P2 --> A
-```
+## A typical karaoke session
 
-## Session at a glance
+1. Open K-OKE on the TV. It displays a live QR invitation and a six-digit guest PIN.
+2. On each phone, open **Connection**, scan the QR, and enter the PIN.
+3. Choose a singer nickname when prompted.
+4. Search for a karaoke version and add a result to the shared queue.
+5. Use the Phone Remote as needed while the TV plays the video.
 
-1. The TV owner opens a session locally. The TV shows a short-lived QR invitation and a separate six-digit shared PIN. Current production shared-write activation is also TV-local and PIN-protected; see [connection guide](06-CONNECTION-GUIDE.md).
-2. Phones verify the TV certificate, join over WSS, and keep individual credentials for secure reconnect. The invitation lasts ten minutes; rotation invalidates the previous one.
-3. Authenticated phones submit commands with IDs and expected revisions. The TV validates and broadcasts the committed result to all phones.
-4. The TV durably promotes the first song, controls the IFrame player, advances on a genuine `ENDED` event, and returns to idle when the queue is empty.
+The TV starts the first eligible queued song and moves to the next one when playback finishes. Several phones can take part in the same session. A phone paired with a different TV must **Unpair** before joining another session.
 
-**Current release limitation:** A fresh TV has no approved eligible-video record, yet production activation still requires one and the retired Owner Review UI cannot create it. Pairing can succeed while shared Add and Remote remain unavailable. See [current status](../PROJECT_STATUS.md).
-
-V1 phone-owned queue and plaintext connection paths are retired. [ADR-025](adr/ADR-025-v2-only-session-and-v1-retirement.md) records this architecture; [ADR-024](adr/ADR-024-open-karaoke-shared-playback.md) records open karaoke search eligibility. Historical design reports may describe superseded behavior.
-
-**Evidence boundary:** Source and emulator tests do not establish compatibility with every physical Android phone or TV. See [compatibility](03-COMPATIBILITY.md) and [current status](../PROJECT_STATUS.md).
+The current downloads are pre-release candidates. Physical TV-stick pairing, picture, and sound still need acceptance testing. See [features](02-FEATURES.md), [compatibility](03-COMPATIBILITY.md), and [installation](README.md).
