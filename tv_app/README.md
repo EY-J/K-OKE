@@ -1,0 +1,5 @@
+# K-OKE Android TV app
+
+Native Kotlin/Jetpack Compose Android TV application (`com.koke.tv`). The TV hosts the V2 pinned-WSS shared session, displays a live QR and six-digit shared PIN, keeps the durable shared queue/current song, and plays video through the official YouTube IFrame Player in WebView. Owner enrollment, session administration, activation, and optional review/revocation remain TV-local and PIN-protected. The old V1 plaintext listener is retired.
+
+For the current architecture and safe build steps, start with the [top-level README](../README.md) and [ChatGPT project context](../docs/105-CHATGPT-PROJECT-CONTEXT.md). From the repository root, build with `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-tv-with-youtube.ps1`; it reads a Git-ignored TV-specific API key. Run focused JVM tests from this directory with `.\gradlew.bat :app:testDebugUnitTest --tests com.koke.tv.TvJoinUiPresentationTest --quiet`, choosing the test relevant to your change. Confirm the TV device serial before an `adb install -r`; physical TV compatibility remains unverified.

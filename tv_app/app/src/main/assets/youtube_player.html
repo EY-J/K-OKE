@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <style>
+    html, body, #player { width: 100%; height: 100%; margin: 0; padding: 0; background: #080f25; overflow: hidden; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; }
+  </style>
+</head>
+<body>
+  <div id="player"></div>
+  <script>
+    'use strict';
+    const bridgeNonce = __BRIDGE_NONCE__;
+    const playerOrigin = __PLAYER_ORIGIN__;
+    let player = null;
+    let ready = false;
+    let requestedVideoId = "";
+    function sizePlayer() {
+      // This TV WebView reports a nonzero innerHeight while CSS percentage and vh heights
+      // resolve to zero. Set the measured height explicitly so the iframe has a surface.
+      const height = Math.round(window.innerHeight || document.documentElement.clientHeight);
+      if (height <= 0) return;
+      const pixels = height + 'px';
+      document.documentElement.style.height = pixels;
+      document.body.style.height = pixels;
+      const frame = player && ready ? player.getIframe() : document.getElementById('player');
+      if (frame) frame.style.height = pixels;
+    }
+    function report(type, value) {
+      if (window.KokePlayerEvents) window.KokePlayerEvents.emit(bridgeNonce, type, String(value ?? ''));
+    }
+    function eventVideoId() {
+      if (!ready) return '';
+      const data = player.getVideoData();
+      return data && data.video_id ? data.video_id : requestedVideoId;
+    }
+    function reportAudio() {
+      if (!ready) return;
+      report('audio', [player.getVolume(), player.isMuted(), player.getPlayerState(), document.visibilityState].join(','));
+    }
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('player', {
+        width: '100%', height: '100%',
+        playerVars: { controls: 1, origin: playerOrigin, playsinline: 1 },
+        events: {
+          onReady: function () {
+            ready = true;
+            sizePlayer();
+            const frame = player.getIframe().getBoundingClientRect();
+            console.info('KOKE iframe ready size=' + Math.round(frame.width) + 'x' + Math.round(frame.height) +
+              ' visibility=' + document.visibilityState + ' dpr=' + window.devicePixelRatio);
+            report('viewport', window.innerWidth + ',' + window.innerHeight);
+            report('ready', '');
+            reportAudio();
+          },
+          onStateChange: function (event) { report('state', event.data + ',' + eventVideoId()); reportAudio(); },
+          onError: function (event) { console.error('KOKE iframe error ' + event.data); report('error', event.data + ',' + requestedVideoId); },
+          onAutoplayBlocked: function () { console.warn('KOKE iframe autoplay blocked'); report('autoplay_blocked', requestedVideoId); }
+        }
+      });
+    }
+    window.kokeLoadVideo = function (id) { if (ready) { requestedVideoId = id; player.loadVideoById(id); reportAudio(); } };
+    window.kokeCueVideo = function (id) { if (ready) { requestedVideoId = id; player.cueVideoById(id); reportAudio(); } };
+    window.kokePlay = function () { if (ready) { player.playVideo(); reportAudio(); } };
+    window.kokePause = function () { if (ready) { player.pauseVideo(); reportAudio(); } };
+    window.kokeStop = function () { if (ready) { player.stopVideo(); reportAudio(); } };
+    window.kokeSeek = function (seconds) { if (ready) { player.seekTo(seconds, true); reportAudio(); } };
+    window.addEventListener('resize', function () {
+      sizePlayer();
+      report('viewport', window.innerWidth + ',' + window.innerHeight);
+    });
+    sizePlayer();
+    setInterval(function () {
+      if (ready) report('time', Math.round(player.getCurrentTime() * 1000) + ',' + Math.round(player.getDuration() * 1000) + ',' + eventVideoId());
+    }, 1000);
+    setInterval(reportAudio, 10000);
+    setTimeout(function () { if (!ready) report('error', 'api_timeout'); }, 15000);
+  </script>
+  <script src="https://www.youtube.com/iframe_api" onerror="report('error','api_unavailable')"></script>
+</body>
+</html>

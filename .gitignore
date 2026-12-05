@@ -1,0 +1,77 @@
+# IDE and operating system
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.dpapi
+*.key
+*.pem
+*.p8
+*.pkcs8
+*.der
+*.mobileprovision
+local.properties
+key.properties
+keystore.properties
+release.properties
+google-services.json
+*service-account*.json
+*credentials*.json
+
+# Android / Gradle
+.gradle/
+.kotlin/
+**/build/
+**/.cxx/
+*.apk
+*.aab
+*.pdf
+*.log
+*.tmp
+*.bak
+*.before-*
+
+# Flutter / Dart
+.dart_tool/
+node_modules/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+**/.symlinks/
+**/Pods/
+**/DerivedData/
+**/Flutter/ephemeral/
+
+# Media and private local catalogs (keep test fixtures explicitly reviewed)
+*.mp3
+*.cdg
+*.mp4
+*.mkv
+*.m4a
+*.wav
+*.flac
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+media/
+private_media/
+mobile_app/assets/songbook/platinum-p59-v1.json
+release-candidate/
+
+# Historical captures are retained locally, but require individual publication review.
+docs/screenshots/*.png
+!docs/screenshots/mobile-responsive-home-412x914.png
+!docs/screenshots/global-ui-light-songbook.png
+docs/phase4-*.png

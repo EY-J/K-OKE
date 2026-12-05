@@ -1,0 +1,5 @@
+# K-OKE phone app
+
+Flutter Android application (`com.koke.mobile`). The phone provides karaoke-focused YouTube search, the offline Platinum Volume 59 Songbook and Discover suggestions, V2 QR/PIN connection, a synchronized shared Queue, and a playback Remote. The Android TV owns the session, queue, and playback state; this app presents TV snapshots and sends authenticated, revisioned commands.
+
+For the current architecture and safe build steps, start with the [top-level README](../README.md) and [ChatGPT project context](../docs/105-CHATGPT-PROJECT-CONTEXT.md). Build with `..\tools\build-mobile-with-youtube.ps1` from the repository root; it reads the Git-ignored local YouTube configuration without printing the key. Run `flutter analyze` and affected `flutter test` files from this directory. Android V2 is the supported target; iOS V2 has not been implemented or verified.

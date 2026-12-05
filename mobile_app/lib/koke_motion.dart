@@ -1,0 +1,369 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'koke_theme.dart';
+
+/// Shared, short motion timings for the phone UI. Platform reduced-motion
+/// settings take precedence over every decorative transition.
+abstract final class KokeMotion {
+  static const fast = Duration(milliseconds: 120);
+  static const standard = Duration(milliseconds: 180);
+  static const medium = Duration(milliseconds: 230);
+  static const screen = Duration(milliseconds: 260);
+  static const carousel = Duration(milliseconds: 300);
+  static const enter = Curves.easeOutCubic;
+  static const exit = Curves.easeInCubic;
+
+  static bool reduced(BuildContext context) =>
+      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  static Duration duration(BuildContext context, Duration normal) =>
+      reduced(context) ? Duration.zero : normal;
+}
+
+enum KokeNoticeTone { success, warning, error, info }
+
+/// One presentation for transient messages. SnackBar's built-in entrance and
+/// dismissal preserve accessibility announcements.
+abstract final class KokeNotice {
+  static Color get surface => KokeColors.dark.surface;
+  static Color get border => KokeColors.dark.border;
+  static Color get primary => KokeColors.dark.text;
+  static Color get secondary => KokeColors.dark.muted;
+  static Color get cyan => KokeColors.dark.cyan;
+  static Color get red => KokeColors.dark.error;
+
+  static Color accent(
+    KokeNoticeTone tone, {
+    KokeColors colors = KokeColors.dark,
+  }) => switch (tone) {
+    KokeNoticeTone.success => colors.connected,
+    KokeNoticeTone.info => colors.cyan,
+    KokeNoticeTone.warning =>
+      colors.background.computeLuminance() > .5
+          ? const Color(0xFFA46B22)
+          : const Color(0xFFD9A95C),
+    KokeNoticeTone.error => colors.error,
+  };
+
+  static IconData icon(KokeNoticeTone tone) => switch (tone) {
+    KokeNoticeTone.success => Icons.check_circle_outline_rounded,
+    KokeNoticeTone.warning => Icons.warning_amber_rounded,
+    KokeNoticeTone.error => Icons.error_outline_rounded,
+    KokeNoticeTone.info => Icons.info_outline_rounded,
+  };
+
+  static Duration duration(KokeNoticeTone tone) => switch (tone) {
+    KokeNoticeTone.success => const Duration(milliseconds: 2300),
+    KokeNoticeTone.info => const Duration(seconds: 2),
+    KokeNoticeTone.warning => const Duration(milliseconds: 3300),
+    KokeNoticeTone.error => const Duration(milliseconds: 3500),
+  };
+
+  static void showMessage(
+    BuildContext context, {
+    required String title,
+    required String detail,
+    String? meta,
+    int detailMaxLines = 2,
+    KokeNoticeTone tone = KokeNoticeTone.info,
+  }) {
+    final colors = KokeColors.of(context);
+    show(
+      context,
+      tone: tone,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.start,
+            style: TextStyle(color: colors.text, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            detail,
+            maxLines: detailMaxLines,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.start,
+            style: TextStyle(color: colors.muted, fontSize: 12),
+          ),
+          if (meta != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              meta,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.start,
+              style: TextStyle(color: colors.cyan, fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Estimate the natural width of the notice content before SnackBar lays it
+  /// out. Current call sites supply Text or small Rows/Columns of Text.
+  static double? _contentWidth(
+    BuildContext context,
+    Widget widget,
+    TextStyle baseStyle,
+  ) {
+    if (widget is Text) {
+      final painter = TextPainter(
+        text: TextSpan(
+          style: baseStyle.merge(widget.style),
+          children: [widget.textSpan ?? TextSpan(text: widget.data)],
+        ),
+        textDirection: widget.textDirection ?? Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+    if (widget is Flexible) {
+      return _contentWidth(context, widget.child, baseStyle);
+    }
+    if (widget is SizedBox) {
+      if (widget.width != null) return widget.width;
+      return widget.child == null
+          ? 0
+          : _contentWidth(context, widget.child!, baseStyle);
+    }
+    if (widget is Padding) {
+      final childWidth = widget.child == null
+          ? 0.0
+          : _contentWidth(context, widget.child!, baseStyle);
+      return childWidth == null ? null : childWidth + widget.padding.horizontal;
+    }
+    if (widget is Row) {
+      var width = 0.0;
+      for (final child in widget.children) {
+        final childWidth = _contentWidth(context, child, baseStyle);
+        if (childWidth == null) return null;
+        width += childWidth;
+      }
+      return width;
+    }
+    if (widget is Column) {
+      var width = 0.0;
+      for (final child in widget.children) {
+        final childWidth = _contentWidth(context, child, baseStyle);
+        if (childWidth == null) return null;
+        if (childWidth > width) width = childWidth;
+      }
+      return width;
+    }
+    return null;
+  }
+
+  static void show(
+    BuildContext context, {
+    required Widget content,
+    KokeNoticeTone tone = KokeNoticeTone.info,
+  }) {
+    final colors = KokeColors.of(context);
+    final noticeAccent = accent(tone, colors: colors);
+    final messenger = ScaffoldMessenger.of(context);
+    final maxWidth = (MediaQuery.sizeOf(context).width - 32)
+        .clamp(0.0, 340.0)
+        .toDouble();
+    final textStyle = TextStyle(
+      color: colors.text,
+      fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+      fontSize: 14,
+      fontWeight: content is Text ? FontWeight.w700 : FontWeight.w400,
+    );
+    final naturalContentWidth = _contentWidth(context, content, textStyle);
+    const horizontalPadding = 12.0;
+    const iconWidth = 21.0;
+    const iconGap = 8.0;
+    // Give short labels room for font rounding without widening long notices.
+    const shortLabelAllowance = 12.0;
+    final width = naturalContentWidth == null
+        ? maxWidth
+        : (naturalContentWidth +
+                  horizontalPadding * 2 +
+                  iconWidth +
+                  iconGap +
+                  2 +
+                  shortLabelAllowance)
+              .clamp(0.0, maxWidth)
+              .toDouble();
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        width: width,
+        duration: duration(tone),
+        elevation: 4,
+        padding: const EdgeInsets.symmetric(
+          horizontal: horizontalPadding,
+          vertical: 11,
+        ),
+        backgroundColor: colors.elevated,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.border, width: 0.8),
+        ),
+        content: TweenAnimationBuilder<double>(
+          key: const Key('koke_notice_fade'),
+          duration: KokeMotion.duration(context, KokeMotion.fast),
+          tween: Tween(begin: 0, end: 1),
+          builder: (context, opacity, child) =>
+              Opacity(opacity: opacity, child: child),
+          child: Row(
+            mainAxisSize: MainAxisSize.max,
+            mainAxisAlignment: MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(icon(tone), color: noticeAccent, size: 21),
+              const SizedBox(width: iconGap),
+              Expanded(
+                child: DefaultTextStyle.merge(
+                  style: textStyle,
+                  textAlign: TextAlign.start,
+                  child: content,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Adds touch feedback without taking ownership of the child's action.
+class KokePressScale extends StatefulWidget {
+  const KokePressScale({
+    super.key,
+    this.child,
+    this.builder,
+    this.enabled = true,
+  }) : assert(child != null || builder != null);
+
+  final Widget? child;
+  final Widget Function(BuildContext, bool)? builder;
+  final bool enabled;
+
+  @override
+  State<KokePressScale> createState() => _KokePressScaleState();
+}
+
+class _KokePressScaleState extends State<KokePressScale> {
+  bool pressed = false;
+
+  void update(bool value) {
+    if (pressed != value) setState(() => pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: widget.enabled ? (_) => update(true) : null,
+    onPointerUp: (_) => update(false),
+    onPointerCancel: (_) => update(false),
+    child: AnimatedScale(
+      scale: pressed && widget.enabled && !KokeMotion.reduced(context)
+          ? .975
+          : 1,
+      duration: KokeMotion.duration(context, KokeMotion.fast),
+      curve: KokeMotion.enter,
+      child: widget.builder?.call(context, pressed) ?? widget.child!,
+    ),
+  );
+}
+
+/// Fade and short upward travel for one meaningful content-state change.
+class KokeStateTransition extends StatelessWidget {
+  const KokeStateTransition({
+    super.key,
+    required this.stateKey,
+    required this.child,
+  });
+
+  final Object stateKey;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: KokeMotion.duration(context, KokeMotion.standard),
+    switchInCurve: KokeMotion.enter,
+    switchOutCurve: KokeMotion.exit,
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation,
+      child: KokeMotion.reduced(context)
+          ? child
+          : SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, .035),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+    ),
+    child: KeyedSubtree(key: ValueKey(stateKey), child: child),
+  );
+}
+
+/// Full-screen modal transition shared by Songbook, Remote, Queue and Connect.
+Future<T?> showKokeScreen<T>(BuildContext context, WidgetBuilder builder) =>
+    showGeneralDialog<T>(
+      context: context,
+      barrierLabel: 'Close screen',
+      barrierDismissible: false,
+      transitionDuration: KokeMotion.duration(context, KokeMotion.screen),
+      pageBuilder: (routeContext, _, _) => builder(routeContext),
+      transitionBuilder: (routeContext, animation, _, child) => FadeTransition(
+        opacity: animation,
+        child: KokeMotion.reduced(routeContext)
+            ? child
+            : SlideTransition(
+                position:
+                    Tween<Offset>(
+                      begin: const Offset(0, .045),
+                      end: Offset.zero,
+                    ).animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: KokeMotion.enter,
+                        reverseCurve: KokeMotion.exit,
+                      ),
+                    ),
+                child: child,
+              ),
+      ),
+    );
+
+PageRoute<T> kokePageRoute<T>(BuildContext context, WidgetBuilder builder) =>
+    PageRouteBuilder<T>(
+      transitionDuration: KokeMotion.duration(context, KokeMotion.screen),
+      reverseTransitionDuration: KokeMotion.duration(
+        context,
+        KokeMotion.screen,
+      ),
+      pageBuilder: (routeContext, _, _) => builder(routeContext),
+      transitionsBuilder: (routeContext, animation, _, child) => FadeTransition(
+        opacity: animation,
+        child: KokeMotion.reduced(routeContext)
+            ? child
+            : SlideTransition(
+                position:
+                    Tween<Offset>(
+                      begin: const Offset(.06, 0),
+                      end: Offset.zero,
+                    ).animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: KokeMotion.enter,
+                        reverseCurve: KokeMotion.exit,
+                      ),
+                    ),
+                child: child,
+              ),
+      ),
+    );
