@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased — Phase 11F.3 owner-authorized publication candidate, 2026-12-05
+## Phase 11F.3 GitHub source and device-acceptance pre-release, 2026-12-05
 
 - Included the owner-authorized active Platinum Volume 59 catalog JSON in the reviewed Android source snapshot. Its exact bytes match the catalog inside the existing signed Phone APK. The owner also authorized distribution of the official K-OKE branding; the source PDF, unrelated assets, local credentials, and signing keys remain excluded.
 - Repaired historical documentation links to excluded screenshots and retained only the two approved Phone screenshots. Prepared the existing signed Phone 1.0.0 and TV 0.5.0 APKs for a clearly marked device-acceptance pre-release without rebuilding either app. Physical-device testing and Google Cloud release-certificate API acceptance remain pending.
+- Pushed reviewed initial commit `aa8fc15c12f78e57f7d87acd99b2c7433a2053e0` and the unused `koke-2026.12.05-rc1` tag normally to `EY-J/K-OKE`. Published a GitHub pre-release containing both signed APKs, `SHA256SUMS.txt`, notes, installation instructions and APK metadata; all six GitHub asset sizes and SHA-256 digests match local files. See [publication report](docs/110-PHASE-11F3-GITHUB-PUBLICATION.md). No application data was cleared and no APK was installed.
 
 ## Unreleased — Phase 11F.2 publication preparation, 2026-12-05
 

@@ -71,7 +71,7 @@ The checked release APKs target Android API 36. The phone requires Android **7.0
 
 ## Install and use K-OKE
 
-The signed APKs are build outputs and are **not committed to this source repository**. Download the two assets from the repository's [Releases page](https://github.com/EY-J/K-OKE/releases) when the device-acceptance pre-release is available, verify them against its `SHA256SUMS.txt`, and follow [phone installation](docs/04-PHONE-INSTALLATION.md), [TV installation](docs/05-TV-INSTALLATION.md), then [connection and PIN instructions](docs/06-CONNECTION-GUIDE.md). The [user guide](docs/07-USER-GUIDE.md) covers Discover, karaoke search, Songbook, My Library, Queue, Remote and Stage Mode. Do not clear app data or uninstall an existing installation as a routine update; a debug-signed app cannot be replaced in place by a differently signed release APK.
+The signed APKs are build outputs and are **not committed to this source repository**. Download both assets from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.05-rc1), verify them against its `SHA256SUMS.txt`, and follow [phone installation](docs/04-PHONE-INSTALLATION.md), [TV installation](docs/05-TV-INSTALLATION.md), then [connection and PIN instructions](docs/06-CONNECTION-GUIDE.md). The [user guide](docs/07-USER-GUIDE.md) covers Discover, karaoke search, Songbook, My Library, Queue, Remote and Stage Mode. Do not clear app data or uninstall an existing installation as a routine update; a debug-signed app cannot be replaced in place by a differently signed release APK.
 
 ## Troubleshooting
 

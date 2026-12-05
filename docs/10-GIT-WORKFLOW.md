@@ -1,6 +1,6 @@
 # Git and first GitHub publication
 
-The first publication is prepared from a reviewed allowlist. `origin` points to `https://github.com/EY-J/K-OKE.git`. The owner explicitly authorized the active Platinum catalog and K-OKE branding for distribution; historical screenshots remain subject to the two-image allowlist. No license has been selected, so do not describe this repository as open source.
+The initial publication used a reviewed 365-file allowlist and commit `aa8fc15c12f78e57f7d87acd99b2c7433a2053e0`. `origin` points to `https://github.com/EY-J/K-OKE.git`. The owner explicitly authorized the active Platinum catalog and K-OKE branding for distribution; historical screenshots remain subject to the two-image allowlist. No license has been selected, so do not describe this repository as open source. See [the publication report](110-PHASE-11F3-GITHUB-PUBLICATION.md).
 
 ## Prepare your workstation
 

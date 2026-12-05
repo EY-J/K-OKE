@@ -1,6 +1,6 @@
 # Install the Android phone app
 
-The signed phone APK is produced at `mobile_app/build/app/outputs/flutter-apk/app-release.apk`. Build output is Git-ignored and is **not** part of a source clone. Obtain the APK through the project's reviewed [GitHub pre-release](https://github.com/EY-J/K-OKE/releases) when available or build it with [release instructions](11-BUILD-RELEASE.md). The checked Phase 11F.1 artifact is version `1.0.0` (code 1), package `com.koke.mobile`, 72,351,860 bytes. Its owner-provided Platinum catalog is intentionally included.
+The signed phone APK is produced at `mobile_app/build/app/outputs/flutter-apk/app-release.apk`. Build output is Git-ignored and is **not** part of a source clone. Obtain the APK through the [device-acceptance GitHub pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.05-rc1) or build it with [release instructions](11-BUILD-RELEASE.md). The checked Phase 11F.1 artifact is version `1.0.0` (code 1), package `com.koke.mobile`, 72,351,860 bytes. Its owner-provided Platinum catalog is intentionally included.
 
 ## On a phone
 
