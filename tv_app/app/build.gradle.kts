@@ -25,8 +25,8 @@ android {
         applicationId = "com.koke.tv"
         minSdk = 23
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.5.0"
+        versionCode = 2
+        versionName = "0.5.1"
         val youtubeTvKey = System.getenv("YOUTUBE_TV_API_KEY")?.trim().orEmpty()
         require(youtubeTvKey.isEmpty() || Regex("^[A-Za-z0-9_-]{30,60}$").matches(youtubeTvKey)) {
             "YOUTUBE_TV_API_KEY has an invalid format"

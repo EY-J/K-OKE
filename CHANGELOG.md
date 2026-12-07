@@ -1,5 +1,15 @@
 # Changelog
 
+## Phase 12B — versioned Phone and TV device-acceptance pre-release, 2026-12-08
+
+- Bumped Phone to 1.0.1 (code 2) and TV to 0.5.1 (code 2) so production-signed code-1 installations can update in place. Package IDs and production signing certificates are unchanged.
+- Built both versioned release APKs with the protected signing scripts. Phone SHA-256: `cc60c37e90572e846343f87346d594bbce50acd26e9b0d9b2b01e936c9921a74`; TV SHA-256: `040207d57f0ff5fd17ec1dc10422c878d6cdfb2568eea0b24c87991322f44135`. The new device-acceptance pre-release is [koke-2026.12.08-rc1](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.08-rc1). Physical playback and audio remain unverified; neither APK was installed during preparation.
+
+## Phase 12A — YouTube API production access diagnostics, 2026-12-08
+
+- Confirmed the Phone production failure was a Google Cloud Android-app restriction that allowed its debug certificate but omitted the release certificate (HTTP 403 `ACCESS_DENIED`). After the owner corrected that entry, controlled Phone `videos.list` and `search.list` requests returned HTTP 200. The owner also updated the separate TV key restriction; a controlled TV release-identity request returned HTTP 200.
+- Phone YouTube errors now distinguish structured access, Android-app, API-service, disabled-service and quota failures without exposing keys. TV video eligibility remains fail-closed and logs only bounded HTTP status/reason categories. Ten focused Phone tests, five focused TV JVM tests and Flutter analysis passed. Both signed release APKs built and passed signer/package/hash checks; neither was installed. Physical-device verification remains pending; artifact details are in the Phase 12A report.
+
 ## Unreleased — Phase 11H public product presentation, 2026-12-05
 
 - Rewrote the public README as an Android Phone/TV karaoke product page with actual pre-release APK links, installation, QR joining, FAQs and support paths. Simplified the eight linked user guides and added a user-only documentation index; current automatic TV session opening and single-TV phone pairing are reflected.

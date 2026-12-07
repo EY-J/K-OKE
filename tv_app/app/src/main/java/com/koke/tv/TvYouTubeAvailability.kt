@@ -3,6 +3,7 @@ package com.koke.tv
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import org.json.JSONObject
 import java.net.URL
 import java.security.MessageDigest
@@ -40,6 +41,24 @@ internal object TvYouTubeAvailabilityParser {
         val channel = snippet.optString("channelTitle").trim()
         if (!TvOpenKaraokeMetadata.isEligible(title, channel)) return null
         return TvEligibleVideo(videoId, title, "", channel)
+    }
+}
+
+/** Safe, bounded diagnostic category; never return a URL, credential or raw error body. */
+internal object TvYouTubeApiError {
+    fun reason(body: String): String {
+        val error = runCatching { JSONObject(body).optJSONObject("error") }.getOrNull()
+            ?: return "unknown"
+        val structured = error.optJSONArray("details")
+        val legacy = error.optJSONArray("errors")
+        val value = (0 until (structured?.length() ?: 0)).asSequence()
+            .mapNotNull { structured?.optJSONObject(it)?.optString("reason") }
+            .firstOrNull { it.isNotBlank() }
+            ?: (0 until (legacy?.length() ?: 0)).asSequence()
+                .mapNotNull { legacy?.optJSONObject(it)?.optString("reason") }
+                .firstOrNull { it.isNotBlank() }
+            ?: error.optString("status")
+        return value.takeIf { Regex("^[A-Za-z0-9_]{1,64}$").matches(it) } ?: "unknown"
     }
 }
 
@@ -85,7 +104,24 @@ internal class TvYouTubeAvailabilityVerifier(
                 connection.setRequestProperty("X-Android-Package", context.packageName)
                 connection.setRequestProperty("X-Android-Cert", certSha1)
                 connection.setRequestProperty("Accept", "application/json")
-                if (connection.responseCode != 200 || connection.contentLengthLong > 65_536L) return null
+                val responseCode = connection.responseCode
+                if (responseCode != 200) {
+                    val errorBody = runCatching {
+                        connection.errorStream?.bufferedReader()?.use { reader ->
+                            val chars = CharArray(8_193)
+                            var total = 0
+                            while (total < chars.size) {
+                                val count = reader.read(chars, total, chars.size - total)
+                                if (count < 0) break
+                                total += count
+                            }
+                            String(chars, 0, total)
+                        }
+                    }.getOrNull().orEmpty()
+                    Log.w("KokeTvYouTubeApi", "http=$responseCode google_reason=${TvYouTubeApiError.reason(errorBody)}")
+                    return null
+                }
+                if (connection.contentLengthLong > 65_536L) return null
                 val body = connection.inputStream.bufferedReader().use { reader ->
                     val chars = CharArray(65_537)
                     var total = 0
@@ -101,6 +137,6 @@ internal class TvYouTubeAvailabilityVerifier(
                 // A region-restricted response is denied until a trusted region source exists.
                 body
             } finally { connection.disconnect() }
-        }.getOrNull()
+        }.onFailure { Log.w("KokeTvYouTubeApi", "network_or_tls_failure") }.getOrNull()
     }
 }

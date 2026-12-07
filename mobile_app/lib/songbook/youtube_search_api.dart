@@ -11,6 +11,10 @@ enum YouTubeSearchFailure {
   missingKey,
   androidIdentity,
   invalidKey,
+  androidAppBlocked,
+  apiRestricted,
+  apiNotEnabled,
+  accessDenied,
   quotaExceeded,
   network,
   timeout,
@@ -124,9 +128,13 @@ class YouTubeSearchApi {
         }
         if (response.statusCode != 200) {
           if (kDebugMode) {
-            debugPrint(formatYouTubeApiDiagnostic(
-              response.statusCode, body, secret: apiKey,
-            ));
+            debugPrint(
+              formatYouTubeApiDiagnostic(
+                response.statusCode,
+                body,
+                secret: apiKey,
+              ),
+            );
           }
           throw classifyYouTubeApiError(response.statusCode, body);
         }
@@ -174,14 +182,24 @@ class YouTubeSearchApi {
 }
 
 /// Bounded, debug-only diagnostic data. Never include a request URL or headers.
-String formatYouTubeApiDiagnostic(int httpStatus, String body, {String secret = ''}) {
+String formatYouTubeApiDiagnostic(
+  int httpStatus,
+  String body, {
+  String secret = '',
+}) {
   String clean(Object? value) {
     if (value == null) return '-';
     var text = value.toString();
     if (secret.isNotEmpty) text = text.replaceAll(secret, '[REDACTED]');
     text = text.replaceAll(RegExp(r'AIza[\w-]+'), '[REDACTED]');
     text = text.replaceAll(RegExp(r'https?://\S+'), '[URL]');
-    text = text.replaceAll(RegExp(r'(key|token|credential|secret)\s*[:=]\s*[^\s,;]+', caseSensitive: false), '[REDACTED]');
+    text = text.replaceAll(
+      RegExp(
+        r'(key|token|credential|secret)\s*[:=]\s*[^\s,;]+',
+        caseSensitive: false,
+      ),
+      '[REDACTED]',
+    );
     text = text.replaceAll(RegExp(r'[\r\n\t]'), ' ');
     return text.length <= 240 ? text : '${text.substring(0, 240)}…';
   }
@@ -201,6 +219,16 @@ String formatYouTubeApiDiagnostic(int httpStatus, String body, {String secret = 
           if (item is! Map) continue;
           for (final key in ['reason', 'domain', 'message']) {
             fields.add('errors[$i].$key=${clean(item[key])}');
+          }
+        }
+      }
+      final structured = error['details'];
+      if (structured is List) {
+        for (var i = 0; i < structured.length && i < 3; i++) {
+          final item = structured[i];
+          if (item is! Map) continue;
+          for (final key in ['reason', 'domain']) {
+            fields.add('details[$i].$key=${clean(item[key])}');
           }
         }
       }
@@ -232,53 +260,82 @@ List<YouTubeResult> parseYouTubeSearchResponse(String body) {
 }
 
 YouTubeSearchException classifyYouTubeApiError(int status, String body) {
-  String? reason;
+  final causes = <String>{};
   try {
     final data = jsonDecode(body);
-    if (data is Map<String, dynamic> && data['error'] is Map<String, dynamic>) {
-      final error = data['error'] as Map<String, dynamic>;
-      final errors = error['errors'];
-      if (errors is List &&
-          errors.isNotEmpty &&
-          errors.first is Map<String, dynamic>) {
-        reason = (errors.first as Map<String, dynamic>)['reason'] as String?;
+    if (data is Map && data['error'] is Map) {
+      final error = data['error'] as Map;
+      final legacy = error['errors'];
+      if (legacy is List) {
+        for (final item in legacy.take(3)) {
+          if (item is Map && item['reason'] is String) {
+            causes.add(item['reason'] as String);
+          }
+        }
       }
-      reason ??= error['status'] as String?;
+      final details = error['details'];
+      if (details is List) {
+        for (final item in details.take(3)) {
+          if (item is Map && item['reason'] is String) {
+            causes.add(item['reason'] as String);
+          }
+        }
+      }
+      if (error['status'] is String) {
+        causes.add(error['status'] as String);
+      }
     }
   } catch (_) {
-    // A non-JSON HTTP error still receives a safe status message.
+    // A malformed HTTP error still receives a safe status message.
   }
   if (status == 429 ||
-      const {
-        'quotaExceeded',
-        'dailyLimitExceeded',
-        'rateLimitExceeded',
-        'RESOURCE_EXHAUSTED',
-      }.contains(reason)) {
+      causes.any(
+        const {
+          'quotaExceeded',
+          'dailyLimitExceeded',
+          'rateLimitExceeded',
+          'RESOURCE_EXHAUSTED',
+        }.contains,
+      )) {
     return const YouTubeSearchException(
       YouTubeSearchFailure.quotaExceeded,
       'YouTube search quota or rate limit reached. Try again later.',
     );
   }
-  if (const {
-        'keyInvalid',
-        'keyExpired',
-        'API_KEY_INVALID',
-        'accessNotConfigured',
-        'API_KEY_ANDROID_APP_BLOCKED',
-        'API_KEY_SERVICE_BLOCKED',
-        'PERMISSION_DENIED',
-      }.contains(reason) ||
+  if (causes.any(
+        const {'keyInvalid', 'keyExpired', 'API_KEY_INVALID'}.contains,
+      ) ||
       status == 401) {
     return const YouTubeSearchException(
       YouTubeSearchFailure.invalidKey,
-      'YouTube API key is invalid or its access is not configured.',
+      'K-OKE could not use its YouTube API key. Please contact the app owner.',
     );
   }
-  if (status == 403) {
+  if (causes.contains('API_KEY_ANDROID_APP_BLOCKED')) {
     return const YouTubeSearchException(
-      YouTubeSearchFailure.invalidKey,
-      'YouTube API access denied. Check API and Android app key restrictions.',
+      YouTubeSearchFailure.androidAppBlocked,
+      'This K-OKE app build is not authorized for YouTube search.',
+    );
+  }
+  if (causes.contains('API_KEY_SERVICE_BLOCKED')) {
+    return const YouTubeSearchException(
+      YouTubeSearchFailure.apiRestricted,
+      'K-OKE is not permitted to use the YouTube service.',
+    );
+  }
+  if (causes.contains('SERVICE_DISABLED') ||
+      causes.contains('accessNotConfigured')) {
+    return const YouTubeSearchException(
+      YouTubeSearchFailure.apiNotEnabled,
+      'K-OKE YouTube search is not enabled for this app.',
+    );
+  }
+  if (status == 403 ||
+      causes.contains('ACCESS_DENIED') ||
+      causes.contains('PERMISSION_DENIED')) {
+    return const YouTubeSearchException(
+      YouTubeSearchFailure.accessDenied,
+      'K-OKE cannot access YouTube right now. Please contact the app owner.',
     );
   }
   return YouTubeSearchException(

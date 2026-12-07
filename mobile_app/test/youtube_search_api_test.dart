@@ -144,8 +144,18 @@ void main() {
         (400, 'keyInvalid', YouTubeSearchFailure.invalidKey),
         (400, 'badRequest', YouTubeSearchFailure.http),
         (400, 'invalidSearchFilter', YouTubeSearchFailure.http),
-        (400, 'API_KEY_ANDROID_APP_BLOCKED', YouTubeSearchFailure.invalidKey),
-        (403, 'API_KEY_ANDROID_APP_BLOCKED', YouTubeSearchFailure.invalidKey),
+        (
+          400,
+          'API_KEY_ANDROID_APP_BLOCKED',
+          YouTubeSearchFailure.androidAppBlocked,
+        ),
+        (
+          403,
+          'API_KEY_ANDROID_APP_BLOCKED',
+          YouTubeSearchFailure.androidAppBlocked,
+        ),
+        (403, 'API_KEY_SERVICE_BLOCKED', YouTubeSearchFailure.apiRestricted),
+        (403, 'accessNotConfigured', YouTubeSearchFailure.apiNotEnabled),
         (403, 'quotaExceeded', YouTubeSearchFailure.quotaExceeded),
         (429, 'rateLimitExceeded', YouTubeSearchFailure.quotaExceeded),
         (418, 'other', YouTubeSearchFailure.http),
@@ -185,26 +195,89 @@ void main() {
     },
   );
 
-  test('structured diagnostics contain reasons but redact credentials and URLs', () {
-    final diagnostic = formatYouTubeApiDiagnostic(400, jsonEncode({
+  test(
+    'structured diagnostics contain reasons but redact credentials and URLs',
+    () {
+      final diagnostic = formatYouTubeApiDiagnostic(
+        400,
+        jsonEncode({
+          'error': {
+            'code': 400,
+            'message': 'Bad request for key=private-test-key https://example.test/?key=private-test-key',
+            'status': 'INVALID_ARGUMENT',
+            'errors': [
+              {
+                'reason': 'invalidSearchFilter',
+                'domain': 'youtube.search',
+                'message': 'API key private-test-key was rejected',
+              },
+            ],
+          },
+        }),
+        secret: 'private-test-key',
+      );
+      expect(diagnostic, contains('http=400'));
+      expect(diagnostic, contains('error.code=400'));
+      expect(diagnostic, contains('error.status=INVALID_ARGUMENT'));
+      expect(diagnostic, contains('errors[0].reason=invalidSearchFilter'));
+      expect(diagnostic, contains('errors[0].domain=youtube.search'));
+      expect(diagnostic, isNot(contains('private-test-key')));
+      expect(diagnostic, isNot(contains('https://')));
+      expect(
+        formatYouTubeApiDiagnostic(400, '<html>bad</html>'),
+        contains('error=malformed'),
+      );
+    },
+  );
+
+  test('structured Google ErrorInfo identifies a release access denial', () {
+    final body = jsonEncode({
       'error': {
-        'code': 400,
-        'message': 'Bad request for key=private-test-key https://example.test/?key=private-test-key',
-        'status': 'INVALID_ARGUMENT',
+        'code': 403,
+        'status': 'PERMISSION_DENIED',
+        'message': 'Permission denied on the service.',
         'errors': [
-          {'reason': 'invalidSearchFilter', 'domain': 'youtube.search',
-           'message': 'API key private-test-key was rejected'},
+          {'reason': 'forbidden', 'domain': 'global'},
+        ],
+        'details': [
+          {
+            '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+            'reason': 'ACCESS_DENIED',
+            'domain': 'youtube.googleapis.com',
+          },
         ],
       },
-    }), secret: 'private-test-key');
-    expect(diagnostic, contains('http=400'));
-    expect(diagnostic, contains('error.code=400'));
-    expect(diagnostic, contains('error.status=INVALID_ARGUMENT'));
-    expect(diagnostic, contains('errors[0].reason=invalidSearchFilter'));
-    expect(diagnostic, contains('errors[0].domain=youtube.search'));
-    expect(diagnostic, isNot(contains('private-test-key')));
-    expect(diagnostic, isNot(contains('https://')));
-    expect(formatYouTubeApiDiagnostic(400, '<html>bad</html>'), contains('error=malformed'));
+    });
+    final failure = classifyYouTubeApiError(403, body);
+    expect(failure.kind, YouTubeSearchFailure.accessDenied);
+    expect(failure.message, isNot(contains('API key')));
+    expect(
+      formatYouTubeApiDiagnostic(403, body),
+      contains('details[0].reason=ACCESS_DENIED'),
+    );
+  });
+
+  test('structured API policy failures remain distinct and safe', () {
+    for (final (reason, expected) in [
+      ('API_KEY_ANDROID_APP_BLOCKED', YouTubeSearchFailure.androidAppBlocked),
+      ('API_KEY_SERVICE_BLOCKED', YouTubeSearchFailure.apiRestricted),
+      ('SERVICE_DISABLED', YouTubeSearchFailure.apiNotEnabled),
+      ('RESOURCE_EXHAUSTED', YouTubeSearchFailure.quotaExceeded),
+    ]) {
+      final body = jsonEncode({
+        'error': {
+          'status': 'PERMISSION_DENIED',
+          'details': [
+            {'reason': reason},
+          ],
+        },
+      });
+      expect(classifyYouTubeApiError(403, body).kind, expected);
+    }
+    expect(
+      classifyYouTubeApiError(403, '<html>error</html>').kind,
+      YouTubeSearchFailure.accessDenied,
+    );
   });
 
   test(

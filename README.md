@@ -41,10 +41,10 @@ The current downloads are **device-acceptance pre-release candidates**. Physical
 
 | Install on | Download |
 | --- | --- |
-| Android phone | [K-OKE Phone 1.0.0 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.05-rc1/K-OKE-PHONE-1.0.0.apk) |
-| Android TV or Google TV | [K-OKE TV 0.5.0 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.05-rc1/K-OKE-TV-0.5.0.apk) |
+| Android phone | [K-OKE Phone 1.0.1 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc1/K-OKE-PHONE-1.0.1.apk) |
+| Android TV or Google TV | [K-OKE TV 0.5.1 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc1/K-OKE-TV-0.5.1.apk) |
 
-Both files and their [SHA-256 checksums](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.05-rc1/SHA256SUMS.txt) are on the [GitHub release page](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.05-rc1). Download the Phone APK for your phone and the TV APK for your TV; they are different apps.
+Both files and their [SHA-256 checksums](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc1/SHA256SUMS.txt) are on the [GitHub release page](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.08-rc1). Download the Phone APK for your phone and the TV APK for your TV; they are different apps.
 
 ## Installation Guide
 

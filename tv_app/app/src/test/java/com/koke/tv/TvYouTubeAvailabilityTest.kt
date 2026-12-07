@@ -9,6 +9,16 @@ class TvYouTubeAvailabilityTest {
         embeddable: Boolean = true, restriction: String = "") =
         """{"items":[{"id":"$id","status":{"privacyStatus":"$privacy","uploadStatus":"$upload","embeddable":$embeddable},"contentDetails":{$restriction}}]}"""
 
+    @Test fun structuredApiReasonIsBoundedAndCredentialFree() {
+        val denied = """{"error":{"status":"PERMISSION_DENIED","errors":[{"reason":"forbidden"}],"details":[{"reason":"ACCESS_DENIED"}]}}"""
+        assertEquals("ACCESS_DENIED", TvYouTubeApiError.reason(denied))
+        assertEquals("SERVICE_DISABLED", TvYouTubeApiError.reason(
+            """{"error":{"details":[{"reason":"SERVICE_DISABLED"}]}}"""))
+        assertEquals("unknown", TvYouTubeApiError.reason("<html>error</html>"))
+        assertEquals("unknown", TvYouTubeApiError.reason(
+            """{"error":{"details":[{"reason":"key=secret-value"}]}}"""))
+    }
+
     @Test fun independentSnippetIsRequiredForOpenKaraoke() {
         assertNull(TvYouTubeAvailabilityParser.parseOpenVideo(response(), id, 100L))
         val verified = response().replace("\"contentDetails\"", "\"snippet\":{\"title\":\"Take On Me Karaoke\",\"channelTitle\":\"Verified Channel\"},\"contentDetails\"")
