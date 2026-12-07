@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 12C — GitHub release text and public download presentation, 2026-12-08
+
+- Corrected the Phone 1.0.1 + TV 0.5.1 pre-release title and description using UTF-8 text and ASCII punctuation. Kept device-acceptance status, API access notes, both download links, installation guidance, and physical-device limitations.
+- Updated the public Phone/TV installation guides to the current release and simplified the README download section. The optional checksum asset and both signed APK assets remain unchanged. No application code or version was changed, and no APK was rebuilt or installed.
+
 ## Phase 12B — versioned Phone and TV device-acceptance pre-release, 2026-12-08
 
 - Bumped Phone to 1.0.1 (code 2) and TV to 0.5.1 (code 2) so production-signed code-1 installations can update in place. Package IDs and production signing certificates are unchanged.

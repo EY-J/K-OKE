@@ -1,6 +1,6 @@
 # Install K-OKE on Android TV
 
-The TV app requires an **Android TV or Google TV device running Android 6.0 or newer**. Download the [K-OKE TV 0.5.0 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.05-rc1/K-OKE-TV-0.5.0.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.05-rc1). The Phone APK is a different file.
+The TV app requires an **Android TV or Google TV device running Android 6.0 or newer**. Download the [K-OKE TV 0.5.1 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc1/K-OKE-TV-0.5.1.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.08-rc1). The Phone APK is a different file.
 
 ## Install and open
 
@@ -18,7 +18,7 @@ Guests can add eligible songs without a separate owner activation step. If the o
 A Xiaomi Mi TV Stick is a possible Android TV target, but **physical-device acceptance has not been completed**. To transfer the APK with Send files to TV:
 
 1. Install **Send files to TV** on the stick and on the Android phone that will send the file.
-2. Download the TV APK from the release page to the sending phone. If you verify downloads, use the release's [SHA-256 checksums](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.05-rc1/SHA256SUMS.txt).
+2. Download the TV APK from the release page to the sending phone.
 3. Open Send files to TV on both devices. Choose **Receive** on the stick, then **Send** on the phone. Select the TV APK and the stick.
 4. On the stick, open the received file using Send files to TV or a file manager. Allow installation from that app if Android asks, then install K-OKE.
 5. Open K-OKE from the stick's app list and leave its current QR and guest PIN visible for pairing.
