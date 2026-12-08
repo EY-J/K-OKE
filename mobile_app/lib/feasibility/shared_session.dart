@@ -382,6 +382,36 @@ List<Uri> matchingRecoveryEndpoints(
       .toList();
 }
 
+/// A new session from the same TV may confirm expiry over the saved TLS pin.
+/// Discovery alone never authorizes deletion of a saved pairing.
+List<Uri> matchingExpirationCheckEndpoints(
+  SharedCredential saved,
+  Iterable<SharedTvEndpoint> discovered,
+) {
+  if (saved.endpoint.host == '10.0.2.2') return const [];
+  return discovered
+      .where(
+        (item) =>
+            item.tvId == saved.tvId &&
+            item.sessionId != saved.sessionId &&
+            item.endpoint.scheme == 'wss' &&
+            item.endpoint.host.isNotEmpty &&
+            item.endpoint != saved.endpoint,
+      )
+      .map((item) => item.endpoint)
+      .toSet()
+      .toList();
+}
+
+bool matchesSavedSessionExpiration(
+  SharedCredential? saved,
+  Map<String, dynamic> event,
+) =>
+    saved != null &&
+    event['type'] == 'SESSION_EXPIRED' &&
+    event['session_id'] == saved.sessionId &&
+    (event['payload'] as Map?)?['tv_id'] == saved.tvId;
+
 /// TV-owned V2 commands use this envelope; caller metadata is never approval.
 class SharedV2Command {
   static const queueTypes = <String>{
@@ -608,12 +638,14 @@ class SharedSessionConnection extends ChangeNotifier {
   Timer? _retry;
   bool _resuming = false;
   Future<void>? _resumeOperation;
+  Future<void>? _expirationOperation;
   bool _joining = false;
   bool _unpairing = false;
   bool _storedPairingUnreadable = false;
   int _pairingEpoch = 0;
   Future<void> _storageTail = Future<void>.value();
   String? joinNotice;
+  DateTime? _lastUserActivitySignal;
   bool get hasSavedPairing => credential != null || _storedPairingUnreadable;
   int _attempt = 0;
   int _sequence = 0;
@@ -689,8 +721,7 @@ class SharedSessionConnection extends ChangeNotifier {
         state != 'rejected' &&
         state != 'secure re-pair required' &&
         saved.endpoint.scheme == 'wss' &&
-        V2CertificatePin.valid(saved.certSha256) &&
-        saved.expiresAt.isAfter(DateTime.now().toUtc());
+        V2CertificatePin.valid(saved.certSha256);
   }
 
   /// Presents a local QR validation failure without changing pairing credentials.
@@ -732,13 +763,8 @@ class SharedSessionConnection extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (DateTime.now().toUtc().isAfter(credential!.expiresAt)) {
-      state = 'pairing expired';
-      error =
-          'Saved TV pairing expired. Unpair before joining another session.';
-      notifyListeners();
-      return;
-    }
+    // Even an old member credential may receive a TV-authenticated expiry
+    // response. A failed resume still keeps the saved pairing locked.
     await _resume();
   }
 
@@ -778,6 +804,17 @@ class SharedSessionConnection extends ChangeNotifier {
       throw const PairingRecoveryException();
     }
     credential ??= saved;
+    if (saved != null &&
+        saved.tvId == invitation.tvId &&
+        saved.sessionId != invitation.sessionId) {
+      // A different session on the same TV is only accepted after the old
+      // pinned TV explicitly confirms that the saved session expired.
+      if (_resumeOperation case final running?) {
+        await running;
+      }
+      if (_expirationOperation case final expiring?) await expiring;
+      if (credential == null) return;
+    }
     if (saved != null &&
         (saved.tvId != invitation.tvId ||
             saved.sessionId != invitation.sessionId)) {
@@ -947,6 +984,19 @@ class SharedSessionConnection extends ChangeNotifier {
       if (data['type'] == 'SESSION_ENDED' &&
           data['session_id'] == credential?.sessionId) {
         unawaited(_sessionEnded());
+        return;
+      }
+      if (matchesSavedSessionExpiration(credential, data)) {
+        // The saved TV certificate was pinned before this socket was opened.
+        final expiring = _sessionExpired();
+        _expirationOperation = expiring;
+        unawaited(
+          expiring.whenComplete(() {
+            if (identical(_expirationOperation, expiring)) {
+              _expirationOperation = null;
+            }
+          }),
+        );
         return;
       }
       final requestId = (data['payload'] as Map?)?['request_message_id'];
@@ -1298,6 +1348,43 @@ class SharedSessionConnection extends ChangeNotifier {
     await socket?.close();
   }
 
+  Future<void> _sessionExpired() async {
+    if (credential == null) return;
+    _pairingEpoch++;
+    if (_waiting != null && !_waiting!.isCompleted) {
+      _waiting!.completeError(StateError('TV session expired'));
+    }
+    _failPending('TV session expired');
+    _retry?.cancel();
+    _retry = null;
+    _heartbeat?.cancel();
+    final socket = _socket;
+    _socket = null;
+    _httpClient?.close(force: true);
+    _httpClient = null;
+    try {
+      await _deleteCredential();
+      credential = null;
+      _storedPairingUnreadable = false;
+      joinNotice =
+          'The TV session expired after 24 hours. Scan its new QR code.';
+      state = 'not joined';
+      error = null;
+      onlineParticipants = 0;
+      projection.reset();
+      _hasSnapshot = false;
+      _lastUserActivitySignal = null;
+      notifyListeners();
+    } catch (_) {
+      // A failed secure-store delete cannot silently release the pairing lock.
+      state = 'pairing recovery required';
+      error = 'TV session expired, but saved pairing could not be removed.';
+      notifyListeners();
+    } finally {
+      await socket?.close();
+    }
+  }
+
   Future<void> _resume() {
     if (_resumeOperation case final running?) return running;
     final running = _resumeInternal();
@@ -1347,10 +1434,10 @@ class SharedSessionConnection extends ChangeNotifier {
           final discovered = await platform.discover().timeout(
             const Duration(seconds: 7),
           );
-          for (final candidate in matchingRecoveryEndpoints(
-            saved,
-            discovered,
-          )) {
+          for (final candidate in [
+            ...matchingRecoveryEndpoints(saved, discovered),
+            ...matchingExpirationCheckEndpoints(saved, discovered),
+          ]) {
             if (!stillCurrent()) return;
             try {
               await _connect(candidate, saved.certSha256);
@@ -1440,6 +1527,7 @@ class SharedSessionConnection extends ChangeNotifier {
     _historySynchronized = false;
     _historyLastSequence = -1;
     error = null;
+    _lastUserActivitySignal = null;
     _diag('authenticated', {
       'local_playback_rev': playback.revision,
       'playback_id': playback.playbackId,
@@ -1471,6 +1559,27 @@ class SharedSessionConnection extends ChangeNotifier {
     final current = DateTime.now().microsecondsSinceEpoch;
     _sequence = max(_sequence + 1, current);
     return _sequence;
+  }
+
+  /// Coalesced, authenticated UI activity; the TV supplies the timestamp.
+  void markUserActivity() {
+    final saved = credential;
+    if (state != 'joined' ||
+        saved == null ||
+        _socket?.readyState != WebSocket.open) {
+      return;
+    }
+    final now = DateTime.now();
+    final last = _lastUserActivitySignal;
+    if (last != null && now.difference(last) < const Duration(seconds: 30)) {
+      return;
+    }
+    _lastUserActivitySignal = now;
+    _send('USER_ACTIVITY', {
+      'session_id': saved.sessionId,
+      'participant_id': saved.participantId,
+      'sequence': _nextSequence(),
+    });
   }
 
   void _send(String type, Map<String, dynamic> fields) {

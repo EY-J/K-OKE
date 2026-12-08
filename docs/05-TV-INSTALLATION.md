@@ -1,6 +1,6 @@
 # Install K-OKE on Android TV
 
-The TV app requires an **Android TV or Google TV device running Android 6.0 or newer**. Download the [K-OKE TV 0.5.1 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc1/K-OKE-TV-0.5.1.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.08-rc1). The Phone APK is a different file.
+The TV app requires an **Android TV or Google TV device running Android 6.0 or newer**. Download the [K-OKE TV 0.5.3 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc2/K-OKE-TV-0.5.3.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.08-rc2). The Phone APK is a different file.
 
 ## Install and open
 
@@ -8,10 +8,9 @@ The TV app requires an **Android TV or Google TV device running Android 6.0 or n
 2. Download the TV APK on another device and transfer it to the TV using a file-transfer app, USB drive, or another method your TV supports.
 3. Open the transferred APK on the TV. If Android asks, allow **Install unknown apps** for the app opening the file, then return to the installer.
 4. Install and open **K-OKE** from the TV launcher.
-5. On first setup, follow any TV-local Owner PIN enrollment prompt. This administrative PIN is separate from the six-digit guest PIN shown for phones.
-6. When the TV is ready, it displays a live QR invitation and guest PIN. Use the [connection guide](06-CONNECTION-GUIDE.md) to join from a phone.
+5. The TV opens a session automatically and displays a live QR invitation and six-digit shared PIN. Use the [connection guide](06-CONNECTION-GUIDE.md) to join from a phone.
 
-Guests can add eligible songs without a separate owner activation step. If the owner intentionally ended the shared session, reopening it still requires the TV-local Owner PIN.
+Guests can add eligible songs without an Owner PIN or separate activation step. The QR refreshes automatically after 10 minutes; **New Invitation** refreshes both the QR and shared PIN without disconnecting paired phones. After 24 hours without karaoke activity, the TV opens a fresh session automatically. If a healthy session was intentionally closed, use **Open Shared Session** on the TV to start a new one.
 
 ## Xiaomi Mi TV Stick
 

@@ -28,6 +28,9 @@ internal interface V2MemberRepository {
     fun saveMember(member: V2Member)
     fun access(): V2SharedAccess? = null
     fun replaceSession(access: V2SharedAccess): Unit = error("Session rotation unavailable")
+    fun rotateExpiredSession(access: V2SharedAccess, expiredId: String): Unit =
+        error("Expiry rotation unavailable")
+    fun expiredSessionIds(): Set<String> = emptySet()
     fun updateAccess(access: V2SharedAccess): Unit = error("Session update unavailable")
 }
 
@@ -35,6 +38,7 @@ internal data class V2SharedAccess(
     val sessionId: String, val active: Boolean, val pin: String,
     val salt: ByteArray, val verifier: ByteArray,
     val attempts: Int = 0, val lockedUntilMs: Long = 0,
+    val lastActivityMs: Long = 0,
 )
 
 internal data class V2JoinChallenge(
@@ -52,6 +56,7 @@ internal class V2JoinAuthority(
 ) : V2CredentialProvider {
     companion object {
         const val INVITATION_LIFETIME_MS = 600_000L
+        const val SESSION_IDLE_LIMIT_MS = 86_400_000L
     }
 
     private val random = SecureRandom()
@@ -65,20 +70,37 @@ internal class V2JoinAuthority(
     private var failures = 0
     private val failuresBySource = HashMap<String, Int>()
 
-    init { rotate() }
+    init {
+        rotate()
+        // Older readable stores predate the session-wide clock. Migrate them
+        // once; an unreadable or unwritable store must remain fail-closed.
+        val existing = access
+        if (existing?.active == true && existing.lastActivityMs == 0L) {
+            try {
+                val migrated = existing.copy(lastActivityMs = now())
+                repository.updateAccess(migrated)
+                access = migrated
+            } catch (_: Exception) { access = null }
+        }
+    }
 
     @Synchronized fun isOpen(): Boolean = access?.active == true
 
-    /** Initial startup may open only a genuinely fresh store; later opens stay TV-local admin actions. */
+    /** Initial startup may open only a genuinely fresh store. */
     @Synchronized fun openFreshSession(): Boolean =
         repository.isFreshInstall() && openSession()
+
+    /** A closed session can be restarted locally; unreadable state has no valid access record. */
+    @Synchronized fun reopenClosedSession(): Boolean =
+        access?.active == false && repository.sessionId() == sessionId && openSession()
 
     @Synchronized fun openSession(): Boolean {
         if (isOpen()) return false
         val nextId = token(24)
         val pin = random.nextInt(1_000_000).toString().padStart(6, '0')
         val salt = ByteArray(32).also(random::nextBytes)
-        val next = V2SharedAccess(nextId, true, pin, salt, derive(pin, salt))
+        val next = V2SharedAccess(nextId, true, pin, salt, derive(pin, salt),
+            lastActivityMs = now())
         return try {
             repository.replaceSession(next)
             sessionId = nextId
@@ -101,6 +123,48 @@ internal class V2JoinAuthority(
     }
 
     @Synchronized fun sharedPin(): String = access?.takeIf { it.active }?.pin ?: ""
+
+    @Synchronized fun wasExpired(session: String): Boolean =
+        repository.expiredSessionIds().contains(session)
+
+    @Synchronized fun shouldExpire(playing: Boolean): Boolean {
+        val last = access?.takeIf { it.active }?.lastActivityMs ?: return false
+        val current = now()
+        return !playing && last > 0 && current >= last &&
+            current - last >= SESSION_IDLE_LIMIT_MS
+    }
+
+    /** TV time alone is authoritative; no phone timestamp is accepted. */
+    @Synchronized fun noteMeaningfulActivity(playing: Boolean = false): Boolean {
+        val previous = access?.takeIf { it.active } ?: return false
+        if (shouldExpire(playing)) return false
+        val current = now()
+        if (current <= previous.lastActivityMs) return true // Clock rolled back.
+        return try {
+            val updated = previous.copy(lastActivityMs = current)
+            repository.updateAccess(updated)
+            access = updated
+            true
+        } catch (_: Exception) { access = null; false }
+    }
+
+    /** Atomically invalidates members and records proof of the expired ID. */
+    @Synchronized fun expireAndOpenFreshSession(): Boolean {
+        if (!shouldExpire(playing = false)) return false
+        val oldId = sessionId
+        val nextId = token(24)
+        val pin = random.nextInt(1_000_000).toString().padStart(6, '0')
+        val salt = ByteArray(32).also(random::nextBytes)
+        val next = V2SharedAccess(nextId, true, pin, salt, derive(pin, salt),
+            lastActivityMs = now())
+        return try {
+            repository.rotateExpiredSession(next, oldId)
+            sessionId = nextId
+            access = next
+            rotate()
+            true
+        } catch (_: Exception) { access = null; false }
+    }
 
     @Synchronized fun invitation(): JSONObject {
         require(isOpen())
@@ -130,6 +194,26 @@ internal class V2JoinAuthority(
         issued = 0
         failures = 0
         failuresBySource.clear()
+    }
+
+    /** TV-local New Invitation changes the guest PIN and QR without dropping members. */
+    @Synchronized fun rotateInvitationAndPin(): Boolean {
+        val before = access?.takeIf { it.active } ?: return false
+        val nextPin = generateSequence {
+            random.nextInt(1_000_000).toString().padStart(6, '0')
+        }.first { it != before.pin }
+        val salt = ByteArray(32).also(random::nextBytes)
+        return try {
+            val next = before.copy(pin = nextPin, salt = salt,
+                verifier = derive(nextPin, salt))
+            repository.updateAccess(next)
+            access = next
+            rotate()
+            true
+        } catch (_: Exception) {
+            access = null // A failed durable update must never leave uncertain join state open.
+            false
+        }
     }
 
     @Synchronized fun begin(method: String, session: String, id: String,

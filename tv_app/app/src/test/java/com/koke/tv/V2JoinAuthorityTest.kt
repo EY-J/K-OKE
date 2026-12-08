@@ -14,6 +14,7 @@ class V2JoinAuthorityTest {
         var unreadable = false
         var current: V2SharedAccess? = null
         val members = LinkedHashMap<String, V2Member>()
+        val expired = LinkedHashSet<String>()
         override fun sessionId() = id
         override fun isFreshInstall() = id == null && !unreadable
         override fun saveSession(id: String) { this.id = id }
@@ -26,6 +27,78 @@ class V2JoinAuthorityTest {
             members.clear()
         }
         override fun updateAccess(access: V2SharedAccess) { current = access }
+        override fun expiredSessionIds(): Set<String> = expired.toSet()
+        override fun rotateExpiredSession(access: V2SharedAccess, expiredId: String) {
+            require(id == expiredId)
+            expired.add(expiredId)
+            replaceSession(access)
+        }
+    }
+
+    @Test fun sessionIdleBoundaryIsSharedAcrossPhonesAndSurvivesRestart() {
+        var clock = 1_000_000L
+        val store = MemoryMembers()
+        val authority = V2JoinAuthority("test-tv", store) { clock }
+        assertTrue(authority.openFreshSession())
+        assertEquals(clock, store.current!!.lastActivityMs)
+        clock += V2JoinAuthority.SESSION_IDLE_LIMIT_MS - 1
+        authority.invitation() // Automatic QR maintenance is not activity.
+        assertTrue(authority.rotateInvitationAndPin())
+        assertFalse(authority.shouldExpire(false))
+        clock += 1
+        assertTrue(authority.shouldExpire(false))
+        assertFalse(authority.shouldExpire(true)) // Genuine playback holds the session.
+        assertFalse(authority.noteMeaningfulActivity()) // A late Phone action cannot renew it.
+        assertTrue(authority.noteMeaningfulActivity(playing = true)) // Playback stop.
+        assertFalse(authority.shouldExpire(false))
+        clock += V2JoinAuthority.SESSION_IDLE_LIMIT_MS - 100
+        assertTrue(authority.noteMeaningfulActivity()) // Phone B resets the same clock.
+        val restored = V2JoinAuthority("test-tv", store) { clock }
+        assertFalse(restored.shouldExpire(false))
+        clock += V2JoinAuthority.SESSION_IDLE_LIMIT_MS - 1
+        assertFalse(restored.shouldExpire(false))
+        clock += 1
+        assertTrue(restored.shouldExpire(false))
+        clock += 1
+        assertTrue(restored.shouldExpire(false))
+        assertFalse(restored.noteMeaningfulActivity())
+        assertEquals(86_400_000L, V2JoinAuthority.SESSION_IDLE_LIMIT_MS)
+    }
+
+    @Test fun expiryRotatesSessionAndInvalidatesOldMembersAndQr() {
+        var clock = 2_000_000L
+        val store = MemoryMembers()
+        val authority = V2JoinAuthority("test-tv", store) { clock }
+        assertTrue(authority.openSession())
+        val oldSession = authority.sessionId
+        val oldPin = authority.sharedPin()
+        val oldQr = authority.invitation().getString("invitation_id")
+        store.saveMember(V2Member(oldSession, "phone-a", ByteArray(32), 1, 1, Long.MAX_VALUE))
+        store.saveMember(V2Member(oldSession, "phone-b", ByteArray(32), 1, 1, Long.MAX_VALUE))
+        clock += V2JoinAuthority.SESSION_IDLE_LIMIT_MS
+        assertTrue(authority.expireAndOpenFreshSession())
+        assertNotEquals(oldSession, authority.sessionId)
+        assertNotEquals(oldPin, authority.sharedPin())
+        assertNotEquals(oldQr, authority.invitation().getString("invitation_id"))
+        assertTrue(authority.wasExpired(oldSession))
+        assertTrue(store.members().isEmpty())
+        assertNull(authority.find(oldSession, "phone-a"))
+        assertNull(authority.find(oldSession, "phone-b"))
+        assertNull(authority.begin("qr", oldSession, oldQr, "a".repeat(32), "old"))
+        assertTrue(V2JoinAuthority("test-tv", store) { clock }.wasExpired(oldSession))
+    }
+
+    @Test fun clockRollbackAndUnreadableStateNeverCausePrematureExpiry() {
+        var clock = 5_000_000L
+        val store = MemoryMembers()
+        val authority = V2JoinAuthority("test-tv", store) { clock }
+        assertTrue(authority.openSession())
+        clock -= 100_000
+        assertFalse(authority.shouldExpire(false))
+        assertTrue(authority.noteMeaningfulActivity())
+        assertEquals(5_000_000L, store.current!!.lastActivityMs)
+        val unreadable = MemoryMembers().apply { id = "s".repeat(32); unreadable = true }
+        assertFalse(V2JoinAuthority("test-tv", unreadable) { clock }.shouldExpire(false))
     }
 
     @Test fun onlyFreshStoreAutoOpensAndClosedOrUnreadableStoreStaysClosed() {
@@ -36,9 +109,32 @@ class V2JoinAuthorityTest {
         assertTrue(Regex("^[0-9]{6}$").matches(first.sharedPin()))
         assertFalse(V2JoinAuthority("test-tv", fresh).openFreshSession())
         assertTrue(first.closeSession())
-        assertFalse(V2JoinAuthority("test-tv", fresh).openFreshSession())
+        val closed = V2JoinAuthority("test-tv", fresh)
+        assertFalse(closed.openFreshSession())
+        assertTrue(closed.reopenClosedSession())
+        assertTrue(closed.isOpen())
+        assertFalse(closed.reopenClosedSession())
         val unreadable = MemoryMembers().apply { this.unreadable = true }
-        assertFalse(V2JoinAuthority("test-tv", unreadable).openFreshSession())
+        val blocked = V2JoinAuthority("test-tv", unreadable)
+        assertFalse(blocked.openFreshSession())
+        assertFalse(blocked.reopenClosedSession())
+    }
+
+    @Test fun reopeningClosedSessionRotatesGuestCredentialsWithoutOwnerPin() {
+        val store = MemoryMembers()
+        val first = V2JoinAuthority("test-tv", store)
+        assertTrue(first.openFreshSession())
+        val oldSession = first.sessionId
+        val oldQr = first.invitation().getString("invitation_id")
+        store.saveMember(V2Member(oldSession, "phone-a", ByteArray(32), 1, 1, Long.MAX_VALUE))
+        assertTrue(first.closeSession())
+        val reopened = V2JoinAuthority("test-tv", store)
+        assertTrue(reopened.reopenClosedSession())
+        assertNotEquals(oldSession, reopened.sessionId)
+        assertNotEquals(oldQr, reopened.invitation().getString("invitation_id"))
+        assertTrue(Regex("^[0-9]{6}$").matches(reopened.sharedPin()))
+        assertTrue(reopened.members().isEmpty())
+        assertNull(reopened.find(oldSession, "phone-a"))
     }
 
     @Test fun nicknameIsSessionScopedUniqueAndPersistsAcrossAuthorityRecreation() {
@@ -108,7 +204,41 @@ class V2JoinAuthorityTest {
             authority.sharedPin(), "first"))
     }
 
-    @Test fun ownerOpenedSessionQrAndSharedPinIssueDistinctCredentialsAndRevocation() {
+    @Test fun newInvitationRotatesGuestPinAndQrButKeepsExistingMember() {
+        val store = MemoryMembers()
+        val authority = V2JoinAuthority("test-tv", store)
+        assertTrue(authority.openFreshSession())
+        val session = authority.sessionId
+        val member = V2Member(session, "phone-a", ByteArray(32), 1, 1, Long.MAX_VALUE)
+        store.saveMember(member)
+        val originalPin = authority.sharedPin()
+        val originalQr = authority.invitation().getString("invitation_id")
+        val pending = authority.begin("qr", session, originalQr,
+            "a".repeat(32), "first")!!
+
+        assertTrue(authority.rotateInvitationAndPin())
+        val nextPin = authority.sharedPin()
+        val nextQr = authority.invitation().getString("invitation_id")
+        assertNotEquals(originalPin, nextPin)
+        assertNotEquals(originalQr, nextQr)
+        assertEquals(session, authority.sessionId)
+        assertNotNull(authority.find(session, member.participantId))
+        assertNull(authority.issue(pending, authority.proof(pending, "client"),
+            originalPin, "first"))
+        assertNull(authority.begin("qr", session, originalQr,
+            "b".repeat(32), "second"))
+        val wrongPin = authority.begin("qr", session, nextQr,
+            "c".repeat(32), "third")!!
+        assertNull(authority.issue(wrongPin, authority.proof(wrongPin, "client"),
+            originalPin, "third"))
+        val valid = authority.begin("qr", session, nextQr,
+            "d".repeat(32), "fourth")!!
+        assertNotNull(authority.issue(valid, authority.proof(valid, "client"),
+            nextPin, "fourth"))
+        assertEquals(nextPin, V2JoinAuthority("test-tv", store).sharedPin())
+    }
+
+    @Test fun sharedSessionQrAndPinIssueDistinctGuestCredentialsAndRevocation() {
         var clock = 1_000_000L
         val store = MemoryMembers()
         val authority = V2JoinAuthority("test-tv", store) { clock }

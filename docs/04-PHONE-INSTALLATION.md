@@ -1,6 +1,6 @@
 # Install K-OKE on an Android phone
 
-The Phone app requires **Android 7.0 or newer**. Download the [K-OKE Phone 1.0.1 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc1/K-OKE-PHONE-1.0.1.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.08-rc1). The TV APK is a different file and will not replace the Phone app.
+The Phone app requires **Android 7.0 or newer**. Download the [K-OKE Phone 1.0.2 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc2/K-OKE-PHONE-1.0.2.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.08-rc2). The TV APK is a different file and will not replace the Phone app.
 
 ## Install
 

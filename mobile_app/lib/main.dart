@@ -811,6 +811,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> chooseSuggestedSong(SongbookEntry entry) async {
+    session.markUserActivity();
     selectedSuggestionId = entry.id;
     query.text = songbookKaraokeSearchText(entry);
     openSearch();
@@ -881,347 +882,362 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     unawaited(searchKaraoke(query.text));
   }
 
-  Future<void> openMyLibrary() => showHomeModal<void>(
-    (dialog) => StatefulBuilder(
-      builder: (dialog, refresh) => Dialog.fullscreen(
-        child: Scaffold(
-          backgroundColor: colors.background,
-          appBar: AppBar(
-            title: const Text('My Library'),
-            leading: IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.of(dialog).pop(),
+  Future<void> openMyLibrary() {
+    session.markUserActivity();
+    return showHomeModal<void>(
+      (dialog) => StatefulBuilder(
+        builder: (dialog, refresh) => Dialog.fullscreen(
+          child: Scaffold(
+            backgroundColor: colors.background,
+            appBar: AppBar(
+              title: const Text('My Library'),
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(dialog).pop(),
+              ),
             ),
-          ),
-          body: DefaultTabController(
-            length: 2,
-            child: Column(
-              children: [
-                const TabBar(
-                  tabs: [
-                    Tab(text: 'Favorites'),
-                    Tab(text: 'Recently Played'),
-                  ],
-                ),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      ValueListenableBuilder<int>(
-                        valueListenable: libraryUpdates,
-                        builder: (context, value, child) =>
-                            favoritesLoading && favorites.isEmpty
-                            ? const Padding(
-                                padding: EdgeInsets.all(16),
-                                child: KokeSkeletonRows(
-                                  count: 4,
-                                  kind: KokeSkeletonKind.library,
-                                ),
-                              )
-                            : favoritesError && favorites.isEmpty
-                            ? Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Text(
-                                      'Favorites could not be loaded.',
-                                    ),
-                                    TextButton(
-                                      onPressed: () =>
-                                          unawaited(loadFavorites()),
-                                      child: const Text('Retry'),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : favorites.isEmpty
-                            ? Center(
-                                child: Text(
-                                  'No favorites yet',
-                                  style: TextStyle(color: colors.muted),
-                                ),
-                              )
-                            : ListView.builder(
-                                itemCount: favorites.length,
-                                itemBuilder: (context, index) {
-                                  final song = favorites[index];
-                                  return ListTile(
-                                    leading: song.thumbnailUrl.isEmpty
-                                        ? Icon(
-                                            Icons.favorite,
-                                            color: colors.cyan,
-                                          )
-                                        : Image.network(
-                                            song.thumbnailUrl,
-                                            width: 48,
-                                            height: 48,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, _, _) => Icon(
+            body: DefaultTabController(
+              length: 2,
+              child: Column(
+                children: [
+                  const TabBar(
+                    tabs: [
+                      Tab(text: 'Favorites'),
+                      Tab(text: 'Recently Played'),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        ValueListenableBuilder<int>(
+                          valueListenable: libraryUpdates,
+                          builder: (context, value, child) =>
+                              favoritesLoading && favorites.isEmpty
+                              ? const Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: KokeSkeletonRows(
+                                    count: 4,
+                                    kind: KokeSkeletonKind.library,
+                                  ),
+                                )
+                              : favoritesError && favorites.isEmpty
+                              ? Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Text(
+                                        'Favorites could not be loaded.',
+                                      ),
+                                      TextButton(
+                                        onPressed: () =>
+                                            unawaited(loadFavorites()),
+                                        child: const Text('Retry'),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : favorites.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    'No favorites yet',
+                                    style: TextStyle(color: colors.muted),
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: favorites.length,
+                                  itemBuilder: (context, index) {
+                                    final song = favorites[index];
+                                    return ListTile(
+                                      leading: song.thumbnailUrl.isEmpty
+                                          ? Icon(
+                                              Icons.favorite,
+                                              color: colors.cyan,
+                                            )
+                                          : Image.network(
+                                              song.thumbnailUrl,
+                                              width: 48,
+                                              height: 48,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) => Icon(
+                                                Icons.favorite,
+                                                color: colors.cyan,
+                                              ),
+                                            ),
+                                      title: Text(
+                                        song.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: song.artist.isEmpty
+                                          ? null
+                                          : Text(song.artist),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            tooltip: 'Add to queue',
+                                            icon: const Icon(Icons.queue_music),
+                                            constraints:
+                                                const BoxConstraints.tightFor(
+                                                  width: 48,
+                                                  height: 48,
+                                                ),
+                                            onPressed: () {
+                                              Navigator.of(dialog).pop();
+                                              if (song.videoId.isNotEmpty &&
+                                                  song.queueTitle.isNotEmpty &&
+                                                  song.channel.isNotEmpty) {
+                                                unawaited(
+                                                  queueLibraryVideo(
+                                                    song.videoId,
+                                                    song.queueTitle,
+                                                    song.channel,
+                                                    displayTitle: song.title,
+                                                  ),
+                                                );
+                                              } else {
+                                                searchLibrarySong(
+                                                  song.title,
+                                                  song.artist,
+                                                );
+                                              }
+                                            },
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Remove from Favorites',
+                                            icon: Icon(
                                               Icons.favorite,
                                               color: colors.cyan,
                                             ),
-                                          ),
-                                    title: Text(
-                                      song.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: song.artist.isEmpty
-                                        ? null
-                                        : Text(song.artist),
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          tooltip: 'Add to queue',
-                                          icon: const Icon(Icons.queue_music),
-                                          constraints:
-                                              const BoxConstraints.tightFor(
-                                                width: 48,
-                                                height: 48,
-                                              ),
-                                          onPressed: () {
-                                            Navigator.of(dialog).pop();
-                                            if (song.videoId.isNotEmpty &&
-                                                song.queueTitle.isNotEmpty &&
-                                                song.channel.isNotEmpty) {
-                                              unawaited(
-                                                queueLibraryVideo(
-                                                  song.videoId,
-                                                  song.queueTitle,
-                                                  song.channel,
-                                                  displayTitle: song.title,
+                                            constraints:
+                                                const BoxConstraints.tightFor(
+                                                  width: 48,
+                                                  height: 48,
                                                 ),
-                                              );
-                                            } else {
-                                              searchLibrarySong(
-                                                song.title,
-                                                song.artist,
-                                              );
-                                            }
-                                          },
-                                        ),
-                                        IconButton(
-                                          tooltip: 'Remove from Favorites',
-                                          icon: Icon(
-                                            Icons.favorite,
-                                            color: colors.cyan,
+                                            onPressed: () async {
+                                              await toggleFavorite(song);
+                                              if (dialog.mounted) {
+                                                refresh(() {});
+                                              }
+                                            },
                                           ),
-                                          constraints:
-                                              const BoxConstraints.tightFor(
-                                                width: 48,
-                                                height: 48,
-                                              ),
-                                          onPressed: () async {
-                                            await toggleFavorite(song);
-                                            if (dialog.mounted) refresh(() {});
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                      ),
-                      AnimatedBuilder(
-                        animation: Listenable.merge([session, libraryUpdates]),
-                        builder: (context, _) {
-                          final history = session.recentHistory;
-                          return Column(
-                            children: [
-                              if (!session.historySynchronized)
-                                Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: Text(
-                                    session.state == 'joined'
-                                        ? 'Syncing TV history…'
-                                        : 'Showing saved TV history while offline',
-                                    style: TextStyle(color: colors.muted),
-                                  ),
+                                        ],
+                                      ),
+                                    );
+                                  },
                                 ),
-                              Expanded(
-                                child: history.isEmpty
-                                    ? cachedHistoryLoading &&
-                                              !session.historySynchronized
-                                          ? const Padding(
-                                              padding: EdgeInsets.all(16),
-                                              child: KokeSkeletonRows(
-                                                count: 3,
-                                                kind: KokeSkeletonKind.library,
+                        ),
+                        AnimatedBuilder(
+                          animation: Listenable.merge([
+                            session,
+                            libraryUpdates,
+                          ]),
+                          builder: (context, _) {
+                            final history = session.recentHistory;
+                            return Column(
+                              children: [
+                                if (!session.historySynchronized)
+                                  Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Text(
+                                      session.state == 'joined'
+                                          ? 'Syncing TV history…'
+                                          : 'Showing saved TV history while offline',
+                                      style: TextStyle(color: colors.muted),
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: history.isEmpty
+                                      ? cachedHistoryLoading &&
+                                                !session.historySynchronized
+                                            ? const Padding(
+                                                padding: EdgeInsets.all(16),
+                                                child: KokeSkeletonRows(
+                                                  count: 3,
+                                                  kind:
+                                                      KokeSkeletonKind.library,
+                                                ),
+                                              )
+                                            : Center(
+                                                child: Column(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      cachedHistoryError &&
+                                                              session.state !=
+                                                                  'joined'
+                                                          ? 'Saved TV history could not be loaded.'
+                                                          : session.state ==
+                                                                    'joined' &&
+                                                                !session
+                                                                    .historySynchronized
+                                                          ? 'Waiting for TV history'
+                                                          : 'No songs played on this TV yet',
+                                                      style: TextStyle(
+                                                        color: colors.muted,
+                                                      ),
+                                                    ),
+                                                    if (cachedHistoryError &&
+                                                        session.state !=
+                                                            'joined')
+                                                      TextButton(
+                                                        onPressed: () {
+                                                          final credential =
+                                                              session
+                                                                  .credential;
+                                                          if (credential !=
+                                                              null) {
+                                                            unawaited(
+                                                              loadCachedHistory(
+                                                                credential.tvId,
+                                                                credential
+                                                                    .sessionId,
+                                                              ),
+                                                            );
+                                                          }
+                                                        },
+                                                        child: const Text(
+                                                          'Retry',
+                                                        ),
+                                                      ),
+                                                    if (session.state ==
+                                                            'joined' &&
+                                                        !session
+                                                            .historySynchronized)
+                                                      TextButton(
+                                                        onPressed: session
+                                                            .requestHistory,
+                                                        child: const Text(
+                                                          'Retry',
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              )
+                                      : ListView.builder(
+                                          itemCount: history.length,
+                                          itemBuilder: (context, index) {
+                                            final song = history[index];
+                                            return ListTile(
+                                              leading: Icon(
+                                                Icons.history,
+                                                color: colors.cyan,
                                               ),
-                                            )
-                                          : Center(
-                                              child: Column(
+                                              title: Text(
+                                                song.title,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              subtitle: Text(
+                                                [
+                                                  if (song.artist.isNotEmpty)
+                                                    song.artist,
+                                                  DateTime.fromMillisecondsSinceEpoch(
+                                                        song.playedAtMs,
+                                                      )
+                                                      .toLocal()
+                                                      .toString()
+                                                      .substring(0, 16),
+                                                ].join(' · '),
+                                              ),
+                                              trailing: Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
-                                                  Text(
-                                                    cachedHistoryError &&
-                                                            session.state !=
-                                                                'joined'
-                                                        ? 'Saved TV history could not be loaded.'
-                                                        : session.state ==
-                                                                  'joined' &&
-                                                              !session
-                                                                  .historySynchronized
-                                                        ? 'Waiting for TV history'
-                                                        : 'No songs played on this TV yet',
-                                                    style: TextStyle(
-                                                      color: colors.muted,
-                                                    ),
-                                                  ),
-                                                  if (cachedHistoryError &&
-                                                      session.state != 'joined')
-                                                    TextButton(
-                                                      onPressed: () {
-                                                        final credential =
-                                                            session.credential;
-                                                        if (credential !=
-                                                            null) {
-                                                          unawaited(
-                                                            loadCachedHistory(
-                                                              credential.tvId,
-                                                              credential
-                                                                  .sessionId,
-                                                            ),
-                                                          );
-                                                        }
-                                                      },
-                                                      child: const Text(
-                                                        'Retry',
-                                                      ),
-                                                    ),
-                                                  if (session.state ==
-                                                          'joined' &&
-                                                      !session
-                                                          .historySynchronized)
-                                                    TextButton(
-                                                      onPressed: session
-                                                          .requestHistory,
-                                                      child: const Text(
-                                                        'Retry',
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            )
-                                    : ListView.builder(
-                                        itemCount: history.length,
-                                        itemBuilder: (context, index) {
-                                          final song = history[index];
-                                          return ListTile(
-                                            leading: Icon(
-                                              Icons.history,
-                                              color: colors.cyan,
-                                            ),
-                                            title: Text(
-                                              song.title,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            subtitle: Text(
-                                              [
-                                                if (song.artist.isNotEmpty)
-                                                  song.artist,
-                                                DateTime.fromMillisecondsSinceEpoch(
-                                                      song.playedAtMs,
-                                                    )
-                                                    .toLocal()
-                                                    .toString()
-                                                    .substring(0, 16),
-                                              ].join(' · '),
-                                            ),
-                                            trailing: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                IconButton(
-                                                  tooltip:
-                                                      isFavorite(
-                                                        'video:${song.videoId}',
-                                                      )
-                                                      ? 'Remove from Favorites'
-                                                      : 'Save to Favorites',
-                                                  constraints:
-                                                      const BoxConstraints.tightFor(
-                                                        width: 48,
-                                                        height: 48,
-                                                      ),
-                                                  icon: Icon(
-                                                    isFavorite(
+                                                  IconButton(
+                                                    tooltip:
+                                                        isFavorite(
                                                           'video:${song.videoId}',
                                                         )
-                                                        ? Icons.favorite_rounded
-                                                        : Icons
-                                                              .favorite_border_rounded,
-                                                    color: colors.cyan,
-                                                  ),
-                                                  onPressed: () async {
-                                                    await toggleFavorite(
-                                                      LibraryFavorite(
-                                                        key:
+                                                        ? 'Remove from Favorites'
+                                                        : 'Save to Favorites',
+                                                    constraints:
+                                                        const BoxConstraints.tightFor(
+                                                          width: 48,
+                                                          height: 48,
+                                                        ),
+                                                    icon: Icon(
+                                                      isFavorite(
                                                             'video:${song.videoId}',
-                                                        videoId: song.videoId,
-                                                        title: song.title,
-                                                        artist: song.artist,
-                                                        channel: song.channel,
-                                                        queueTitle: song.title,
-                                                        addedAtMs: DateTime.now()
-                                                            .millisecondsSinceEpoch,
-                                                      ),
-                                                    );
-                                                    if (dialog.mounted) {
-                                                      refresh(() {});
-                                                    }
-                                                  },
-                                                ),
-                                                IconButton(
-                                                  tooltip: 'Add to queue',
-                                                  constraints:
-                                                      const BoxConstraints.tightFor(
-                                                        width: 48,
-                                                        height: 48,
-                                                      ),
-                                                  icon: const Icon(
-                                                    Icons.queue_music,
-                                                  ),
-                                                  onPressed: () {
-                                                    Navigator.of(dialog).pop();
-                                                    if (song
-                                                        .channel
-                                                        .isNotEmpty) {
-                                                      unawaited(
-                                                        queueLibraryVideo(
-                                                          song.videoId,
-                                                          song.title,
-                                                          song.channel,
+                                                          )
+                                                          ? Icons
+                                                                .favorite_rounded
+                                                          : Icons
+                                                                .favorite_border_rounded,
+                                                      color: colors.cyan,
+                                                    ),
+                                                    onPressed: () async {
+                                                      await toggleFavorite(
+                                                        LibraryFavorite(
+                                                          key:
+                                                              'video:${song.videoId}',
+                                                          videoId: song.videoId,
+                                                          title: song.title,
+                                                          artist: song.artist,
+                                                          channel: song.channel,
+                                                          queueTitle:
+                                                              song.title,
+                                                          addedAtMs: DateTime.now()
+                                                              .millisecondsSinceEpoch,
                                                         ),
                                                       );
-                                                    } else {
-                                                      searchLibrarySong(
-                                                        song.title,
-                                                        song.artist,
-                                                      );
-                                                    }
-                                                  },
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                        },
-                                      ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ],
+                                                      if (dialog.mounted) {
+                                                        refresh(() {});
+                                                      }
+                                                    },
+                                                  ),
+                                                  IconButton(
+                                                    tooltip: 'Add to queue',
+                                                    constraints:
+                                                        const BoxConstraints.tightFor(
+                                                          width: 48,
+                                                          height: 48,
+                                                        ),
+                                                    icon: const Icon(
+                                                      Icons.queue_music,
+                                                    ),
+                                                    onPressed: () {
+                                                      Navigator.of(dialog)
+                                                          .pop();
+                                                      if (song
+                                                          .channel
+                                                          .isNotEmpty) {
+                                                        unawaited(
+                                                          queueLibraryVideo(
+                                                            song.videoId,
+                                                            song.title,
+                                                            song.channel,
+                                                          ),
+                                                        );
+                                                      } else {
+                                                        searchLibrarySong(
+                                                          song.title,
+                                                          song.artist,
+                                                        );
+                                                      }
+                                                    },
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> searchKaraoke(String raw) async {
     final requested = raw.trim();
@@ -1236,6 +1252,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
       return;
     }
+    session.markUserActivity();
     setState(() {
       searching = true;
       activeSearchQuery = requested;
@@ -1278,10 +1295,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> openSongbook({String initialCategory = 'All'}) async {
+    session.markUserActivity();
     final entry = await showHomeModal<SongbookEntry>(
       (_) => SongbookModal(
         openRepository: widget.openSongbookRepository,
         initialCategory: initialCategory,
+        onUserActivity: session.markUserActivity,
       ),
     );
     if (!mounted || entry == null) return;
@@ -1293,42 +1312,48 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     notice('Searching: ${entry.title}', singleLine: true);
   }
 
-  Future<void> openRemote() => showHomeModal<void>(
-    (dialog) => Dialog.fullscreen(
-      child: PhoneRemoteScreen(
-        session: session,
-        onCommand: runCommand,
-        onOpenConnection: openConnection,
-        onOpenQueue: () => unawaited(
-          Navigator.of(dialog).push<void>(
-            kokePageRoute(
-              dialog,
-              (queueRoute) => PhoneQueueScreen(
-                session: session,
-                onCommand: runCommand,
-                onClose: () => Navigator.of(queueRoute).pop(),
-                openRepository:
-                    widget.openSongbookRepository ?? SongbookRepository.open,
+  Future<void> openRemote() {
+    session.markUserActivity();
+    return showHomeModal<void>(
+      (dialog) => Dialog.fullscreen(
+        child: PhoneRemoteScreen(
+          session: session,
+          onCommand: runCommand,
+          onOpenConnection: openConnection,
+          onOpenQueue: () => unawaited(
+            Navigator.of(dialog).push<void>(
+              kokePageRoute(
+                dialog,
+                (queueRoute) => PhoneQueueScreen(
+                  session: session,
+                  onCommand: runCommand,
+                  onClose: () => Navigator.of(queueRoute).pop(),
+                  openRepository:
+                      widget.openSongbookRepository ?? SongbookRepository.open,
+                ),
               ),
             ),
           ),
+          onClose: () => Navigator.of(dialog).pop(),
         ),
-        onClose: () => Navigator.of(dialog).pop(),
       ),
-    ),
-  );
+    );
+  }
 
-  Future<void> openQueue() => showHomeModal<void>(
-    (dialog) => Dialog.fullscreen(
-      child: PhoneQueueScreen(
-        session: session,
-        onCommand: runCommand,
-        onClose: () => Navigator.of(dialog).pop(),
-        openRepository:
-            widget.openSongbookRepository ?? SongbookRepository.open,
+  Future<void> openQueue() {
+    session.markUserActivity();
+    return showHomeModal<void>(
+      (dialog) => Dialog.fullscreen(
+        child: PhoneQueueScreen(
+          session: session,
+          onCommand: runCommand,
+          onClose: () => Navigator.of(dialog).pop(),
+          openRepository:
+              widget.openSongbookRepository ?? SongbookRepository.open,
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<void> openConnection() => showHomeModal<void>(
     (dialog) => Dialog.fullscreen(
@@ -2030,6 +2055,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             discoveryDragging = false;
             discoveryDragOffset = 0;
             if (offset.abs() >= 40) {
+              session.markUserActivity();
               final direction = offset < 0 ? 1 : -1;
               setState(() {
                 discoverySlideDirection = direction;

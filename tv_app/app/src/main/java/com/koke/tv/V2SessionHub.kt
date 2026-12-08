@@ -54,6 +54,7 @@ internal class V2SessionHub(
     private val allowCodeJoin: Boolean = true,
     private val authorityAllowsWrites: () -> Boolean = { true },
     private val openVideoVerifier: TvKaraokeEligibility? = null,
+    private val onMeaningfulActivity: () -> Boolean = { true },
 ) {
     private data class Peer(
         val connectionId: String = UUID.randomUUID().toString(),
@@ -264,6 +265,16 @@ internal class V2SessionHub(
     private fun beginResume(socket: WebSocket, peer: Peer, message: V2Envelope) {
         val session = message.sessionId
         val participant = message.participantId
+        // A phone reached its original TV over its pinned WSS identity. The
+        // expired session ID is retained in encrypted TV storage across boots.
+        if (session != null && joining?.wasExpired(session) == true) {
+            send(socket, v2Message(V2MessageType.SESSION_EXPIRED,
+                UUID.randomUUID().toString(), session, participant,
+                ++eventSequence, 0, JSONObject()
+                    .put("request_message_id", message.messageId)
+                    .put("tv_id", tvId)))
+            return
+        }
         if (session == null || participant == null || peer.participantId != null ||
             peers.values.count { it.challenge != null } >= 16 && peer.challenge == null ||
             validCredential(session, participant) == null) {
@@ -366,6 +377,10 @@ internal class V2SessionHub(
             V2MessageType.HEARTBEAT -> v2Message(V2MessageType.HEARTBEAT_ACK,
                 UUID.randomUUID().toString(), session, participant, ++eventSequence, 0,
                 JSONObject().put("request_message_id", message.messageId))
+            V2MessageType.USER_ACTIVITY -> {
+                val recorded = onMeaningfulActivity()
+                ack(peer, message, recorded, if (recorded) "recorded" else "session_expired")
+            }
             V2MessageType.SNAPSHOT_REQUEST -> snapshot(peer, message.messageId)
             V2MessageType.HISTORY_REQUEST -> historySnapshot(peer, message.messageId)
             V2MessageType.LEAVE_SESSION -> ack(peer, message, true, "left")
@@ -390,6 +405,11 @@ internal class V2SessionHub(
             response.getJSONObject("payload").optBoolean("accepted") &&
             playbackWritesEnabled && authorityAllowsWrites())
             playback?.autoplayFirstQueued() else null
+        if ((message.type in queueCommands || message.type in playbackCommands ||
+                message.type == V2MessageType.PROFILE_UPDATE) &&
+                response.optJSONObject("payload")?.optBoolean("accepted") == true) {
+            onMeaningfulActivity()
+        }
         state.replies[message.messageId] = CachedReply(clientSequence, response.toString())
         if (state.replies.size > 128) state.replies.remove(state.replies.keys.first())
         send(socket, response)
@@ -550,14 +570,17 @@ internal class V2SessionHub(
     }
 
     /** Owner-only lifecycle call; never exposed as a participant message. */
-    @Synchronized fun endSession(session: String) {
-        broadcast(V2MessageType.SESSION_ENDED, session, JSONObject().put("reason", "owner_ended"))
+    @Synchronized fun endSession(session: String, expired: Boolean = false) {
+        broadcast(if (expired) V2MessageType.SESSION_EXPIRED else V2MessageType.SESSION_ENDED,
+            session, JSONObject().put("reason", if (expired) "inactive_24_hours" else "owner_ended")
+                .put("tv_id", tvId))
         online.filterKeys { it.first == session }.values.toList().forEach { socket ->
             peers[socket]?.participantId = null
             close(socket, 1008, "Session ended")
         }
         online.keys.removeAll { it.first == session }
         replay.keys.removeAll { it.first == session }
+        pendingAdds.keys.removeAll { it.first == session }
         queue = null
         playback = null
         history = null
@@ -675,7 +698,8 @@ internal class V2SessionHub(
         require(type in setOf(V2MessageType.PARTICIPANT_CONNECTED,
             V2MessageType.PARTICIPANT_DISCONNECTED, V2MessageType.PARTICIPANT_LEFT,
             V2MessageType.PARTICIPANT_REVOKED, V2MessageType.SESSION_UPDATE,
-            V2MessageType.SESSION_ENDED, V2MessageType.QUEUE_UPDATED,
+            V2MessageType.SESSION_ENDED, V2MessageType.SESSION_EXPIRED,
+            V2MessageType.QUEUE_UPDATED,
             V2MessageType.PLAYBACK_STATE, V2MessageType.PLAYBACK_ERROR,
             V2MessageType.SONG_ENDED, V2MessageType.HISTORY_ADDED,
             V2MessageType.HISTORY_SNAPSHOT))

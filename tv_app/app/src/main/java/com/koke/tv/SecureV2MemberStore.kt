@@ -22,6 +22,7 @@ internal class SecureV2MemberStore(context: Context) : V2MemberRepository {
     private var id: String? = null
     private val records = LinkedHashMap<String, V2Member>()
     private var sharedAccess: V2SharedAccess? = null
+    private val expiredIds = LinkedHashSet<String>()
     private var freshInstall = false
     private var blocked = false
 
@@ -41,8 +42,10 @@ internal class SecureV2MemberStore(context: Context) : V2MemberRepository {
 
     @Synchronized override fun sessionId(): String? = id
     @Synchronized override fun isFreshInstall(): Boolean = freshInstall && !blocked
+    @Synchronized fun isUsable(): Boolean = !blocked
     @Synchronized override fun members(): List<V2Member> = records.values.toList()
     @Synchronized override fun access(): V2SharedAccess? = sharedAccess
+    @Synchronized override fun expiredSessionIds(): Set<String> = expiredIds.toSet()
 
     @Synchronized override fun saveSession(id: String) {
         require(this.id == null && id.length >= 24)
@@ -58,6 +61,20 @@ internal class SecureV2MemberStore(context: Context) : V2MemberRepository {
         id = access.sessionId
         records.clear()
         sharedAccess = access
+        freshInstall = false
+    }
+
+    @Synchronized override fun rotateExpiredSession(access: V2SharedAccess, expiredId: String) {
+        check(!blocked && id == expiredId && sharedAccess?.active == true)
+        require(access.sessionId.length >= 24 && access.lastActivityMs > 0)
+        val nextExpired = LinkedHashSet(expiredIds).apply { add(expiredId) }
+        try { persist(access.sessionId, emptyMap(), access, nextExpired) }
+        catch (error: Exception) { blocked = true; freshInstall = false; throw error }
+        id = access.sessionId
+        records.clear()
+        sharedAccess = access
+        expiredIds.clear()
+        expiredIds.addAll(nextExpired)
         freshInstall = false
     }
 
@@ -96,12 +113,20 @@ internal class SecureV2MemberStore(context: Context) : V2MemberRepository {
                 V2SharedAccess(loadedId, raw.getBoolean("active"), raw.getString("pin"),
                     Base64.getUrlDecoder().decode(raw.getString("salt")),
                     Base64.getUrlDecoder().decode(raw.getString("verifier")),
-                    raw.getInt("attempts"), raw.getLong("locked_until_ms")).also { value ->
-                    require(value.attempts in 0..5 && value.lockedUntilMs >= 0)
+                    raw.getInt("attempts"), raw.getLong("locked_until_ms"),
+                    raw.optLong("last_activity_ms", 0)).also { value ->
+                    require(value.attempts in 0..5 && value.lockedUntilMs >= 0 &&
+                        value.lastActivityMs >= 0)
                     if (value.active) require(Regex("^[0-9]{6}$").matches(value.pin) &&
                         value.salt.size == 32 && value.verifier.size == 32)
                     else require(value.pin.isEmpty() && value.salt.isEmpty() && value.verifier.isEmpty())
                 }
+            }
+            val expired = json.optJSONArray("expired_session_ids") ?: JSONArray()
+            require(expired.length() <= 100_000)
+            for (i in 0 until expired.length()) {
+                val expiredId = expired.getString(i)
+                require(expiredId.length >= 24 && expiredId != loadedId && expiredIds.add(expiredId))
             }
             val members = json.getJSONArray("members")
             require(members.length() <= 32)
@@ -123,12 +148,14 @@ internal class SecureV2MemberStore(context: Context) : V2MemberRepository {
             id = null
             sharedAccess = null
             records.clear()
+            expiredIds.clear()
             blocked = true // Retain unreadable evidence; never reinterpret it as a fresh install.
         }
     }
 
     private fun persist(nextId: String?, nextMembers: Map<String, V2Member>,
-                        nextAccess: V2SharedAccess?) {
+                        nextAccess: V2SharedAccess?,
+                        nextExpired: Set<String> = expiredIds) {
         val members = JSONArray()
         nextMembers.values.forEach { member ->
             members.put(JSONObject().put("session_id", member.sessionId)
@@ -143,9 +170,13 @@ internal class SecureV2MemberStore(context: Context) : V2MemberRepository {
             .put("active", value.active).put("pin", value.pin)
             .put("salt", Base64.getUrlEncoder().withoutPadding().encodeToString(value.salt))
             .put("verifier", Base64.getUrlEncoder().withoutPadding().encodeToString(value.verifier))
-            .put("attempts", value.attempts).put("locked_until_ms", value.lockedUntilMs) }
+            .put("attempts", value.attempts).put("locked_until_ms", value.lockedUntilMs)
+            .put("last_activity_ms", value.lastActivityMs) }
         val plain = JSONObject().put("session_id", nextId).put("members", members)
             .put("access", access ?: JSONObject.NULL)
+            .put("expired_session_ids", JSONArray().also { array ->
+                nextExpired.forEach { array.put(it) }
+            })
             .toString().toByteArray(Charsets.UTF_8)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())

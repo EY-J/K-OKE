@@ -36,10 +36,12 @@ class V2SessionHubSocketTest {
     private val clients = mutableListOf<Client>()
     private lateinit var server: Server
     @Volatile private var clock = 1_000_000L
+    @Volatile private var meaningfulActivities = 0
 
     @Before fun start() {
         val port = ServerSocket(0).use { it.localPort }
-        server = Server(port, V2CredentialProvider { s, p -> secrets[p]?.takeIf { it.sessionId == s } })
+        server = Server(port, V2CredentialProvider { s, p -> secrets[p]?.takeIf { it.sessionId == s } },
+            onMeaningfulActivity = { meaningfulActivities++; true })
         server.start()
         assertTrue(server.started.await(5, TimeUnit.SECONDS))
     }
@@ -56,7 +58,8 @@ class V2SessionHubSocketTest {
                                playback: TvSharedPlayback? = null,
                                playbackWritesEnabled: Boolean = false,
                                openVideoVerifier: TvKaraokeEligibility? = null,
-                               authorityAllowsWrites: () -> Boolean = { true }) :
+                               authorityAllowsWrites: () -> Boolean = { true },
+                               onMeaningfulActivity: () -> Boolean = { true }) :
         WebSocketServer(InetSocketAddress("127.0.0.1", port)) {
         val started = CountDownLatch(1)
         val connections = CopyOnWriteArrayList<WebSocket>()
@@ -67,7 +70,8 @@ class V2SessionHubSocketTest {
             joining = joining, queue = queue, queueWritesEnabled = queueWritesEnabled,
             playback = playback, playbackWritesEnabled = playbackWritesEnabled,
             authorityAllowsWrites = authorityAllowsWrites,
-            openVideoVerifier = openVideoVerifier)
+            openVideoVerifier = openVideoVerifier,
+            onMeaningfulActivity = onMeaningfulActivity)
         override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
             connections.add(conn)
             hub.opened(conn)
@@ -114,6 +118,28 @@ class V2SessionHubSocketTest {
     }
 
     private fun client(): Client = Client().also { clients += it; assertTrue(it.connectBlocking(5, TimeUnit.SECONDS)) }
+
+    @Test fun onlyAuthenticatedUserActivityResetsTheSharedSessionClock() {
+        val first = credential("phone-a")
+        val second = credential("phone-b")
+        val a = client(); authenticate(a, "phone-a", first.secret)
+        val b = client(); authenticate(b, "phone-b", second.secret)
+        a.command(V2MessageType.HEARTBEAT, "phone-a", 1)
+        a.expect(V2MessageType.HEARTBEAT_ACK)
+        a.command(V2MessageType.SNAPSHOT_REQUEST, "phone-a", 2)
+        a.expect(V2MessageType.SESSION_SNAPSHOT)
+        assertEquals(0, meaningfulActivities)
+        val anonymous = client()
+        anonymous.command(V2MessageType.USER_ACTIVITY, "phone-a", 1)
+        anonymous.expect(V2MessageType.JOIN_REJECTED)
+        assertEquals(0, meaningfulActivities)
+        a.command(V2MessageType.USER_ACTIVITY, "phone-a", 3)
+        assertTrue(a.expect(V2MessageType.COMMAND_ACK).getJSONObject("payload")
+            .getBoolean("accepted"))
+        b.command(V2MessageType.USER_ACTIVITY, "phone-b", 1)
+        b.expect(V2MessageType.COMMAND_ACK)
+        assertEquals(2, meaningfulActivities)
+    }
     private fun credential(participant: String, expires: Long = clock + 60_000,
                            revoked: Boolean = false): V2ParticipantCredential =
         V2ParticipantCredential(session, participant,
@@ -163,6 +189,7 @@ class V2SessionHubSocketTest {
 
     private class CapacityMembers : V2MemberRepository {
         val records = LinkedHashMap<String, V2Member>()
+        val expired = LinkedHashSet<String>()
         var id: String? = null
         var access: V2SharedAccess? = null
         override fun sessionId() = id
@@ -176,6 +203,12 @@ class V2SessionHubSocketTest {
             records.clear()
         }
         override fun updateAccess(access: V2SharedAccess) { this.access = access }
+        override fun expiredSessionIds(): Set<String> = expired.toSet()
+        override fun rotateExpiredSession(access: V2SharedAccess, expiredId: String) {
+            require(id == expiredId)
+            expired.add(expiredId)
+            replaceSession(access)
+        }
     }
 
     private data class CapacityFixture(
@@ -228,6 +261,28 @@ class V2SessionHubSocketTest {
         assertEquals(count, server.hub.participantCount())
         assertEquals(names.take(count), fixture.members.members().map { it.nickname })
         return phones to ids
+    }
+
+    @Test fun connectedAndOfflinePhonesReceiveExpiredSessionConfirmation() {
+        val fixture = capacityFixture()
+        val (phones, ids) = joinCapacityPhones(fixture, 2)
+        val expiredId = session
+        clock += V2JoinAuthority.SESSION_IDLE_LIMIT_MS
+        assertTrue(fixture.authority.expireAndOpenFreshSession())
+        server.hub.endSession(expiredId, expired = true)
+        phones.forEach { phone ->
+            val event = phone.expect(V2MessageType.SESSION_EXPIRED)
+            assertEquals(expiredId, event.getString("session_id"))
+            assertEquals(tvId, event.getJSONObject("payload").getString("tv_id"))
+        }
+        assertEquals(0, server.hub.participantCount())
+        assertNull(fixture.authority.find(expiredId, ids.first()))
+        val offline = client()
+        offline.send(v2Message(V2MessageType.AUTH_RESUME, "old-resume", expiredId,
+            ids.first()).toString())
+        val reply = offline.expect(V2MessageType.SESSION_EXPIRED)
+        assertEquals(expiredId, reply.getString("session_id"))
+        assertEquals(tvId, reply.getJSONObject("payload").getString("tv_id"))
     }
 
     private fun awaitEvent(phone: Client, type: V2MessageType, startNs: Long,

@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,9 +74,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
@@ -93,103 +89,6 @@ private val Cyan = Color(0xFF67B9D8)
 private val Destructive = Color(0xFFFF707A)
 
 private val Muted = Color(0xFFAABBD0)
-private enum class OwnerAction { ENROLL, OPEN, REVOKE, END }
-
-private fun availableOwnerAction(enrollment: String, sessionOpen: Boolean): OwnerAction? = when {
-    enrollment == "not_enrolled" -> OwnerAction.ENROLL
-    enrollment != "enrolled" -> null
-    !sessionOpen -> OwnerAction.OPEN
-    else -> null
-}
-
-private fun OwnerAction.label(): String = when (this) {
-    OwnerAction.ENROLL -> "Set up owner PIN"
-    OwnerAction.OPEN -> "Open shared session"
-    OwnerAction.REVOKE -> "Revoke phone access"
-    OwnerAction.END -> "End shared session"
-}
-
-@Composable
-private fun OwnerPinPrompt(action: OwnerAction, busy: Boolean, message: String,
-    onDismiss: () -> Unit, onSubmit: (String, String?) -> Unit) {
-    var pin by remember(action) { mutableStateOf("") }
-    var confirmation by remember(action) { mutableStateOf("") }
-    var inputMessage by remember(action) { mutableStateOf("") }
-    val pinFocus = remember { FocusRequester() }
-    val cancelFocus = remember { FocusRequester() }
-    val submitFocus = remember { FocusRequester() }
-    Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
-        LaunchedEffect(action) { pinFocus.requestFocus() }
-        BoxWithConstraints {
-        Column(Modifier.width(minOf(390.dp, maxWidth))
-            .heightIn(max = (maxHeight - 24.dp).coerceAtLeast(1.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF142A49))
-            .border(1.dp, Color(0xFF345273), RoundedCornerShape(16.dp))
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp)) {
-            Label(action.label().uppercase(Locale.US), 20, Color.White, FontWeight.Bold)
-            Spacer(Modifier.height(7.dp))
-            Label(if (action == OwnerAction.ENROLL) "Create a private 8–12 digit owner PIN on this TV."
-                else "Enter your private TV owner PIN to continue.", 13, Muted)
-            Spacer(Modifier.height(14.dp))
-            OwnerPinField("OWNER PIN", pin, pinFocus) {
-                pin = it; inputMessage = ""
-            }
-            if (action == OwnerAction.ENROLL) {
-                Spacer(Modifier.height(10.dp))
-                OwnerPinField("CONFIRM OWNER PIN", confirmation, remember { FocusRequester() }) {
-                    confirmation = it; inputMessage = ""
-                }
-            }
-            val visibleMessage = if (inputMessage.isNotEmpty()) inputMessage else message
-            if (visibleMessage.isNotEmpty()) {
-                Spacer(Modifier.height(9.dp))
-                Label(visibleMessage, 12, Destructive)
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvJoinAction("CANCEL", false, Modifier.weight(1f).height(42.dp),
-                    cancelFocus, {}) { if (!busy) onDismiss() }
-                TvJoinAction(if (busy) "CHECKING..." else "CONTINUE", true,
-                    Modifier.weight(1f).height(42.dp), submitFocus, {}) {
-                    if (!busy) {
-                        when {
-                            pin.length !in 8..12 -> inputMessage = "Enter an 8–12 digit owner PIN."
-                            action == OwnerAction.ENROLL && confirmation != pin ->
-                                inputMessage = "The owner PINs do not match."
-                            else -> {
-                                val entered = pin
-                                val confirmed = if (action == OwnerAction.ENROLL) confirmation else null
-                                pin = ""
-                                confirmation = ""
-                                onSubmit(entered, confirmed)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        }
-    }
-}
-
-@Composable
-private fun OwnerPinField(label: String, value: String, focusRequester: FocusRequester,
-    onChange: (String) -> Unit) {
-    Label(label, 11, Muted, FontWeight.Bold)
-    Spacer(Modifier.height(4.dp))
-    BasicTextField(value = value, onValueChange = { candidate ->
-        if (candidate.length <= 12 && candidate.all(Char::isDigit)) onChange(candidate)
-    }, modifier = Modifier.fillMaxWidth().height(45.dp)
-        .focusRequester(focusRequester)
-        .clip(RoundedCornerShape(9.dp)).background(Panel)
-        .border(1.dp, Color(0xFF405A79), RoundedCornerShape(9.dp))
-        .padding(horizontal = 12.dp, vertical = 9.dp),
-        singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        textStyle = TextStyle(color = Color.White, fontSize = 18.sp))
-}
 private fun formatSeconds(milliseconds: Long): String =
     String.format(Locale.US, "%.1f s", milliseconds / 1000.0)
 
@@ -209,11 +108,9 @@ class MainActivity : ComponentActivity() {
         private set
     var recoveryBusy by mutableStateOf(false)
         private set
-    private val ownerWorker = Executors.newSingleThreadExecutor { job ->
-        Thread(job, "koke-tv-owner").apply { isDaemon = true }
+    private val sessionWorker = Executors.newSingleThreadExecutor { job ->
+        Thread(job, "koke-tv-session").apply { isDaemon = true }
     }
-    var ownerEnrollmentState by mutableStateOf("unavailable")
-        private set
     var v2ActivationState by mutableStateOf("not_ready")
         private set
 
@@ -251,6 +148,8 @@ class MainActivity : ComponentActivity() {
     var v2Code by mutableStateOf("")
         private set
     var v2SessionOpen by mutableStateOf(false)
+        private set
+    var v2CanReopen by mutableStateOf(false)
         private set
     var v2Participants by mutableIntStateOf(0)
         private set
@@ -290,7 +189,7 @@ class MainActivity : ComponentActivity() {
                 v2StageSnapshot = server.v2PlaybackSnapshot()
                 val history = server.v2PlaybackHistorySnapshot().second
                 if (v2History != history) v2History = history
-                ownerEnrollmentState = server.ownerEnrollmentState()
+                v2CanReopen = server.canReopenClosedSession()
                 v2ActivationState = server.v2ActivationState()
                 v2MemberIds = server.v2Members().filter { !it.revoked && it.expiresAtMs > System.currentTimeMillis() }
                     .map { it.participantId }
@@ -320,6 +219,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         foreground = false
         handler.removeCallbacks(statusTick)
+        if (::server.isInitialized) server.playbackNoLongerActive()
         super.onStop()
     }
 
@@ -343,7 +243,7 @@ class MainActivity : ComponentActivity() {
             },
         )
         server = created
-        ownerEnrollmentState = server.ownerEnrollmentState()
+        v2CanReopen = server.canReopenClosedSession()
         v2ActivationState = server.v2ActivationState()
         v2QrOffer = server.v2Invitation()
         v2Code = server.v2ManualCode()
@@ -353,69 +253,36 @@ class MainActivity : ComponentActivity() {
         v2StageSnapshot = server.v2PlaybackSnapshot()
     }
 
-    fun rotateV2Invitation() {
-        server.rotateV2Invitation()
-        v2QrOffer = server.v2Invitation()
-        v2Code = server.v2ManualCode()
-    }
-
-    fun revokeV2Member(id: String, pin: String, done: (Boolean) -> Unit) {
-        val chars = pin.toCharArray()
+    fun rotateV2Invitation(done: (Boolean) -> Unit) {
         val localServer = server
-        ownerWorker.execute {
-            val revoked = try { localServer.revokeV2Participant(id, chars) }
-                finally { chars.fill('\u0000') }
+        sessionWorker.execute {
+            val rotated = localServer.rotateV2Invitation()
             handler.post {
-                if (!isDestroyed) {
-                    v2Participants = localServer.v2ParticipantCount()
-                    v2ConnectedIds = localServer.v2ConnectedParticipantIds()
-                    v2MemberIds = localServer.v2Members()
-                        .filter { !it.revoked && it.expiresAtMs > System.currentTimeMillis() }
-                        .map { it.participantId }
-                    done(revoked)
+                if (!isDestroyed && server === localServer) {
+                    v2QrOffer = localServer.v2Invitation()
+                    v2Code = localServer.v2ManualCode()
+                    done(rotated)
                 }
             }
         }
     }
 
-    fun enrollOwner(pin: String, confirmation: String, done: (Boolean) -> Unit) {
-        val first = pin.toCharArray()
-        val second = confirmation.toCharArray()
+    fun reopenClosedSession(done: (Boolean) -> Unit) {
         val localServer = server
-        ownerWorker.execute {
-            val result = try { localServer.enrollOwnerOnTv(first, second) }
-                finally { first.fill('\u0000'); second.fill('\u0000') }
-            handler.post {
-                if (!isDestroyed) {
-                    ownerEnrollmentState = localServer.ownerEnrollmentState()
-                    done(result)
-                }
-            }
-        }
-    }
-
-    fun manageSharedSession(pin: String, open: Boolean, done: (Boolean) -> Unit) {
-        val chars = pin.toCharArray()
-        val localServer = server
-        ownerWorker.execute {
-            val result = try {
-                runCatching {
-                    if (open) localServer.openSharedSessionOnTv(chars)
-                    else localServer.endSharedSessionOnTv(chars)
-                }.getOrDefault(false)
-            } finally { chars.fill('\u0000') }
+        sessionWorker.execute {
+            val result = localServer.reopenClosedSessionOnTv()
             handler.post {
                 if (!isDestroyed) {
                     v2SessionOpen = localServer.v2SessionOpen()
                     v2QrOffer = localServer.v2Invitation()
                     v2Code = localServer.v2ManualCode()
-                    v2Participants = localServer.v2ParticipantCount()
+                    v2ActivationState = localServer.v2ActivationState()
+                    v2CanReopen = localServer.canReopenClosedSession()
                     done(result)
                 }
             }
         }
     }
-
     private fun controlPlayback(action: String, position: Long?, playbackId: String? = null): Pair<Boolean, String> {
         if (playbackId == null || activeSource != "youtube" || playbackId != currentPlaybackId)
             return false to "stale_playback"
@@ -695,7 +562,7 @@ class MainActivity : ComponentActivity() {
     fun youtubeView() = youtubePlayer.view()
 
     override fun onDestroy() {
-        ownerWorker.shutdownNow()
+        sessionWorker.shutdownNow()
         handler.removeCallbacks(statusTick)
         cancelYouTubeLoadTimeout()
         cancelAutomaticRetry()
@@ -722,37 +589,18 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TvHome(activity: MainActivity) {
     var notice by remember { mutableStateOf<String?>(null) }
-    var ownerAction by remember { mutableStateOf<OwnerAction?>(null) }
     var phonesPanel by remember { mutableStateOf(false) }
     var queuePanel by remember { mutableStateOf(false) }
-    var pendingRevokeId by remember { mutableStateOf<String?>(null) }
-    var pendingEndConfirmation by remember { mutableStateOf(false) }
-    var ownerBusy by remember { mutableStateOf(false) }
-    var ownerMessage by remember { mutableStateOf("") }
+    var sessionBusy by remember { mutableStateOf(false) }
     val phonesFocus = remember { FocusRequester() }
     val focusers = remember { List(14) { FocusRequester() } }
     var focusedIndex by remember { mutableIntStateOf(0) }
-    val availableAction = availableOwnerAction(activity.ownerEnrollmentState,
-        activity.v2SessionOpen)
-    val openOwnerAction: () -> Unit = {
-        ownerAction = availableAction
-        ownerMessage = ""
-    }
-    BackHandler(enabled = ownerAction != null || phonesPanel || queuePanel || notice != null) {
-        if (ownerAction != null) {
-            if (!ownerBusy) {
-                if (ownerAction == OwnerAction.END || ownerAction == OwnerAction.REVOKE) phonesPanel = true
-                ownerAction = null
-                ownerMessage = ""
-            }
-        } else if (queuePanel) queuePanel = false
-        else if (phonesPanel) {
-            when {
-                pendingRevokeId != null -> pendingRevokeId = null
-                pendingEndConfirmation -> pendingEndConfirmation = false
-                else -> phonesPanel = false
-            }
-        } else notice = null
+    BackHandler(enabled = phonesPanel || queuePanel || notice != null) {
+        when {
+            queuePanel -> queuePanel = false
+            phonesPanel -> phonesPanel = false
+            else -> notice = null
+        }
     }
     LaunchedEffect(activity.youtubeVideoId) {
         if (activity.youtubeVideoId == null) focusers[10].requestFocus()
@@ -760,12 +608,12 @@ private fun TvHome(activity: MainActivity) {
     }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Menu &&
-            ownerAction == null && !phonesPanel && !queuePanel) {
+            !phonesPanel && !queuePanel) {
             queuePanel = true
             true
-        } else if (activity.youtubeVideoId == null && ownerAction == null && !phonesPanel && !queuePanel &&
+        } else if (activity.youtubeVideoId == null && !phonesPanel && !queuePanel &&
             it.type == KeyEventType.KeyDown && it.key == Key.Tab) {
-            val order = listOfNotNull(10, 12, 13, if (availableAction != null) 11 else null)
+            val order = listOfNotNull(10, 12, 13, if (activity.v2CanReopen) 11 else null)
             val next = order[(order.indexOf(focusedIndex) + 1).mod(order.size)]
             focusers[next].requestFocus()
             true
@@ -773,9 +621,27 @@ private fun TvHome(activity: MainActivity) {
     }.background(Navy)) {
         if (activity.youtubeVideoId == null) {
             JoinSharedSessionContent(activity, focusers, { focusedIndex = it },
-                ownerAction = availableAction,
-                onOwnerAction = openOwnerAction,
-                onConnectedPhones = { pendingRevokeId = null; phonesPanel = true },
+                canReopen = activity.v2CanReopen && !sessionBusy,
+                onReopen = {
+                    if (!sessionBusy) {
+                        sessionBusy = true
+                        activity.reopenClosedSession { success ->
+                            sessionBusy = false
+                            notice = if (success) "Shared session opened"
+                                else "Unable to open shared session"
+                        }
+                    }
+                },
+                onNewInvitation = {
+                    if (!sessionBusy) {
+                        sessionBusy = true
+                        activity.rotateV2Invitation { success ->
+                            sessionBusy = false
+                            if (!success) notice = "Unable to update invitation"
+                        }
+                    }
+                },
+                onConnectedPhones = { phonesPanel = true },
                 onQueueInfo = { queuePanel = true })
         } else {
             TvStageMode(activity)
@@ -787,122 +653,25 @@ private fun TvHome(activity: MainActivity) {
                 Label("$it  •  Press Back to dismiss", 14, Color.White)
             }
         }
-        ownerAction?.let { action ->
-            OwnerPinPrompt(action, ownerBusy, ownerMessage,
-                onDismiss = { if (!ownerBusy) {
-                    if (action == OwnerAction.END || action == OwnerAction.REVOKE) phonesPanel = true
-                    ownerAction = null
-                    ownerMessage = ""
-                } },
-                onSubmit = { pin, confirmation ->
-                    if (!ownerBusy) {
-                        ownerBusy = true
-                        ownerMessage = ""
-                        when (action) {
-                            OwnerAction.ENROLL -> activity.enrollOwner(pin, confirmation ?: "") { success ->
-                                ownerBusy = false
-                                if (success) { notice = "TV owner enrolled"; ownerAction = null }
-                                else ownerMessage = "Enrollment denied. Check the PIN confirmation or owner storage."
-                            }
-                            OwnerAction.OPEN -> activity.manageSharedSession(pin, true) { success ->
-                                ownerBusy = false
-                                if (success) { notice = "Shared session opened"; ownerAction = null }
-                                else ownerMessage = "Session opening denied. Check the owner PIN."
-                            }
-                            OwnerAction.REVOKE -> {
-                                val id = pendingRevokeId
-                                if (id == null) {
-                                    ownerBusy = false
-                                    ownerAction = null
-                                } else activity.revokeV2Member(id, pin) { success ->
-                                    ownerBusy = false
-                                    if (success) {
-                                        notice = "Phone access revoked"
-                                        ownerAction = null
-                                        pendingRevokeId = null
-                                        phonesPanel = true
-                                    } else ownerMessage = "Revocation denied. Check the owner PIN."
-                                }
-                            }
-                            OwnerAction.END -> activity.manageSharedSession(pin, false) { success ->
-                                ownerBusy = false
-                                if (success) {
-                                    notice = "Shared session ended"
-                                    ownerAction = null
-                                    phonesPanel = false
-                                    pendingEndConfirmation = false
-                                } else ownerMessage = "Session ending denied. Check the owner PIN."
-                            }
-                        }
-                    }
-                })
-        }
         if (queuePanel) {
             TvQueueWaitingDialog(activity, onDismiss = { queuePanel = false })
         }
         if (phonesPanel) {
             val phones = tvManagePhonesPresentation(activity.v2MemberIds, activity.v2ConnectedIds)
-            val confirming = phones.devices.firstOrNull { it.id == pendingRevokeId }
-            Dialog(onDismissRequest = {
-                when {
-                    pendingRevokeId != null -> pendingRevokeId = null
-                    pendingEndConfirmation -> pendingEndConfirmation = false
-                    else -> phonesPanel = false
-                }
-            }) {
-                val closeFocus = remember { FocusRequester() }
-                val confirmFocus = remember { FocusRequester() }
-                LaunchedEffect(pendingRevokeId, pendingEndConfirmation, activity.v2MemberIds) { phonesFocus.requestFocus() }
+            Dialog(onDismissRequest = { phonesPanel = false }) {
+                LaunchedEffect(Unit) { phonesFocus.requestFocus() }
                 BoxWithConstraints {
-                Column(Modifier.width(minOf(500.dp, maxWidth))
-                    .heightIn(max = minOf(410.dp, (maxHeight - 24.dp).coerceAtLeast(1.dp)))
-                    .clip(RoundedCornerShape(16.dp)).background(Color(0xFF142A49))
-                    .border(1.dp, Color(0xFF345273), RoundedCornerShape(16.dp))
-                    .padding(20.dp)) {
-                    Label("MANAGE PHONES", 20, Color.White, FontWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF30455E)))
-                    Spacer(Modifier.height(12.dp))
-                    Label("CONNECTED DEVICES", 12, Cyan, FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    if (pendingEndConfirmation) {
-                        Column(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                            Label("End the shared session?", 16, Color.White, FontWeight.Bold)
-                            Spacer(Modifier.height(6.dp))
-                            Label("Connected phones will leave this session. Owner PIN is required.", 12, Muted)
-                            Spacer(Modifier.height(14.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TvJoinAction("CANCEL", false, Modifier.weight(1f).height(40.dp),
-                                    phonesFocus, {}) { pendingEndConfirmation = false }
-                                TvJoinAction("CONTINUE", false, Modifier.weight(1f).height(40.dp),
-                                    confirmFocus, {}, destructive = true) {
-                                    pendingEndConfirmation = false
-                                    phonesPanel = false
-                                    ownerMessage = ""
-                                    ownerAction = OwnerAction.END
-                                }
-                            }
-                        }
-                    } else if (confirming != null) {
-                        Column(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                            Label("Revoke access for ${confirming.name}?", 16, Color.White, FontWeight.Bold)
-                            Spacer(Modifier.height(6.dp))
-                            Label("This phone will need to join the TV again.", 12, Muted)
-                            Spacer(Modifier.height(14.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TvJoinAction("CANCEL", false, Modifier.weight(1f).height(40.dp),
-                                    phonesFocus, {}) { pendingRevokeId = null }
-                                TvJoinAction("REVOKE ACCESS", false, Modifier.weight(1f).height(40.dp),
-                                    confirmFocus, {}) {
-                                    if (pendingRevokeId == confirming.id) {
-                                        phonesPanel = false
-                                        ownerMessage = ""
-                                        ownerAction = OwnerAction.REVOKE
-                                    }
-                                }
-                            }
-                        }
-                    } else {
+                    Column(Modifier.width(minOf(500.dp, maxWidth))
+                        .heightIn(max = minOf(410.dp, (maxHeight - 24.dp).coerceAtLeast(1.dp)))
+                        .clip(RoundedCornerShape(16.dp)).background(Color(0xFF142A49))
+                        .border(1.dp, Color(0xFF345273), RoundedCornerShape(16.dp))
+                        .padding(20.dp)) {
+                        Label("MANAGE PHONES", 20, Color.White, FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF30455E)))
+                        Spacer(Modifier.height(12.dp))
+                        Label("CONNECTED DEVICES", 12, Cyan, FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
                         Column(Modifier.fillMaxWidth().weight(1f, fill = false)
                             .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -910,16 +679,11 @@ private fun TvHome(activity: MainActivity) {
                                 Label("No phones have joined this session yet.", 13, Muted)
                             }
                             phones.devices.forEachIndexed { index, phone ->
-                                val rowFocus = if (index == 0) phonesFocus else remember(phone.id) { FocusRequester() }
-                                Row(Modifier.fillMaxWidth().height(47.dp)
-                                    .padding(horizontal = 4.dp),
+                                Row(Modifier.fillMaxWidth().height(47.dp).padding(horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Label(phone.name, 15, Color.White, FontWeight.Bold)
-                                        if (!phone.connected) Label("Offline", 11, Muted)
-                                    }
-                                    TvJoinAction("Revoke", false, Modifier.width(84.dp).height(34.dp),
-                                        rowFocus, {}) { pendingRevokeId = phone.id }
+                                    Label(phone.name, 15, Color.White, FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    if (!phone.connected) Label("Offline", 11, Muted)
                                 }
                                 if (index < phones.devices.lastIndex) {
                                     Box(Modifier.fillMaxWidth().height(1.dp)
@@ -927,29 +691,15 @@ private fun TvHome(activity: MainActivity) {
                                 }
                             }
                         }
+                        Spacer(Modifier.height(12.dp))
+                        TvJoinAction("CLOSE", false, Modifier.fillMaxWidth().height(40.dp),
+                            phonesFocus, {}) { phonesPanel = false }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        if (activity.v2SessionOpen && !pendingEndConfirmation && confirming == null) {
-                            TvJoinAction("END SHARED SESSION", false, Modifier.weight(1f).height(40.dp),
-                                if (phones.devices.isEmpty()) phonesFocus else confirmFocus, {},
-                                destructive = true) { pendingEndConfirmation = true }
-                        }
-                        TvJoinAction("CLOSE", false, Modifier.weight(1f).height(40.dp),
-                            if (phones.devices.isEmpty() && !activity.v2SessionOpen) phonesFocus else closeFocus, {}) {
-                            phonesPanel = false
-                            pendingRevokeId = null
-                            pendingEndConfirmation = false
-                        }
-                    }
-                }
                 }
             }
         }
     }
 }
-
 @Composable
 private fun TvQueueWaitingDialog(activity: MainActivity, onDismiss: () -> Unit) {
     val rows = tvQueueWaitingRows(activity.v2UpcomingSongs, activity.v2StageSnapshot,
@@ -1120,7 +870,8 @@ private fun TvStageMode(activity: MainActivity) {
 @Composable
 private fun JoinSharedSessionContent(
     activity: MainActivity, focusers: List<FocusRequester>, onFocused: (Int) -> Unit,
-    ownerAction: OwnerAction?, onOwnerAction: () -> Unit, onConnectedPhones: () -> Unit,
+    canReopen: Boolean, onReopen: () -> Unit, onNewInvitation: () -> Unit,
+    onConnectedPhones: () -> Unit,
     onQueueInfo: () -> Unit,
 ) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -1201,17 +952,17 @@ private fun JoinSharedSessionContent(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TvJoinAction("NEW INVITATION", false, Modifier.weight(1f).height(46.dp),
                             focusers[10], { onFocused(10) }, textSize = layout.actionTextSp) {
-                            activity.rotateV2Invitation()
+                            onNewInvitation()
                         }
                         TvJoinAction("MANAGE PHONES", false, Modifier.weight(1f).height(46.dp),
                             focusers[12], { onFocused(12) }, textSize = layout.actionTextSp) {
                             onConnectedPhones()
                         }
                     }
-                    if (ownerAction != null) {
-                        TvJoinAction(ownerAction.label().uppercase(Locale.US), false,
+                    if (canReopen) {
+                        TvJoinAction("OPEN SHARED SESSION", false,
                             Modifier.fillMaxWidth().height(42.dp),
-                            focusers[11], { onFocused(11) }) { onOwnerAction() }
+                            focusers[11], { onFocused(11) }) { onReopen() }
                     }
                     QuickConnectionGuide(compact,
                         Modifier.height(if (compact) 136.dp else 170.dp))

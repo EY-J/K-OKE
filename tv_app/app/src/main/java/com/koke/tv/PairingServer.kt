@@ -28,18 +28,24 @@ internal class PairingServer(
     private val tlsIdentity = runCatching { TvTlsIdentity() }
         .onFailure { Log.e("KokePairingServer", "V2 TLS identity unavailable: ${it.javaClass.simpleName}") }
         .getOrNull()
-    private val ownerPin = runCatching { TvOwnerPin(AndroidOwnerPinPersistence(context)) }.getOrNull()
     private val videoVerifier = TvYouTubeAvailabilityVerifier(context)
     private val eligibility = runCatching {
         TvKaraokeRegistry(AndroidSecureEligibilityPersistence(context),
-            reviewers = ownerPin ?: TvReviewerAuthority { false },
             availability = videoVerifier)
     }.getOrNull()
     private val v2Authority = V2JoinAuthority(tvId, memberStore).also { authority ->
-        if (tlsIdentity != null && eligibility?.isUsable() == true &&
-            ownerPin?.enrollmentState() in setOf("not_enrolled", "enrolled", "locked") &&
-            videoVerifier.isConfigured() && sessionAuthority.allowsV1Mutation())
-            authority.openFreshSession()
+        if (memberStore.isUsable() && !sessionAuthority.isBlocked()) {
+            if (authority.shouldExpire(playing = false)) {
+                authority.expireAndOpenFreshSession()
+            }
+            else if (tlsIdentity != null && eligibility?.isUsable() == true &&
+                videoVerifier.isConfigured() && sessionAuthority.allowsV1Mutation())
+                authority.openFreshSession()
+            memberStore.expiredSessionIds().forEach { id ->
+                runCatching { AndroidAtomicQueuePersistence.deleteExpiredSession(context, id) }
+                    .onFailure { Log.w("KokePairingServer", "Expired queue cleanup pending") }
+            }
+        }
     }
     private val sharedQueue = runCatching {
         TvSharedQueue(v2Authority.sessionId,
@@ -55,16 +61,16 @@ internal class PairingServer(
     }.getOrNull()
     private val v2WriteInfrastructureReady = tlsIdentity != null && eligibility?.isUsable() == true &&
         sharedPlayback != null &&
-        ownerPin?.enrollmentState() in setOf("not_enrolled", "enrolled", "locked") &&
         videoVerifier.isConfigured()
     private val debugV2Writes = TvV2DebugWriteGate.enabled(
         BuildConfig.DEBUG, BuildConfig.V2_TEST_WRITES_REQUESTED,
         sessionAuthority.allowsV1Mutation(), tlsIdentity != null,
-        eligibility?.isUsable() == true && sharedPlayback != null &&
-            ownerPin?.enrollmentState() in setOf("enrolled", "locked"),
+        eligibility?.isUsable() == true && sharedPlayback != null,
         BuildConfig.YOUTUBE_TV_API_KEY.isNotBlank())
     private var advertiser = TvNsdAdvertiser(context, tvId, v2Authority.sessionId)
     private val outbound = V2OutboundGuard()
+    @Volatile private var sessionTransitionBlocked = false
+    @Volatile private var actualPlaying = false
     private val v2 = V2SessionHub(tvId, v2Credentials ?: v2Authority,
         send = outbound::send,
         close = { socket, code, reason -> socket.close(code, reason) },
@@ -74,15 +80,18 @@ internal class PairingServer(
         queueWritesEnabled = v2WriteInfrastructureReady,
         playbackWritesEnabled = v2WriteInfrastructureReady,
         allowCodeJoin = false,
-        authorityAllowsWrites = { (debugV2Writes || sessionAuthority.allowsV2Mutation()) &&
-            v2Authority.isOpen() && v2WriteInfrastructureReady && secureV2Ready })
+        authorityAllowsWrites = { !sessionTransitionBlocked &&
+            (debugV2Writes || sessionAuthority.allowsV2Mutation()) &&
+            v2Authority.isOpen() && !v2Authority.shouldExpire(actualPlaying) &&
+            v2WriteInfrastructureReady && secureV2Ready },
+        onMeaningfulActivity = { v2Authority.noteMeaningfulActivity(actualPlaying) })
     @Volatile private var secureV2Ready = false
     private val secureV2 = tlsIdentity?.let { identity ->
         V2SecureServer(identity.sslContext, v2,
             ready = {
                 secureV2Ready = true
                 if (v2Authority.isOpen()) advertiser.start()
-                activateReadySession()
+                if (activateReadySession()) sessionTransitionBlocked = false
                 main.post(listenerStarted)
             },
             failed = { error ->
@@ -99,7 +108,10 @@ internal class PairingServer(
         Build.MODEL.contains("sdk", ignoreCase = true)
 
     init {
-        sweep.scheduleAtFixedRate({ runCatching { v2.expireIdle() } }, 5, 5, TimeUnit.SECONDS)
+        sweep.scheduleAtFixedRate({ runCatching {
+            expireSessionIfIdle()
+            v2.expireIdle()
+        } }, 5, 5, TimeUnit.SECONDS)
     }
 
     fun startV2Only() {
@@ -127,8 +139,7 @@ internal class PairingServer(
             pinnedWssReady = secureV2Ready && tlsIdentity != null,
             tvApiKeyConfigured = BuildConfig.YOUTUBE_TV_API_KEY.isNotBlank(),
             independentVideoVerifierReady = videoVerifier.isConfigured() &&
-                eligibility?.isUsable() == true && sharedPlayback != null &&
-                ownerPin?.enrollmentState() in setOf("not_enrolled", "enrolled", "locked"),
+                eligibility?.isUsable() == true && sharedPlayback != null,
             v1ControllerDisconnected = true,
         ))
         if (activated) runCatching { v2.publishAuthorityState(v2Authority.sessionId) }
@@ -138,7 +149,8 @@ internal class PairingServer(
 
     /** The retired V1 port 8765 is never bound. */
     fun v2Invitation(): String {
-        if (!secureV2Ready || tlsIdentity == null || !v2Authority.isOpen()) return ""
+        if (!secureV2Ready || tlsIdentity == null || !v2Authority.isOpen() ||
+            sessionTransitionBlocked) return ""
         val endpoint = if (bridge) "wss://10.0.2.2:18766" else
             "wss://${localIp() ?: return ""}:8766"
         return v2Authority.invitation().apply {
@@ -153,7 +165,7 @@ internal class PairingServer(
     fun v2ParticipantCount(): Int = v2.participantCount()
     fun v2ConnectedParticipantIds(): List<String> = v2.connectedParticipantIds()
     fun isV2PlaybackAuthority(): Boolean =
-        (debugV2Writes || sessionAuthority.allowsV2Mutation()) &&
+        !sessionTransitionBlocked && (debugV2Writes || sessionAuthority.allowsV2Mutation()) &&
             v2Authority.isOpen() && v2WriteInfrastructureReady && secureV2Ready
     internal fun v2UpcomingSongs(): List<TvQueueEntry> =
         if (isV2PlaybackAuthority()) v2.queueSnapshot()?.entries.orEmpty()
@@ -162,8 +174,21 @@ internal class PairingServer(
         if (isV2PlaybackAuthority()) v2.playbackSnapshot() else null
     internal fun v2PlaybackHistorySnapshot(): Pair<Long, List<TvPlayedSong>> =
         v2.playbackHistorySnapshot()
-    fun observeV2Playback(id: String, state: String, position: Long, duration: Long): Boolean =
-        isV2PlaybackAuthority() && v2.observePlayback(id, state, position, duration)
+    fun observeV2Playback(id: String, state: String, position: Long, duration: Long): Boolean {
+        if (!isV2PlaybackAuthority() || !v2.observePlayback(id, state, position, duration)) return false
+        val playing = state == "playing"
+        if (playing != actualPlaying)
+            v2Authority.noteMeaningfulActivity(playing || actualPlaying)
+        actualPlaying = playing
+        return true
+    }
+
+    fun playbackNoLongerActive() {
+        if (actualPlaying) {
+            actualPlaying = false
+            v2Authority.noteMeaningfulActivity(playing = true)
+        }
+    }
     fun skipV2PermanentVideoError(id: String): Boolean =
         isV2PlaybackAuthority() && v2.skipPermanentVideoError(id)
     fun recoverFailedV2Playback(id: String, revision: Long, retry: Boolean): Boolean =
@@ -180,16 +205,48 @@ internal class PairingServer(
     }
 
     fun v2Members(): List<V2Member> = v2Authority.members()
-    fun rotateV2Invitation() { if (v2Authority.isOpen()) v2Authority.rotate() }
-    fun revokeV2Participant(id: String, pin: CharArray): Boolean = try {
-        runCatching { ownerPin?.withPin(pin) { v2.revoke(v2Authority.sessionId, id) } == true }
-            .getOrDefault(false)
-    } finally { pin.fill('\u0000') }
+    fun rotateV2Invitation(): Boolean = secureV2Ready &&
+        v2Authority.rotateInvitationAndPin()
 
-    fun ownerEnrollmentState(): String = ownerPin?.enrollmentState() ?: "unavailable"
-    fun enrollOwnerOnTv(pin: CharArray, confirmation: CharArray): Boolean = try {
-        ownerPin?.enroll(pin, confirmation) == true
-    } finally { pin.fill('\u0000'); confirmation.fill('\u0000') }
+    /** TV-owned idle expiry; heartbeats, QR rotation and socket presence never call this clock. */
+    private fun expireSessionIfIdle() {
+        if (actualPlaying && v2.playbackSnapshot()?.status != "playing")
+            playbackNoLongerActive()
+        if (!memberStore.isUsable() || sessionAuthority.isBlocked() || sessionTransitionBlocked ||
+            !v2Authority.shouldExpire(actualPlaying)) return
+        sessionTransitionBlocked = true
+        val expiredId = v2Authority.sessionId
+        if (!v2Authority.expireAndOpenFreshSession()) {
+            if (v2Authority.isOpen()) sessionTransitionBlocked = false
+            return
+        }
+        v2.endSession(expiredId, expired = true)
+        v2PlaybackDriver.dispatch("stop", null, null, null)
+        runCatching { AndroidAtomicQueuePersistence.deleteExpiredSession(appContext, expiredId) }
+            .onFailure { Log.w("KokePairingServer", "Expired queue cleanup pending") }
+        val nextQueue = runCatching { TvSharedQueue(v2Authority.sessionId,
+            AndroidAtomicQueuePersistence(appContext, v2Authority.sessionId),
+            eligibility ?: TvKaraokeEligibility { null }, openKaraoke = true,
+            requireIndependentVerification = true,
+            isRevoked = { id -> eligibility?.isRevokedOrUnavailable(id) != false }) }.getOrNull()
+        val nextHistory = runCatching { TvPlaybackHistory(v2Authority.sessionId,
+            AndroidTvPlaybackHistoryPersistence(appContext, v2Authority.sessionId)) }.getOrNull()
+        if (nextQueue == null || nextHistory == null) {
+            v2Authority.closeSession() // Keep failure closed; never reuse expired members.
+            return
+        }
+        v2.newSessionFoundation(nextQueue, TvSharedPlayback(nextQueue, v2PlaybackDriver),
+            nextHistory)
+        advertiser.stop()
+        advertiser = TvNsdAdvertiser(appContext, tvId, v2Authority.sessionId)
+        if (secureV2Ready) advertiser.start()
+        if (secureV2Ready && activateReadySession()) sessionTransitionBlocked = false
+    }
+    /** Only a healthy, explicitly closed session can be reopened from this TV UI. */
+    fun canReopenClosedSession(): Boolean = memberStore.isUsable() &&
+        memberStore.access()?.active == false &&
+        !sessionAuthority.isBlocked() && !sessionTransitionBlocked &&
+        secureV2Ready && v2WriteInfrastructureReady
 
     fun v2ActivationState(): String = when {
         sessionAuthority.isBlocked() -> "blocked"
@@ -197,10 +254,11 @@ internal class PairingServer(
         else -> "not_ready"
     }
 
-    fun openSharedSessionOnTv(pin: CharArray): Boolean = try {
-        val opened = runCatching { ownerPin?.withPin(pin) { v2Authority.openSession() } == true }
-            .getOrDefault(false)
-        if (opened) {
+    fun reopenClosedSessionOnTv(): Boolean {
+        if (!canReopenClosedSession()) return false
+        sessionTransitionBlocked = true
+        return runCatching {
+            if (!v2Authority.reopenClosedSession()) return@runCatching false
             val nextQueue = runCatching { TvSharedQueue(v2Authority.sessionId,
                 AndroidAtomicQueuePersistence(appContext, v2Authority.sessionId),
                 eligibility ?: TvKaraokeEligibility { null }, openKaraoke = true,
@@ -208,26 +266,33 @@ internal class PairingServer(
                 isRevoked = { id -> eligibility?.isRevokedOrUnavailable(id) != false }) }.getOrNull()
             val nextHistory = runCatching { TvPlaybackHistory(v2Authority.sessionId,
                 AndroidTvPlaybackHistoryPersistence(appContext, v2Authority.sessionId)) }.getOrNull()
-            v2.newSessionFoundation(nextQueue,
-                nextQueue?.let { TvSharedPlayback(it, v2PlaybackDriver) }, nextHistory)
+            if (nextQueue == null || nextHistory == null) {
+                if (v2Authority.closeSession()) sessionTransitionBlocked = false
+                return@runCatching false
+            }
+            v2.newSessionFoundation(nextQueue, TvSharedPlayback(nextQueue, v2PlaybackDriver),
+                nextHistory)
             advertiser.stop()
             advertiser = TvNsdAdvertiser(appContext, tvId, v2Authority.sessionId)
             if (secureV2Ready) advertiser.start()
-            if (secureV2Ready) activateReadySession()
-        }
-        opened
-    } finally { pin.fill('\u0000') }
-
-    fun endSharedSessionOnTv(pin: CharArray): Boolean = try {
-        val oldSession = v2Authority.sessionId
-        val ended = runCatching { ownerPin?.withPin(pin) { v2Authority.closeSession() } == true }
-            .getOrDefault(false)
-        if (ended) {
+            if (!activateReadySession()) {
+                advertiser.stop()
+                val closed = v2Authority.closeSession()
+                v2.endSession(v2Authority.sessionId)
+                if (closed) sessionTransitionBlocked = false
+                false
+            } else {
+                sessionTransitionBlocked = false
+                true
+            }
+        }.getOrElse {
             advertiser.stop()
-            v2.endSession(oldSession)
+            val closed = v2Authority.closeSession()
+            v2.endSession(v2Authority.sessionId)
+            if (closed) sessionTransitionBlocked = false
+            false
         }
-        ended
-    } finally { pin.fill('\u0000') }
+    }
 
     /** Advertise an address on the active Wi-Fi/Ethernet network, never a VPN or loopback IP. */
     private fun localIp(): String? {

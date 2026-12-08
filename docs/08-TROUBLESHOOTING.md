@@ -5,10 +5,10 @@ Start with the TV screen and the phone's **Connection** page. Keep QR contents, 
 | Problem | What to try |
 | --- | --- |
 | QR will not scan | Use the current TV QR, allow the phone's camera, adjust distance or lighting, and choose **New Invitation** if the QR has expired. |
-| PIN is rejected | Enter the current six-digit **guest PIN** shown on the TV. It is different from the TV owner's administrative PIN. |
+| PIN is rejected | Enter the current six-digit **guest PIN** shown on the TV. If **New Invitation** was selected, both the QR and guest PIN changed. |
 | Phone says TV is unreachable | Check that the TV app is open and both devices use a local network that allows them to reach each other. Some guest Wi-Fi networks and VPNs block local connections. |
 | Paired phone disconnected | Use **Reconnect** in Connection while the same TV session is available. |
-| Phone is paired with a different TV or old session | Tap **Unpair** in Connection, confirm, then scan the new session's live QR and enter its guest PIN. |
+| Phone is paired with a different TV or an unconfirmed old session | Tap **Unpair** in Connection, confirm, then scan the new session's live QR and enter its guest PIN. After 24-hour expiry, the original TV can confirm expiration and the Phone removes that old pairing automatically. |
 | Connected, but Add to queue or Remote is unavailable | Wait for the TV state to refresh. If the TV still shows a session or network error, check its Internet connection and reopen the TV app. |
 | Song cannot be added | Try another karaoke search result. The TV checks availability and karaoke-related video information before adding a result. |
 | Queue looks outdated | Let the connection refresh, then reopen Queue. If needed, reconnect to the same TV session. |

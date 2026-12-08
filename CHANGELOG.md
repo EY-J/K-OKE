@@ -1,5 +1,19 @@
 # Changelog
 
+## Phase 12F - automatic shared-session expiration, 2026-12-08
+
+- Added one encrypted, TV-authoritative activity timestamp shared by all phones and a 24-hour idle limit. Actual playback keeps the session active; background heartbeats, reconnects and invitation rotation do not.
+- On confirmed expiry, the TV atomically replaces its session and member credentials, clears the old queue, records the expired session ID for offline reconnection, and generates a fresh QR and guest PIN.
+- Connected and returning offline phones clear the expired pairing only after a matching `SESSION_EXPIRED` from their original certificate-pinned TV. Switching to a different TV still requires Unpair; local Favorites and history are retained.
+- Added focused boundary, socket and phone identity tests and [ADR-031](docs/adr/ADR-031-session-inactivity-expiration.md). Bumped Phone to 1.0.2/code 3 and TV to 0.5.3/code 4. Physical-device acceptance remains pending.
+
+## Phase 12D - TV Owner PIN retirement, 2026-12-08
+
+- Removed TV Owner PIN setup, prompts, persistence access, and administration entry points. The TV continues to open a genuinely fresh V2 session automatically and requires the six-digit guest PIN for each new QR join.
+- Added a TV-local reopen action for healthy, intentionally closed sessions; corrupt state stays closed. Manage Phones now lists paired devices without unprotected Revoke or End actions. Existing revocations and all guest authentication, TV video checks, and queue security remain in effect.
+- The TV's **New Invitation** action now durably changes both the QR and six-digit guest PIN while retaining existing paired phones. Automatic QR expiry still rotates only the QR.
+- Bumped TV to 0.5.2 (code 3). The Phone app and published Phone/TV release assets are unchanged. See [ADR-030](docs/adr/ADR-030-owner-pin-retirement.md).
+
 ## Phase 12C — GitHub release text and public download presentation, 2026-12-08
 
 - Corrected the Phone 1.0.1 + TV 0.5.1 pre-release title and description using UTF-8 text and ASCII punctuation. Kept device-acceptance status, API access notes, both download links, installation guidance, and physical-device limitations.

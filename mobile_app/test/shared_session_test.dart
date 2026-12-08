@@ -164,6 +164,85 @@ void main() {
       isEmpty,
     );
   });
+
+  test('expired-session discovery checks only the original pinned TV', () {
+    final saved = SharedCredential(
+      'tv-a',
+      'old-session',
+      'phone-a',
+      'secret',
+      Uri.parse('wss://192.168.1.5:8766'),
+      DateTime.now().add(const Duration(days: 1)),
+      'pin',
+    );
+    final candidate = Uri.parse('wss://192.168.1.9:8766');
+    expect(
+      matchingExpirationCheckEndpoints(saved, [
+        SharedTvEndpoint('tv-b', 'new-session', candidate, 'Other TV'),
+        SharedTvEndpoint('tv-a', 'old-session', candidate, 'Same session'),
+        SharedTvEndpoint(
+          'tv-a',
+          'new-session',
+          Uri.parse('ws://192.168.1.9:8766'),
+          'Plaintext',
+        ),
+        SharedTvEndpoint('tv-a', 'new-session', candidate, 'Original TV'),
+      ]),
+      [candidate],
+    );
+    expect(
+      matchingExpirationCheckEndpoints(
+        SharedCredential(
+          'tv-a',
+          'old-session',
+          'phone-a',
+          'secret',
+          Uri.parse('wss://10.0.2.2:18766'),
+          saved.expiresAt,
+          'pin',
+        ),
+        [SharedTvEndpoint('tv-a', 'new-session', candidate, 'Emulator')],
+      ),
+      isEmpty,
+    );
+  });
+
+  test('expiration confirmation requires matching TV and saved session', () {
+    final saved = SharedCredential(
+      'tv-a',
+      'old-session',
+      'phone-a',
+      'secret',
+      Uri.parse('wss://192.168.1.5:8766'),
+      DateTime.now().add(const Duration(days: 1)),
+      'pin',
+    );
+    final event = <String, dynamic>{
+      'type': 'SESSION_EXPIRED',
+      'session_id': 'old-session',
+      'payload': <String, dynamic>{'tv_id': 'tv-a'},
+    };
+    expect(matchesSavedSessionExpiration(saved, event), isTrue);
+    expect(
+      matchesSavedSessionExpiration(saved, {
+        ...event,
+        'session_id': 'new-session',
+      }),
+      isFalse,
+    );
+    expect(
+      matchesSavedSessionExpiration(saved, {
+        ...event,
+        'payload': {'tv_id': 'tv-b'},
+      }),
+      isFalse,
+    );
+    expect(
+      matchesSavedSessionExpiration(saved, {...event, 'type': 'SESSION_ENDED'}),
+      isFalse,
+    );
+    expect(matchesSavedSessionExpiration(null, event), isFalse);
+  });
   Map<String, dynamic> invitation({int? expiry, String? token}) => {
     'protocol_version': 2,
     'type': 'session.invitation',
@@ -268,7 +347,7 @@ void main() {
     },
   );
 
-  test('expired saved pairing still requires manual unpair', () async {
+  test('old saved credential remains locked but may check TV expiration', () async {
     final platform = _PairingPlatform();
     final offer = SharedInvitation.parse(jsonEncode(invitation()));
     final original = savedFor(offer);
@@ -281,9 +360,9 @@ void main() {
       DateTime.now().subtract(const Duration(minutes: 1)),
       original.certSha256,
     );
-    final connection = SharedSessionConnection(platform: platform);
-    await connection.restore();
-    expect(connection.state, 'pairing expired');
+    final connection = SharedSessionConnection(platform: platform)
+      ..credential = platform.saved;
+    expect(connection.canRetrySavedPairing, isTrue);
     expect(platform.saved, isNotNull);
     final other = SharedInvitation.parse(
       jsonEncode({...invitation(), 'session_id': 'x' * 32}),

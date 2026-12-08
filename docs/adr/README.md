@@ -33,5 +33,7 @@ ADRs record why a major choice was made. Initial records are **Proposed** until 
 | [027](ADR-027-complete-platinum-songbook-index.md) | Complete Platinum index with all source references and visible uncertain categories | Accepted for Phase 9.1; supersedes ADR-026 public filter |
 | [028](ADR-028-automatic-tv-session-readiness.md) | Automatic fresh TV session readiness and TV-verified open karaoke submissions | Accepted for Phase 11E; supersedes ADR-025's owner activation and pre-approved-video prerequisites |
 | [029](ADR-029-single-tv-session-per-phone.md) | Explicit Unpair before a Phone joins another TV/session; same-session resume retained | Accepted for Phase 11F.1; physical-device acceptance pending |
+| [030](ADR-030-owner-pin-retirement.md) | Retire TV Owner PIN; local reopening of healthy closed sessions and view-only Manage Phones | Accepted for Phase 12D; supersedes Owner PIN administration portions of ADR-021/022/025/028 |
+| [031](ADR-031-session-inactivity-expiration.md) | TV-owned 24-hour shared-session expiration and authenticated Phone unpairing | Accepted for Phase 12F; narrow expiration exception to ADR-029; physical-device acceptance pending |
 
 Each record contains context, decision, alternatives, advantages, disadvantages, consequences, and status. Number new records sequentially; include validation evidence and supersession links when status changes.

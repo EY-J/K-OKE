@@ -15,6 +15,7 @@ K-OKE brings karaoke to your Android phone and TV. Open the TV app, connect phon
 - Use the Phone Remote to play, pause, seek, replay, skip, or stop.
 - Reconnect a previously paired phone to the same TV session.
 - Let the TV start the first song and move to the next queued song when playback ends.
+- Start a fresh TV session automatically after 24 hours without karaoke activity.
 
 Songbook entries help you find songs; they are not bundled music or guaranteed playable videos. Video availability depends on YouTube and your location.
 
@@ -27,7 +28,9 @@ Songbook entries help you find songs; they are not bundled music or guaranteed p
 5. Choose a karaoke result and add it to the shared queue.
 6. Enjoy karaoke together on the TV.
 
-A phone paired with another TV or an older session must use **Unpair** in Connection before joining a different TV or session.
+K-OKE TV opens a session automatically, with no Owner PIN or activation step. Activity from any connected phone keeps the shared session active. After 24 hours without karaoke activity, the TV starts a fresh session with a new QR and shared PIN. Phones reconnect using the new invitation once the original TV confirms the old session expired.
+
+A phone paired with another TV must use **Unpair** in Connection before joining it. After the original TV confirms its session expired, K-OKE clears the old pairing automatically; if the TV is unreachable, it keeps the pairing until expiration can be confirmed.
 
 ## Compatibility
 
@@ -41,10 +44,10 @@ The current downloads are **device-acceptance pre-release candidates**. Physical
 
 | Install on | Download |
 | --- | --- |
-| Android phone | [K-OKE Phone 1.0.1 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc1/K-OKE-PHONE-1.0.1.apk) |
-| Android TV or Google TV | [K-OKE TV 0.5.1 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc1/K-OKE-TV-0.5.1.apk) |
+| Android phone | [K-OKE Phone 1.0.2 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc2/K-OKE-PHONE-1.0.2.apk) |
+| Android TV or Google TV | [K-OKE TV 0.5.3 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc2/K-OKE-TV-0.5.3.apk) |
 
-Both apps are on the [GitHub release page](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.08-rc1). Download the Phone APK for your phone and the TV APK for your TV; they are different apps.
+Both apps are on the [GitHub release page](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.08-rc2). Download the Phone APK for your phone and the TV APK for your TV; they are different apps.
 
 ## Installation Guide
 
@@ -58,13 +61,13 @@ If Android says an existing K-OKE app cannot be updated, it may have been signed
 
 ## Connecting Your Phone
 
-On the TV, leave the live QR code and six-digit guest PIN visible. On the phone, open **Connection → Scan TV QR**, scan the code, enter the displayed PIN, and set your singer nickname if prompted. The QR invitation lasts **10 minutes**; choose **New Invitation** on the TV if it expires. Other phones can join using the current invitation and PIN. A previously paired phone can use **Reconnect** for the same session. See the [connection guide](docs/06-CONNECTION-GUIDE.md).
+On the TV, leave the live QR code and six-digit shared PIN visible. On the phone, open **Connection → Scan TV QR**, scan the code, enter the displayed PIN, and set your singer nickname if prompted. The QR invitation lasts **10 minutes** and refreshes automatically. Choosing **New Invitation** changes both the QR and shared PIN without disconnecting paired phones. Other phones can join using the current invitation and PIN. A previously paired phone can use **Reconnect** for the same session. See the [connection guide](docs/06-CONNECTION-GUIDE.md).
 
 ## Frequently Asked Questions
 
 **Can more than one phone join?** Yes. Each phone scans the current TV invitation and enters the guest PIN. All joined phones see the TV's shared queue.
 
-**How do I reconnect?** Open **Connection** and tap **Reconnect** if the same TV session is still available. If the TV opened a new session, use **Unpair** first, then scan its current QR.
+**How do I reconnect?** Open **Connection** and tap **Reconnect** if the same TV session is still available. After 24 hours without karaoke activity, the TV opens a fresh session. Once your phone confirms the old session expired, scan the new QR and enter its PIN. A session ended for another reason may still require **Unpair**.
 
 **How do I switch to another TV?** Open **Connection**, choose **Unpair**, and confirm. Then scan the other TV's live QR code.
 

@@ -71,6 +71,13 @@ internal interface TvQueuePersistence {
 }
 
 internal class AndroidAtomicQueuePersistence(context: Context, private val sessionId: String) : TvQueuePersistence {
+    companion object {
+        fun deleteExpiredSession(context: Context, sessionId: String) {
+            require(Regex("^[A-Za-z0-9_-]{24,80}$").matches(sessionId))
+            AtomicFile(File(context.noBackupFilesDir,
+                "koke-tv-shared-queue-v2-$sessionId.json")).delete()
+        }
+    }
     init { require(Regex("^[A-Za-z0-9_-]{24,80}$").matches(sessionId)) }
     private val file = AtomicFile(File(context.noBackupFilesDir, "koke-tv-shared-queue-v2-$sessionId.json"))
     private val legacy = AtomicFile(File(context.noBackupFilesDir, "koke-tv-shared-queue-v2.json"))
