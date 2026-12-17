@@ -1,6 +1,6 @@
 # K-OKE Privacy Policy
 
-**Draft for owner review — version 2026-12-15.** K-OKE is an Android Phone and Android TV karaoke application. The project owner must provide a public privacy and deletion contact address before publication: **[OWNER CONTACT REQUIRED]**.
+**Version 2026-12-17.** K-OKE is an Android Phone and Android TV karaoke application.
 
 ## Information K-OKE uses
 
@@ -14,6 +14,10 @@ K-OKE uses these records for search, recommendations, pairing, shared queue mana
 
 You can remove individual Favorites and Recently Played entries on the Phone. Unpair removes the Phone's saved TV credential; it does not remove the TV's shared queue, history, or other members' records. A TV operator can revoke an individual phone in Manage Phones. Removing K-OKE data does **not** delete any data held by YouTube; use YouTube's own controls for YouTube data.
 
-For a complete request concerning data stored on the TV or data that cannot be removed in the app, contact **[OWNER CONTACT REQUIRED]** and identify the relevant TV/session and nickname without sending a guest PIN, QR payload, or credential. An offline TV cannot acknowledge or complete a remote deletion request. The owner must arrange access to that TV and handle applicable requests as soon as possible and within seven calendar days. Until a working public contact and completion process exist, complete user-data deletion cannot be promised.
+The Phone's Privacy & Legal screen can clear this installation's Favorites and cached or hidden Recently Played entries. This does not clear shared TV data, and TV history may appear again after reconnecting.
+
+For privacy questions, support, or requests to delete K-OKE data, email [ajleal27@gmail.com](mailto:ajleal27@gmail.com). Tell us whether your request concerns the Phone app, the TV app, or both, and describe what you want removed. Do not send passwords, guest PINs, QR codes, or pairing credentials.
+
+Emailing a request does not automatically delete data. An offline TV cannot confirm or complete a remote deletion request. The TV-side deletion process and the ability to fulfill applicable requests within seven calendar days have yet to be verified.
 
 This policy is available inside both K-OKE apps after acceptance. Material changes require renewed agreement.

@@ -43,7 +43,7 @@ class MainActivity : FlutterActivity() {
                     "readVersion" -> result.success(preferences.getString("accepted_version", null))
                     "acceptVersion" -> {
                         val version = call.arguments as? String
-                        if (version == "2026-12-15" &&
+                        if (version == "2026-12-17" &&
                             preferences.edit().putString("accepted_version", version).commit()) {
                             result.success(null)
                         } else result.error("LEGAL_STORE", "Could not save agreement", null)
@@ -51,7 +51,8 @@ class MainActivity : FlutterActivity() {
                     "openLink" -> {
                         val url = call.arguments as? String
                         if (url !in setOf("https://www.youtube.com/t/terms",
-                                "https://www.google.com/policies/privacy")) {
+                                "https://www.google.com/policies/privacy",
+                                "mailto:ajleal27@gmail.com")) {
                             result.error("LEGAL_LINK", "Unsupported link", null)
                         } else {
                             try {

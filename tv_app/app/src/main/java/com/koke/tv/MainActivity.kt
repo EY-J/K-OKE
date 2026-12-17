@@ -234,7 +234,8 @@ class MainActivity : ComponentActivity() {
 
     fun openLegalUrl(url: String): Boolean {
         if (url !in setOf("https://www.youtube.com/t/terms",
-                "https://www.google.com/policies/privacy")) return false
+                "https://www.google.com/policies/privacy",
+                "mailto:$TV_LEGAL_CONTACT")) return false
         return runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             true
@@ -1322,6 +1323,11 @@ private fun TvLegalScreen(activity: MainActivity, consentRequired: Boolean, onCl
                         if (!activity.openLegalUrl("https://www.google.com/policies/privacy"))
                             error = "No browser is available on this TV."
                     }
+                    TvJoinAction("EMAIL K-OKE", false,
+                        Modifier.fillMaxWidth().height(43.dp), remember { FocusRequester() }, {}) {
+                        if (!activity.openLegalUrl("mailto:$TV_LEGAL_CONTACT"))
+                            error = "No email app is available. Use $TV_LEGAL_CONTACT on your phone."
+                    }
                     if (consentRequired) {
                         TvJoinAction(if (agreed) "☑ I AGREE" else "☐ I AGREE", false,
                             Modifier.fillMaxWidth().height(43.dp), remember { FocusRequester() }, {}) {
@@ -1360,6 +1366,7 @@ private fun TvLegalScreen(activity: MainActivity, consentRequired: Boolean, onCl
                 }
             }
             Spacer(Modifier.height(10.dp))
+            Label("Privacy, support and data deletion: $TV_LEGAL_CONTACT", 13, Muted)
             Label("Data deletion: use Manage Phones to revoke a phone. TV queue/history may remain; an offline TV cannot confirm remote deletion. Removing K-OKE data does not delete YouTube data.",
                 12, Muted)
             error?.let { Spacer(Modifier.height(6.dp)); Label(it, 13, Destructive) }

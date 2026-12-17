@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'koke_theme.dart';
 
-const legalPolicyVersion = '2026-12-15';
+const legalPolicyVersion = '2026-12-17';
 const youtubeTermsUrl = 'https://www.youtube.com/t/terms';
 const googlePrivacyUrl = 'https://www.google.com/policies/privacy';
+const legalContactEmail = 'ajleal27@gmail.com';
+const legalContactUrl = 'mailto:$legalContactEmail';
 
 abstract class LegalConsentStore {
   Future<String?> readVersion();
@@ -24,7 +26,9 @@ class AndroidLegalConsentStore implements LegalConsentStore {
 }
 
 Future<void> openLegalLink(String url) async {
-  if (url != youtubeTermsUrl && url != googlePrivacyUrl) {
+  if (url != youtubeTermsUrl &&
+      url != googlePrivacyUrl &&
+      url != legalContactUrl) {
     throw const FormatException('Unsupported legal link');
   }
   await AndroidLegalConsentStore.channel.invokeMethod<void>('openLink', url);
@@ -240,6 +244,15 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
                 Text(
                   'Policy version $legalPolicyVersion',
                   style: TextStyle(color: colors.muted),
+                ),
+                const SelectableText(
+                  legalContactEmail,
+                  semanticsLabel:
+                      'Contact for privacy, support and deletion: $legalContactEmail',
+                ),
+                TextButton(
+                  onPressed: () => launch(legalContactUrl),
+                  child: const Text('Email K-OKE'),
                 ),
                 const SizedBox(height: 12),
                 Text(

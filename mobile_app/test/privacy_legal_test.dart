@@ -26,7 +26,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
-      final store = MemoryLegalStore('older-policy');
+      final store = MemoryLegalStore('2026-12-15');
       await tester.pumpWidget(
         KokeApp(
           legalStore: store,
@@ -36,6 +36,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('HOME READY'), findsNothing);
       expect(find.text('Privacy & Legal'), findsOneWidget);
+      expect(find.text(legalContactEmail), findsOneWidget);
       expect(
         tester
             .widget<FilledButton>(find.byKey(const Key('legal-continue')))

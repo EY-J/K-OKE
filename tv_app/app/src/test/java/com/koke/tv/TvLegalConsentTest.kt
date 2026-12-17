@@ -7,7 +7,7 @@ import org.junit.Test
 class TvLegalConsentTest {
     @Test fun freshAndOldVersionsRequireAgreement() {
         assertFalse(tvLegalAcceptedVersion(null))
-        assertFalse(tvLegalAcceptedVersion("older-policy"))
+        assertFalse(tvLegalAcceptedVersion("2026-12-15"))
         assertTrue(tvLegalAcceptedVersion(TV_LEGAL_VERSION))
     }
 
