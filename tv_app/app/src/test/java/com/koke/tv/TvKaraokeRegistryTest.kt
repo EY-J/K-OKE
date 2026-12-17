@@ -1,14 +1,19 @@
 package com.koke.tv
 
 import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 
 class TvKaraokeRegistryTest {
     private class MemoryFile : TvEligibilityPersistence {
         var bytes: ByteArray? = null
+        var failWrite = false
         override fun read(): ByteArray? = bytes?.copyOf()
-        override fun write(bytes: ByteArray) { this.bytes = bytes.copyOf() }
+        override fun write(bytes: ByteArray) {
+            if (failWrite) throw IllegalStateException("storage unavailable")
+            this.bytes = bytes.copyOf()
+        }
     }
 
     private val time = 1_700_000_000_000L
@@ -182,5 +187,107 @@ class TvKaraokeRegistryTest {
             }) { time }
         assertNull(unconfigured.resolve(id))
         assertFalse(unconfigured.approve(submission()))
+    }
+
+    @Test fun legacyRevocationMigratesToIdFreeAuditAndExpiresWithoutBlockingNewVerification() {
+        val file = MemoryFile()
+        file.bytes = JSONObject().put("schema", 1).put("records", JSONArray().put(JSONObject()
+            .put("video_id", id).put("title", "Legacy title")
+            .put("artist", "Legacy artist").put("channel", "Legacy channel")
+            .put("status", "revoked").put("reviewer_id", "tv-reviewer")
+            .put("reviewed_at_ms", time - 1000).put("approval_reason", "Legacy title copied")
+            .put("availability_checked_at_ms", time - 1000)
+            .put("revoked_at_ms", time).put("revoked_by", "tv-reviewer")
+            .put("revocation_reason", "Legacy video copied")))
+            .put("events", JSONArray().put(JSONObject().put("video_id", id)
+                .put("action", "approved").put("reviewer_id", "tv-reviewer")
+                .put("at_ms", time - 1000).put("reason", "Old title"))
+                .put(JSONObject().put("video_id", id).put("action", "revoked")
+                    .put("reviewer_id", "tv-reviewer").put("at_ms", time)
+                    .put("reason", "Old video ID"))).toString().toByteArray()
+        var clock = time
+        var available = true
+        val registry = TvKaraokeRegistry(file, TvReviewerAuthority { false },
+            TvAvailabilityVerifier { video ->
+                if (available) TvAvailabilityCheck(video, clock, true, true) else null
+            }) { clock }
+        assertTrue(registry.isRevokedOrUnavailable(id))
+        val migrated = JSONObject(String(file.bytes!!))
+        assertEquals(2, migrated.getInt("schema"))
+        assertFalse(migrated.getJSONArray("events").toString().contains(id))
+        assertFalse(migrated.toString().contains("Legacy title copied"))
+        assertEquals(2, registry.auditEvents().size)
+        clock += 25L * 24 * 60 * 60 * 1000
+        registry.maintainAssociations()
+        assertTrue(registry.isRevokedOrUnavailable(id))
+        available = false
+        clock += 30L * 24 * 60 * 60 * 1000
+        registry.maintainAssociations()
+        assertFalse(registry.isRevokedOrUnavailable(id))
+        assertNull(registry.record(id))
+        assertEquals(2, registry.auditEvents().size)
+        assertTrue(registry.events(id).isEmpty())
+        val persisted = JSONObject(String(file.bytes!!))
+        assertEquals(0, persisted.getJSONArray("records").length())
+        assertFalse(persisted.getJSONArray("events").toString().contains(id))
+    }
+
+    @Test fun failedLegacyRewriteRetainsOriginalBytesAndFailsClosed() {
+        val file = MemoryFile()
+        file.bytes = JSONObject().put("schema", 1)
+            .put("records", JSONArray()).put("events", JSONArray())
+            .toString().toByteArray()
+        val original = file.bytes!!.copyOf()
+        file.failWrite = true
+        val registry = TvKaraokeRegistry(file)
+        assertFalse(registry.isUsable())
+        assertTrue(registry.isRevokedOrUnavailable(id))
+        assertArrayEquals(original, file.bytes)
+    }
+
+    @Test fun expiredAssociationDoesNotBypassIndependentOpenKaraokeVerification() {
+        val file = MemoryFile()
+        var clock = time
+        val registry = TvKaraokeRegistry(file, TvReviewerAuthority { true },
+            TvAvailabilityVerifier { TvAvailabilityCheck(it, clock, true, true) }) { clock }
+        assertTrue(registry.approve(submission()))
+        assertTrue(registry.revoke(id, "tv-reviewer", "Removed"))
+        clock += 31L * 24 * 60 * 60 * 1000
+        val queue = TvSharedQueue("session", object : TvQueuePersistence {
+            override fun read(): ByteArray? = null
+            override fun write(bytes: ByteArray) = Unit
+        }, openKaraoke = true, requireIndependentVerification = true,
+            isRevoked = registry::isRevokedOrUnavailable, now = { clock })
+        val payload = JSONObject().put("video_id", id)
+        assertEquals("video_not_eligible_on_tv", queue.mutate(V2MessageType.QUEUE_ADD,
+            "first", "session", "phone", 1, 0, payload).reason)
+        assertTrue(queue.mutate(V2MessageType.QUEUE_ADD,
+            "verified", "session", "phone", 2, 0, payload,
+            verifiedVideo = TvEligibleVideo(id, "Song Karaoke", "Artist", "Channel"))
+            .accepted)
+        assertEquals(2, registry.auditEvents().size)
+    }
+
+    @Test fun dueAssociationsRefreshInOneBoundedBatch() {
+        var clock = time
+        var batches = 0
+        val verifier = object : TvAvailabilityVerifier {
+            override fun check(videoId: String) =
+                TvAvailabilityCheck(videoId, clock, true, true)
+            override fun checkBatch(videoIds: List<String>): Map<String, TvAvailabilityCheck> {
+                batches++
+                assertEquals(setOf(id, second), videoIds.toSet())
+                return videoIds.associateWith { TvAvailabilityCheck(it, clock, true, true) }
+            }
+        }
+        val registry = TvKaraokeRegistry(MemoryFile(), TvReviewerAuthority { true },
+            verifier) { clock }
+        assertTrue(registry.approve(submission(id)))
+        assertTrue(registry.approve(submission(second)))
+        clock += 25L * 24 * 60 * 60 * 1000
+        registry.maintainAssociations()
+        assertEquals(1, batches)
+        assertEquals(clock, registry.record(id)?.availabilityCheckedAtMs)
+        assertEquals(clock, registry.record(second)?.availabilityCheckedAtMs)
     }
 }

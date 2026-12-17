@@ -163,6 +163,7 @@ class SharedPlayedSong {
     required this.channel,
     required this.playedAtMs,
     required this.durationMs,
+    this.metadataFetchedAtMs = 0,
   });
   final String playbackId;
   final String videoId;
@@ -171,6 +172,7 @@ class SharedPlayedSong {
   final String channel;
   final int playedAtMs;
   final int durationMs;
+  final int metadataFetchedAtMs;
 
   static SharedPlayedSong parse(Map<String, dynamic> item) {
     final id = item['playback_id'];
@@ -180,18 +182,21 @@ class SharedPlayedSong {
     final channel = item['channel'];
     final played = item['played_at_ms'];
     final duration = item['duration_ms'];
+    final fetched = item['metadata_fetched_at_ms'];
     if (id is! String ||
         id.isEmpty ||
         video is! String ||
-        !RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(video) ||
+        !(RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(video) ||
+            (video.isEmpty && title == '')) ||
         title is! String ||
-        title.isEmpty ||
+        (title.isEmpty && video.isNotEmpty) ||
         artist is! String ||
         channel is! String ||
         played is! int ||
         played < 0 ||
         duration is! int ||
-        duration < 0) {
+        duration < 0 ||
+        (fetched != null && (fetched is! int || fetched < 0))) {
       throw const FormatException('Invalid TV history entry');
     }
     return SharedPlayedSong(
@@ -202,6 +207,7 @@ class SharedPlayedSong {
       channel: channel,
       playedAtMs: played,
       durationMs: duration,
+      metadataFetchedAtMs: fetched is int ? fetched : 0,
     );
   }
 }
@@ -411,6 +417,17 @@ bool matchesSavedSessionExpiration(
     event['type'] == 'SESSION_EXPIRED' &&
     event['session_id'] == saved.sessionId &&
     (event['payload'] as Map?)?['tv_id'] == saved.tvId;
+
+bool matchesSavedMemberRevocation(
+  SharedCredential? saved,
+  Map<String, dynamic> event,
+) =>
+    saved != null &&
+    event['type'] == 'PARTICIPANT_REVOKED' &&
+    event['session_id'] == saved.sessionId &&
+    event['participant_id'] == saved.participantId &&
+    (event['payload'] as Map?)?['tv_id'] == saved.tvId &&
+    (event['payload'] as Map?)?['participant_id'] == saved.participantId;
 
 /// TV-owned V2 commands use this envelope; caller metadata is never approval.
 class SharedV2Command {
@@ -809,9 +826,7 @@ class SharedSessionConnection extends ChangeNotifier {
         saved.sessionId != invitation.sessionId) {
       // A different session on the same TV is only accepted after the old
       // pinned TV explicitly confirms that the saved session expired.
-      if (_resumeOperation case final running?) {
-        await running;
-      }
+      if (state != 'joined') await _resume();
       if (_expirationOperation case final expiring?) await expiring;
       if (credential == null) return;
     }
@@ -844,6 +859,15 @@ class SharedSessionConnection extends ChangeNotifier {
       await checkInvitationPairing(invitation);
       if (_resumeOperation case final resuming?) {
         await resuming;
+        await checkInvitationPairing(invitation);
+      }
+      if (credential?.tvId == invitation.tvId &&
+          credential?.sessionId == invitation.sessionId &&
+          state != 'joined') {
+        await _resume();
+        if (credential != null && state != 'joined') {
+          throw StateError('Saved TV pairing could not reconnect. Try again.');
+        }
         await checkInvitationPairing(invitation);
       }
       if (state == 'joined') return;
@@ -881,7 +905,13 @@ class SharedSessionConnection extends ChangeNotifier {
     }
     final previousSocket = _socket;
     _socket = null;
-    await previousSocket?.close();
+    if (previousSocket != null) {
+      try {
+        await previousSocket.close().timeout(const Duration(seconds: 2));
+      } on TimeoutException {
+        // A half-open old socket must not block a new pinned connection.
+      }
+    }
     _httpClient?.close(force: true);
     _httpClient = null;
     final client = HttpClient(
@@ -997,6 +1027,10 @@ class SharedSessionConnection extends ChangeNotifier {
             }
           }),
         );
+        return;
+      }
+      if (matchesSavedMemberRevocation(credential, data)) {
+        unawaited(_memberRevoked());
         return;
       }
       final requestId = (data['payload'] as Map?)?['request_message_id'];
@@ -1385,6 +1419,42 @@ class SharedSessionConnection extends ChangeNotifier {
     }
   }
 
+  Future<void> _memberRevoked() async {
+    if (credential == null) return;
+    _pairingEpoch++;
+    if (_waiting != null && !_waiting!.isCompleted) {
+      _waiting!.completeError(StateError('TV revoked this phone'));
+    }
+    _failPending('TV revoked this phone');
+    _retry?.cancel();
+    _retry = null;
+    _heartbeat?.cancel();
+    final socket = _socket;
+    _socket = null;
+    _httpClient?.close(force: true);
+    _httpClient = null;
+    try {
+      await _deleteCredential();
+      credential = null;
+      _storedPairingUnreadable = false;
+      joinNotice =
+          'This phone was removed from the TV. Scan its QR to join again.';
+      state = 'not joined';
+      error = null;
+      onlineParticipants = 0;
+      projection.reset();
+      _hasSnapshot = false;
+      _lastUserActivitySignal = null;
+      notifyListeners();
+    } catch (_) {
+      state = 'pairing recovery required';
+      error = 'TV removed this phone, but saved pairing could not be removed.';
+      notifyListeners();
+    } finally {
+      await socket?.close();
+    }
+  }
+
   Future<void> _resume() {
     if (_resumeOperation case final running?) return running;
     final running = _resumeInternal();
@@ -1498,17 +1568,19 @@ class SharedSessionConnection extends ChangeNotifier {
       _joined();
     } catch (e) {
       if (!stillCurrent()) return;
-      error = e.toString();
-      notifyListeners();
-      if (error!.contains('TV certificate changed')) {
+      if (e.toString().contains('TV certificate changed')) {
         state = 'secure re-pair required';
+        error = 'TV certificate changed; scan a new secure QR.';
         notifyListeners();
-      } else if (error!.contains('invalid_credentials') ||
-          error!.contains('unauthorized')) {
+      } else if (e.toString().contains('invalid_credentials') ||
+          e.toString().contains('unauthorized')) {
         state = 'rejected';
         error = 'Saved TV pairing was rejected. Unpair before joining another session.';
         notifyListeners();
       } else {
+        state = 'not joined';
+        error = 'Unable to reach your TV. Check the connection and try again.';
+        notifyListeners();
         _scheduleRetry();
       }
     } finally {

@@ -1,12 +1,18 @@
 package com.koke.tv
 
-/** Stage-only metadata; blank legacy singer fields never become requester guesses. */
-internal fun stageSingerLabel(snapshot: TvPlaybackSnapshot?): String? =
-    snapshot?.current?.singerName?.trim()?.takeIf { it.isNotEmpty() }
-        ?.let { "SINGING: $it" }
-
 internal fun stageRecoveryAvailable(snapshot: TvPlaybackSnapshot?): Boolean =
     snapshot?.status == "error" && snapshot.current != null && snapshot.playbackId != null
+
+internal enum class TvStageSurface { PLAYER, QUEUE, LEGAL, RECOVERY }
+
+/** Exactly one Stage surface is composed; neither queue nor recovery covers the IFrame. */
+internal fun tvStageSurface(panel: TvStageSurface, snapshot: TvPlaybackSnapshot?): TvStageSurface =
+    when {
+        panel == TvStageSurface.LEGAL -> TvStageSurface.LEGAL
+        panel == TvStageSurface.QUEUE -> TvStageSurface.QUEUE
+        stageRecoveryAvailable(snapshot) -> TvStageSurface.RECOVERY
+        else -> TvStageSurface.PLAYER
+    }
 
 internal data class TvStageFrame(val width: Float, val height: Float)
 
@@ -17,16 +23,14 @@ internal fun fittedStageFrame(width: Float, height: Float): TvStageFrame {
     return TvStageFrame(fittedWidth, fittedWidth * 9f / 16f)
 }
 
-internal data class TvStageQueueRow(val id: String, val title: String, val artist: String?)
-
-private val stageSeparator = Regex("\\s+[-\\u2013\\u2014]\\s+")
+private val stageSeparator = Regex("\\s+[-\\u2013\\u2014|]\\s+")
 private const val stageVideoLabel =
-    "(?:official\\s+karaoke|karaoke(?:\\s+(?:version|track|with\\s+lyrics(?:\\s+on\\s+screen)?))?|with\\s+lyrics(?:\\s+on\\s+screen)?|lyrics\\s+on\\s+screen|original\\s+key|backing\\s+vocals|instrumental)"
+    "(?:official\\s+karaoke(?:\\s+(?:video|instrumental))?|(?:hd|4k)\\s+karaoke|karaoke(?:\\s+(?:songs?\\s+with\\s+lyrics(?:\\s*[-\\u2013\\u2014]\\s*original\\s+key)?|version|track|with\\s+lyrics(?:\\s+on\\s+screen)?|instrumental))?|with\\s+lyrics(?:\\s+on\\s+screen)?|lyrics(?:\\s+on\\s+screen|\\s+video)|original\\s+key|backing\\s+vocals|instrumental)"
 private val stageBracketLabel = Regex(
     "(?i)\\s*[\\[(](?:(?:hd|4k)\\s+)?$stageVideoLabel[\\])]\\s*$"
 )
 private val stagePlainLabel = Regex(
-    "(?i)\\s+(?:official\\s+karaoke|karaoke\\s+(?:version|track|with\\s+lyrics(?:\\s+on\\s+screen)?)|with\\s+lyrics(?:\\s+on\\s+screen)?|lyrics\\s+on\\s+screen|original\\s+key|backing\\s+vocals|instrumental)\\s*$"
+    "(?i)\\s+(?:official\\s+karaoke(?:\\s+video)?|(?:hd|4k)\\s+karaoke|karaoke\\s+(?:version|track|with\\s+lyrics(?:\\s+on\\s+screen)?)|with\\s+lyrics(?:\\s+on\\s+screen)?|lyrics(?:\\s+on\\s+screen|\\s+video)|original\\s+key|backing\\s+vocals|instrumental)\\s*$"
 )
 private val stageDashLabel = Regex("(?i)\\s+[-\\u2013\\u2014]\\s+$stageVideoLabel\\s*$")
 
@@ -49,6 +53,7 @@ internal fun cleanStageSongTitle(raw: String, channel: String = ""): String {
             .replace(stagePlainLabel, "").trim()
     }
     title = title.replace(Regex("(?i)^(?:official\\s+)?karaoke\\s*[:\\-]\\s*"), "").trim()
+    title = title.replace(Regex("\\s+KARAOKE$"), "").trim()
     return title.ifEmpty { raw.trim() }
 }
 
@@ -68,6 +73,14 @@ internal fun stageSongDisplay(title: String, artist: String, channel: String): P
         return songTitle to canonicalArtist
     }
     if (parts.size != 2) return cleaned to null
+    // Exact pairs already present in the owner-provided Songbook. Do not
+    // infer direction from a dash alone when there is no structured artist.
+    val knownPairs = listOf("The Final Countdown" to "Europe",
+        "Take On Me" to "a-ha", "Bad Romance" to "Lady Gaga")
+    knownPairs.firstOrNull { (song, singer) ->
+        (parts[0].equals(song, true) && parts[1].equals(singer, true)) ||
+            (parts[1].equals(song, true) && parts[0].equals(singer, true))
+    }?.let { return it }
     val (possibleArtist, possibleTitle) = parts.map { it.trim() }
     val artistWords = possibleArtist.split(Regex("\\s+")).size
     val titleWords = possibleTitle.split(Regex("\\s+")).size
@@ -89,13 +102,3 @@ internal fun stageSongDisplay(title: String, artist: String, channel: String): P
         else possibleArtist
     return possibleTitle to displayArtist
 }
-
-internal fun stageQueueRows(upcoming: List<TvQueueEntry>): List<TvStageQueueRow> =
-    upcoming.take(3).map { song ->
-        val (title, artist) = stageSongDisplay(song.title, song.artist, song.channel)
-        TvStageQueueRow(song.id, title, artist)
-    }
-
-/** An unchanged TV queue does not restart the temporary overlay timer. */
-internal fun stageQueueChangeKey(playbackId: String?, upcoming: List<TvQueueEntry>): String =
-    "$playbackId|" + upcoming.joinToString("|") { "${it.id}:${it.title}:${it.artist}:${it.channel}" }

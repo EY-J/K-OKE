@@ -44,6 +44,9 @@ class _PairingPlatform extends SharedSessionPlatform {
     saved = null;
     unreadable = false;
   }
+
+  @override
+  Future<List<SharedTvEndpoint>> discover() async => const [];
 }
 
 void main() {
@@ -274,6 +277,88 @@ void main() {
     offer.certSha256,
   );
 
+  test('saved V2 credential schema survives an in-place app update', () {
+    final offer = SharedInvitation.parse(jsonEncode(invitation()));
+    final before = savedFor(offer);
+    final restored = SharedCredential.parse(
+      jsonDecode(jsonEncode(before.toJson())) as Map<String, dynamic>,
+    );
+    expect(restored.tvId, before.tvId);
+    expect(restored.sessionId, before.sessionId);
+    expect(restored.participantId, before.participantId);
+    expect(restored.secret, before.secret);
+    expect(restored.endpoint, before.endpoint);
+    expect(restored.certSha256, before.certSha256);
+  });
+
+  test(
+    'unreachable saved TV exits loading without deleting its pairing',
+    () async {
+      final offer = SharedInvitation.parse(jsonEncode(invitation()));
+      final original = savedFor(offer);
+      final platform = _PairingPlatform()
+        ..saved = SharedCredential(
+          original.tvId,
+          original.sessionId,
+          original.participantId,
+          original.secret,
+          Uri.parse('wss://127.0.0.1:1'),
+          original.expiresAt,
+          original.certSha256,
+        );
+      final connection = SharedSessionConnection(platform: platform);
+      await connection.restore();
+      expect(connection.state, 'not joined');
+      expect(connection.error, contains('Unable to reach your TV'));
+      expect(connection.canRetrySavedPairing, isTrue);
+      expect(connection.credential, same(platform.saved));
+      expect(platform.writes, 0);
+      await expectLater(connection.joinQr(offer, '123456'), throwsStateError);
+      expect(platform.saved, isNotNull);
+      expect(
+        platform.writes,
+        0,
+      ); // A fresh scan must not create a second member.
+      connection.dispose();
+    },
+  );
+
+  test('only the pinned original TV can confirm member revocation', () {
+    final offer = SharedInvitation.parse(jsonEncode(invitation()));
+    final saved = savedFor(offer);
+    final event = <String, dynamic>{
+      'type': 'PARTICIPANT_REVOKED',
+      'session_id': saved.sessionId,
+      'participant_id': saved.participantId,
+      'payload': <String, dynamic>{
+        'tv_id': saved.tvId,
+        'participant_id': saved.participantId,
+      },
+    };
+    expect(matchesSavedMemberRevocation(saved, event), isTrue);
+    expect(
+      matchesSavedMemberRevocation(saved, {
+        ...event,
+        'session_id': 'other-session',
+      }),
+      isFalse,
+    );
+    expect(
+      matchesSavedMemberRevocation(saved, {
+        ...event,
+        'participant_id': 'other-phone',
+      }),
+      isFalse,
+    );
+    expect(
+      matchesSavedMemberRevocation(saved, {
+        ...event,
+        'payload': {'tv_id': 'other-tv', 'participant_id': saved.participantId},
+      }),
+      isFalse,
+    );
+  });
+
   test(
     'first pairing is allowed and refreshed same-session QR is allowed',
     () async {
@@ -347,34 +432,37 @@ void main() {
     },
   );
 
-  test('old saved credential remains locked but may check TV expiration', () async {
-    final platform = _PairingPlatform();
-    final offer = SharedInvitation.parse(jsonEncode(invitation()));
-    final original = savedFor(offer);
-    platform.saved = SharedCredential(
-      original.tvId,
-      original.sessionId,
-      original.participantId,
-      original.secret,
-      original.endpoint,
-      DateTime.now().subtract(const Duration(minutes: 1)),
-      original.certSha256,
-    );
-    final connection = SharedSessionConnection(platform: platform)
-      ..credential = platform.saved;
-    expect(connection.canRetrySavedPairing, isTrue);
-    expect(platform.saved, isNotNull);
-    final other = SharedInvitation.parse(
-      jsonEncode({...invitation(), 'session_id': 'x' * 32}),
-    );
-    await expectLater(
-      connection.checkInvitationPairing(other),
-      throwsA(isA<PairingConflictException>()),
-    );
-    await connection.forgetSavedPairingLocally();
-    await connection.checkInvitationPairing(other);
-    connection.dispose();
-  });
+  test(
+    'old saved credential remains locked but may check TV expiration',
+    () async {
+      final platform = _PairingPlatform();
+      final offer = SharedInvitation.parse(jsonEncode(invitation()));
+      final original = savedFor(offer);
+      platform.saved = SharedCredential(
+        original.tvId,
+        original.sessionId,
+        original.participantId,
+        original.secret,
+        original.endpoint,
+        DateTime.now().subtract(const Duration(minutes: 1)),
+        original.certSha256,
+      );
+      final connection = SharedSessionConnection(platform: platform)
+        ..credential = platform.saved;
+      expect(connection.canRetrySavedPairing, isTrue);
+      expect(platform.saved, isNotNull);
+      final other = SharedInvitation.parse(
+        jsonEncode({...invitation(), 'session_id': 'x' * 32}),
+      );
+      await expectLater(
+        connection.checkInvitationPairing(other),
+        throwsA(isA<PairingConflictException>()),
+      );
+      await connection.forgetSavedPairingLocally();
+      await connection.checkInvitationPairing(other);
+      connection.dispose();
+    },
+  );
 
   test('scan cannot race a pending manual unpair', () async {
     final platform = _PairingPlatform()..delayedDelete = Completer<void>();

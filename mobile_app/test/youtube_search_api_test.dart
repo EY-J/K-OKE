@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koke_mobile/songbook/youtube_search_api.dart';
+import 'package:koke_mobile/songbook/youtube_api_usage.dart';
 
 const _identity = AndroidApiIdentity(
   'com.koke.mobile',
@@ -28,6 +29,7 @@ Map<String, dynamic> _item({
 };
 
 void main() {
+  setUp(() => YouTubeApiUsage.instance.resetForTest());
   test('parses original fields and prefers high thumbnail', () {
     final results = parseYouTubeSearchResponse(
       jsonEncode({
@@ -156,10 +158,11 @@ void main() {
         ),
         (403, 'API_KEY_SERVICE_BLOCKED', YouTubeSearchFailure.apiRestricted),
         (403, 'accessNotConfigured', YouTubeSearchFailure.apiNotEnabled),
-        (403, 'quotaExceeded', YouTubeSearchFailure.quotaExceeded),
-        (429, 'rateLimitExceeded', YouTubeSearchFailure.quotaExceeded),
+        (403, 'quotaExceeded', YouTubeSearchFailure.dailyQuotaExceeded),
+        (429, 'rateLimitExceeded', YouTubeSearchFailure.rateLimited),
         (418, 'other', YouTubeSearchFailure.http),
       ]) {
+        YouTubeApiUsage.instance.resetForTest();
         final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
         final served = server.first.then((request) async {
           request.response.statusCode = status;

@@ -8,6 +8,7 @@ import 'koke_motion.dart';
 import 'koke_theme.dart';
 import 'koke_skeleton.dart';
 import 'songbook/songbook_repository.dart';
+import 'songbook/song_display.dart';
 
 typedef RemoteCommand = Future<void> Function(
   Future<SharedCommandResult> Function() action,
@@ -26,65 +27,18 @@ String remoteTime(int milliseconds) {
   SharedQueueItem item, {
   ({String title, String artist})? catalogMatch,
 }) {
-  var title = item.title.trim().replaceAll(RegExp(r'\s+'), ' ');
-  final channel = item.channel.trim();
-  if (channel.isNotEmpty) {
-    for (final separator in [' | ', ' - ', ' – ', ' — ']) {
-      final suffix = separator + channel;
-      if (title.toLowerCase().endsWith(suffix.toLowerCase())) {
-        title = title.substring(0, title.length - suffix.length).trim();
-        break;
-      }
-    }
-  }
-  const qualifier =
-      r'(?:acoustic\s+karaoke|official\s+karaoke|karaoke(?:\s+(?:version|track|with\s+lyrics(?:\s+on\s+screen)?))?|with\s+lyrics(?:\s+on\s+screen)?|lyrics\s+on\s+screen|original\s+key|backing\s+vocals|instrumental)';
-  final bracket = RegExp(
-    r'\s*[\[(]\s*(?:(?:HD|4K)\s+)?' + qualifier + r'\s*[\])]$',
-    caseSensitive: false,
+  final display = songDisplay(
+    item.title,
+    artist: item.artist,
+    channel: item.channel,
+    catalogMatch: catalogMatch,
   );
-  final dash = RegExp(
-    r'\s+[-–—]\s*' + qualifier + r'\s*$',
-    caseSensitive: false,
+  return (
+    title: display.title,
+    metadata: display.artist.isNotEmpty
+        ? display.artist
+        : item.singerName.trim(),
   );
-  final plain = RegExp(
-    r'\s+(?:acoustic\s+karaoke|official\s+karaoke|karaoke\s+(?:version|track|with\s+lyrics(?:\s+on\s+screen)?)|with\s+lyrics(?:\s+on\s+screen)?|lyrics\s+on\s+screen|original\s+key|backing\s+vocals|instrumental)\s*$',
-    caseSensitive: false,
-  );
-  for (var pass = 0; pass < 4; pass++) {
-    final match =
-        bracket.firstMatch(title) ??
-        dash.firstMatch(title) ??
-        plain.firstMatch(title);
-    if (match == null) break;
-    title = title.substring(0, match.start).trim();
-  }
-  final leading = RegExp(
-    r'^(?:official\s+)?karaoke\s*[:\-]\s*',
-    caseSensitive: false,
-  ).firstMatch(title);
-  if (leading != null) {
-    title = title.substring(leading.end).trim();
-  }
-  var artist =
-      normalizeSongbookText(item.artist) == normalizeSongbookText(channel)
-      ? ''
-      : item.artist.trim();
-  if (artist.isNotEmpty) {
-    final parts = title.split(RegExp(r'\s+[-–—]\s+'));
-    if (parts.length == 2) {
-      if (normalizeSongbookText(parts.first) == normalizeSongbookText(artist)) {
-        title = parts.last;
-      } else if (normalizeSongbookText(parts.last) ==
-          normalizeSongbookText(artist)) {
-        title = parts.first;
-      }
-    }
-  } else if (catalogMatch != null) {
-    title = catalogMatch.title;
-    artist = catalogMatch.artist;
-  }
-  return (title: title.isEmpty ? item.title.trim() : title, metadata: artist);
 }
 
 /// Split either video-title order only when the offline catalog confirms the
@@ -98,7 +52,10 @@ String remoteTime(int milliseconds) {
           normalizeSongbookText(item.channel)) {
     return null;
   }
-  final parts = queueCardDisplay(item).title.split(RegExp(r'\s+[-–—]\s+'));
+  final parts = cleanSongVideoTitle(
+    item.title,
+    channel: item.channel,
+  ).split(RegExp(r'\s+[-–—]\s+'));
   if (parts.length != 2 || parts.any((part) => part.trim().isEmpty)) {
     return null;
   }
@@ -466,8 +423,10 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
       final authoritative = connected && session.hasAuthoritativeSnapshot;
       final connectionMessage = _RemoteConnectionMessage.forSession(session);
       final current = authoritative && playback.title != null;
-      final awaitingSnapshot = session.credential != null &&
-          !session.hasAuthoritativeSnapshot && playback.title == null &&
+      final awaitingSnapshot =
+          session.credential != null &&
+          !session.hasAuthoritativeSnapshot &&
+          playback.title == null &&
           session.upcoming.isEmpty &&
           const {'joining', 'reconnecting', 'joined'}.contains(session.state);
       final playing = current && playback.status == 'playing';
@@ -529,120 +488,127 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
                   KokeStateTransition(
                     stateKey: current
                         ? (playback.playbackId ?? 'current-song')
-                        : awaitingSnapshot ? 'awaiting-snapshot' : 'no-current-song',
+                        : awaitingSnapshot
+                        ? 'awaiting-snapshot'
+                        : 'no-current-song',
                     child: awaitingSnapshot
-                      ? const KokeSkeletonRows(count: 1, kind: KokeSkeletonKind.queue)
-                      : Container(
-                      key: const Key('remote_now_playing'),
-                      constraints: const BoxConstraints(minHeight: 104),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: KokeColors.of(context).surface,
-                        borderRadius: BorderRadius.circular(17),
-                        border: Border.all(
-                          color: KokeColors.of(context).border,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
+                        ? const KokeSkeletonRows(
+                            count: 1,
+                            kind: KokeSkeletonKind.queue,
+                          )
+                        : Container(
+                            key: const Key('remote_now_playing'),
+                            constraints: const BoxConstraints(minHeight: 104),
+                            padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: KokeColors.of(context).surfaceAlt,
-                              borderRadius: BorderRadius.circular(11),
+                              color: KokeColors.of(context).surface,
+                              borderRadius: BorderRadius.circular(17),
+                              border: Border.all(
+                                color: KokeColors.of(context).border,
+                              ),
                             ),
-                            child: Icon(
-                              Icons.music_note_rounded,
-                              color: KokeColors.of(context).highlight,
-                              size: 27,
-                            ),
-                          ),
-                          const SizedBox(width: 13),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Row(
                               children: [
-                                Text(
-                                  'NOW PLAYING',
-                                  style: TextStyle(
-                                    color: KokeColors.of(context).muted,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: KokeColors.of(context).surfaceAlt,
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  child: Icon(
+                                    Icons.music_note_rounded,
+                                    color: KokeColors.of(context).highlight,
+                                    size: 27,
                                   ),
                                 ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  current
-                                      ? playback.title!
-                                      : 'Nothing is playing',
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w700,
-                                    color: KokeColors.of(context).text,
+                                const SizedBox(width: 13),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'NOW PLAYING',
+                                        style: TextStyle(
+                                          color: KokeColors.of(context).muted,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        current
+                                            ? playback.title!
+                                            : 'Nothing is playing',
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700,
+                                          color: KokeColors.of(context).text,
+                                        ),
+                                      ),
+                                      if (current &&
+                                          (playback.artist.isNotEmpty ||
+                                              playback.channel.isNotEmpty))
+                                        Text(
+                                          playback.artist.isNotEmpty
+                                              ? playback.artist
+                                              : playback.channel,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: KokeColors.of(context).muted,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      if (authoritative &&
+                                          !current &&
+                                          session.upcoming.isNotEmpty)
+                                        Text(
+                                          '${session.upcoming.length} ${session.upcoming.length == 1 ? 'song' : 'songs'} in queue',
+                                          style: TextStyle(
+                                            color: KokeColors.of(context).muted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      if (current)
+                                        KokeStateTransition(
+                                          stateKey: playback.status,
+                                          child: Text(
+                                            _status(playback.status),
+                                            style: TextStyle(
+                                              color: playback.status == 'error'
+                                                  ? KokeColors.of(context)
+                                                        .errorText
+                                                  : KokeColors.of(context).cyan,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      if (current &&
+                                          const {
+                                            'loading',
+                                            'buffering',
+                                            'requested_play',
+                                          }.contains(playback.status))
+                                        Padding(
+                                          padding: EdgeInsets.only(top: 5),
+                                          child: SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
-                                if (current &&
-                                    (playback.artist.isNotEmpty ||
-                                        playback.channel.isNotEmpty))
-                                  Text(
-                                    playback.artist.isNotEmpty
-                                        ? playback.artist
-                                        : playback.channel,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: KokeColors.of(context).muted,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                if (authoritative &&
-                                    !current &&
-                                    session.upcoming.isNotEmpty)
-                                  Text(
-                                    '${session.upcoming.length} ${session.upcoming.length == 1 ? 'song' : 'songs'} in queue',
-                                    style: TextStyle(
-                                      color: KokeColors.of(context).muted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                if (current)
-                                  KokeStateTransition(
-                                    stateKey: playback.status,
-                                    child: Text(
-                                      _status(playback.status),
-                                      style: TextStyle(
-                                        color: playback.status == 'error'
-                                            ? KokeColors.of(context).errorText
-                                            : KokeColors.of(context).cyan,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                if (current &&
-                                    const {
-                                      'loading',
-                                      'buffering',
-                                      'requested_play',
-                                    }.contains(playback.status))
-                                  Padding(
-                                    padding: EdgeInsets.only(top: 5),
-                                    child: SizedBox(
-                                      width: 14,
-                                      height: 14,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                  ),
                               ],
                             ),
                           ),
-                        ],
-                      ),
-                    ),
                   ),
                   const SizedBox(height: 15),
                   Container(
@@ -863,6 +829,7 @@ class PhoneQueueScreen extends StatefulWidget {
     required this.onClose,
     this.openRepository,
     this.durationLookup,
+    this.durationCache,
   });
 
   final SharedSessionConnection session;
@@ -870,12 +837,14 @@ class PhoneQueueScreen extends StatefulWidget {
   final VoidCallback onClose;
   final Future<SongbookReader> Function()? openRepository;
   final QueueDurationLookup? durationLookup;
+  final QueueDurationCache? durationCache;
 
   @override
   State<PhoneQueueScreen> createState() => _PhoneQueueScreenState();
 }
 
-class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBindingObserver {
+class _PhoneQueueScreenState extends State<PhoneQueueScreen>
+    with WidgetsBindingObserver {
   bool busy = false;
   List<String>? dragOrder;
   String? draggedEntryId;
@@ -933,7 +902,10 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
               normalizeSongbookText(item.channel)) {
         continue;
       }
-      final cleanedTitle = queueCardDisplay(item).title;
+      final cleanedTitle = cleanSongVideoTitle(
+        item.title,
+        channel: item.channel,
+      );
       if (cleanedTitle.split(RegExp(r'\s+[-–—]\s+')).length != 2) continue;
       _catalogPending.add(key);
       unawaited(_resolveCatalogPair(item, key, cleanedTitle));
@@ -948,8 +920,11 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
 
   void _updateEstimateTick() {
     final session = widget.session;
-    final needed = _foreground && session.state == 'joined' &&
-        session.playback.status == 'playing' && session.playback.durationMs > 0 &&
+    final needed =
+        _foreground &&
+        session.state == 'joined' &&
+        session.playback.status == 'playing' &&
+        session.playback.durationMs > 0 &&
         session.upcoming.any((item) => item.addedById == session.participantId);
     if (!needed) {
       _estimateTick?.cancel();
@@ -962,20 +937,38 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
   }
 
   void _refreshDurations() {
+    final cache = widget.durationLookup == null ? widget.durationCache : null;
+    if (cache != null) {
+      _durations
+        ..clear()
+        ..addAll(
+          cache.currentDurations(
+            widget.session.upcoming.map((item) => item.videoId),
+          ),
+        );
+    }
     if (_durationRequestInFlight || widget.session.state != 'joined') {
       return;
     }
     final session = widget.session;
     if (session.participantId == null ||
-        !session.upcoming.any((item) => item.addedById == session.participantId)) {
+        !session.upcoming.any(
+          (item) => item.addedById == session.participantId,
+        )) {
       return;
     }
     final now = DateTime.now();
-    final ids = session.upcoming.map((item) => item.videoId).toSet()
-      .where((id) => !_durations.containsKey(id) &&
-        ( _durationFailures[id] == null ||
-          now.difference(_durationFailures[id]!) >= const Duration(minutes: 10)))
-      .toList();
+    final ids = session.upcoming
+        .map((item) => item.videoId)
+        .toSet()
+        .where(
+          (id) =>
+              !_durations.containsKey(id) &&
+              (_durationFailures[id] == null ||
+                  now.difference(_durationFailures[id]!) >=
+                      const Duration(minutes: 10)),
+        )
+        .toList();
     if (ids.isEmpty) {
       return;
     }
@@ -983,7 +976,10 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
     unawaited(() async {
       Map<String, int> found;
       try {
-        found = await (widget.durationLookup ?? YouTubeQueueDurationLookup().call)(ids);
+        found =
+            await (widget.durationLookup ??
+                cache?.lookup ??
+                YouTubeQueueDurationLookup().call)(ids);
       } catch (_) {
         found = const {};
       }
@@ -1126,8 +1122,28 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
     builder: (context, _) {
       final session = widget.session;
       final playback = session.playback;
-      final awaitingSnapshot = session.credential != null &&
-          !session.hasAuthoritativeSnapshot && playback.title == null &&
+      final currentDisplay = playback.title == null
+          ? null
+          : songDisplay(
+              playback.title!,
+              artist: playback.artist,
+              channel: playback.channel,
+            );
+      final currentArtist = currentDisplay == null
+          ? ''
+          : (currentDisplay.artist.isNotEmpty
+                ? currentDisplay.artist
+                : playback.singerName.trim());
+      final durations =
+          (widget.durationLookup == null ? widget.durationCache : null)
+              ?.currentDurations(
+                session.upcoming.map((item) => item.videoId),
+              ) ??
+          _durations;
+      final awaitingSnapshot =
+          session.credential != null &&
+          !session.hasAuthoritativeSnapshot &&
+          playback.title == null &&
           session.upcoming.isEmpty &&
           const {'joining', 'reconnecting', 'joined'}.contains(session.state);
       return Scaffold(
@@ -1218,7 +1234,7 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
                                                   ),
                                                 ),
                                                 Text(
-                                                  playback.title ??
+                                                  currentDisplay?.title ??
                                                       'Nothing is playing',
                                                   maxLines: 2,
                                                   overflow:
@@ -1237,14 +1253,9 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
                                                               .text,
                                                   ),
                                                 ),
-                                                if (playback
-                                                        .artist
-                                                        .isNotEmpty ||
-                                                    playback.channel.isNotEmpty)
+                                                if (currentArtist.isNotEmpty)
                                                   Text(
-                                                    playback.artist.isNotEmpty
-                                                        ? playback.artist
-                                                        : playback.channel,
+                                                    currentArtist,
                                                     maxLines: 2,
                                                     overflow:
                                                         TextOverflow.ellipsis,
@@ -1252,18 +1263,6 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
                                                       color: KokeColors.of(
                                                         context,
                                                       ).muted,
-                                                    ),
-                                                  ),
-                                                if (playback
-                                                    .singerName
-                                                    .isNotEmpty)
-                                                  Text(
-                                                    'Singing: ${playback.singerName}',
-                                                    style: TextStyle(
-                                                      color: KokeColors.of(
-                                                        context,
-                                                      ).muted,
-                                                      fontSize: 12,
                                                     ),
                                                   ),
                                               ],
@@ -1407,8 +1406,10 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
                                         ? 'queue-empty'
                                         : 'queue-filled',
                                     child: awaitingSnapshot
-                                        ? const KokeSkeletonRows(count: 3,
-                                            kind: KokeSkeletonKind.queue)
+                                        ? const KokeSkeletonRows(
+                                            count: 3,
+                                            kind: KokeSkeletonKind.queue,
+                                          )
                                         : session.upcoming.isEmpty
                                         ? Padding(
                                             padding: EdgeInsets.symmetric(
@@ -1560,27 +1561,39 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen> with WidgetsBinding
                                           ],
                                           if (own) ...[
                                             const SizedBox(height: 4),
-                                            Row(children: [
-                                              Icon(Icons.schedule_rounded, size: 13,
-                                                color: KokeColors.of(context).muted),
-                                              const SizedBox(width: 4),
-                                              Flexible(child: Text(
-                                                queueWaitLabel(
-                                                  queue: session.upcoming,
-                                                  targetId: item.id,
-                                                  playback: playback,
-                                                  durations: _durations,
-                                                  now: DateTime.now(),
-                                                  connected: session.hasAuthoritativeSnapshot,
+                                            Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.schedule_rounded,
+                                                  size: 13,
+                                                  color: KokeColors.of(context)
+                                                      .muted,
                                                 ),
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: KokeColors.of(context).muted,
-                                                  fontSize: 11,
+                                                const SizedBox(width: 4),
+                                                Flexible(
+                                                  child: Text(
+                                                    queueWaitLabel(
+                                                      queue: session.upcoming,
+                                                      targetId: item.id,
+                                                      playback: playback,
+                                                      durations: durations,
+                                                      now: DateTime.now(),
+                                                      connected: session
+                                                          .hasAuthoritativeSnapshot,
+                                                    ),
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: KokeColors.of(
+                                                        context,
+                                                      ).muted,
+                                                      fontSize: 11,
+                                                    ),
+                                                  ),
                                                 ),
-                                              )),
-                                            ]),
+                                              ],
+                                            ),
                                           ],
                                         ],
                                       ),

@@ -18,6 +18,27 @@ void main() {
   sqfliteFfiInit();
   final initial = DateTime.utc(2026, 11, 28, 10);
 
+  test('online cache exposes its actual retrieval time for Favorites', () async {
+    final directory = await Directory.systemTemp.createTemp('koke-favorite-time-');
+    try {
+      final store = await DynamicDiscoveryStore.open(
+        factory: databaseFactoryFfi,
+        path: '${directory.path}${Platform.pathSeparator}discovery.db');
+      await store.write(opm.name,
+        TrendingSnapshot([TrendingSong(id(1), 'Song', 'Artist')], initial));
+      final repository = DynamicDiscoveryRepository(store, apiKey: '',
+        clock: () => initial.add(const Duration(days: 1)));
+      try {
+        final updated = await repository.cachedUpdatedAt(opm);
+        expect(updated?.millisecondsSinceEpoch, initial.millisecondsSinceEpoch);
+      } finally {
+        await repository.close();
+      }
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+
   Future<(DynamicDiscoveryStore, Directory)> newStore() async {
     final dir = await Directory.systemTemp.createTemp('koke-discovery-');
     addTearDown(() => dir.delete(recursive: true));
@@ -227,7 +248,7 @@ void main() {
         fetch: (_, _) async {
           calls++;
           throw const YouTubeSearchException(
-            YouTubeSearchFailure.quotaExceeded,
+            YouTubeSearchFailure.dailyQuotaExceeded,
             'Quota exceeded',
           );
         },
@@ -255,5 +276,39 @@ void main() {
     );
     addTearDown(repo.close);
     expect((await repo.cached(opm)).single.title, 'Cached song');
+  });
+
+  test('daily quota keeps stale pools and pauses across UTC midnight', () async {
+    final (store, _) = await newStore();
+    var now = DateTime.utc(2026, 11, 28, 23, 30);
+    for (final name in categoryDiscoveryQueries.keys) {
+      await store.write(name, TrendingSnapshot(
+        [TrendingSong(id(8), 'Cached song', 'Artist')],
+        now.subtract(const Duration(days: 4)),
+      ));
+    }
+    var calls = 0;
+    final repo = DynamicDiscoveryRepository(
+      store, apiKey: 'test-only', androidIdentity: () async => identity,
+      clock: () => now,
+      fetch: (_, _) async {
+        calls++;
+        throw const YouTubeSearchException(
+          YouTubeSearchFailure.dailyQuotaExceeded, 'Daily quota',
+        );
+      },
+    );
+    addTearDown(repo.close);
+    final first = await repo.load(opm);
+    expect(first.unavailable, isTrue);
+    expect(first.songs.single.title, 'Cached song');
+    expect(calls, 1);
+    now = now.add(const Duration(hours: 1)); // New UTC day, same Pacific day.
+    final second = await repo.load(discoveryCategories[2]);
+    expect(second.songs.single.title, 'Cached song');
+    expect(calls, 1);
+    now = DateTime.utc(2026, 11, 29, 8, 1); // After Pacific reset.
+    await repo.load(discoveryCategories[2]);
+    expect(calls, 2);
   });
 }

@@ -169,4 +169,56 @@ void main() {
     );
     await second.close();
   });
+
+  test('online exposure identifiers expire while offline history stays', () async {
+    final dir = await Directory.systemTemp.createTemp('koke-exposure-age-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}${Platform.pathSeparator}history.db';
+    final store = await RecommendationRotationStore.open(
+      factory: databaseFactoryFfi, path: path);
+    store.select('Duets', options(1, prefix: 'online'),
+      recommendationSource: RecommendationSource.online);
+    store.select('Duets', options(1, prefix: 'catalog'));
+    await store.close();
+    final db = await databaseFactoryFfi.openDatabase(path);
+    await db.update('exposure', {'shown_at_ms': 1},
+      where: "source = 'online'");
+    await db.close();
+    final reopened = await RecommendationRotationStore.open(
+      factory: databaseFactoryFfi, path: path);
+    await reopened.close();
+    final inspect = await databaseFactoryFfi.openDatabase(path);
+    final rows = await inspect.query('exposure');
+    expect(rows, hasLength(1));
+    expect(rows.single['source'], 'songbook');
+    await inspect.close();
+  });
+
+  test('legacy untimed exposure identifiers are removed on upgrade', () async {
+    final dir = await Directory.systemTemp.createTemp('koke-exposure-v2-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}${Platform.pathSeparator}history.db';
+    final old = await databaseFactoryFfi.openDatabase(path,
+      options: OpenDatabaseOptions(version: 2, onCreate: (db, _) async {
+        await db.execute('CREATE TABLE exposure_meta (id INTEGER PRIMARY KEY, '
+          'launch INTEGER NOT NULL, sequence INTEGER NOT NULL)');
+        await db.insert('exposure_meta', {'id': 1, 'launch': 1, 'sequence': 1});
+        await db.execute('CREATE TABLE category_source (category TEXT PRIMARY KEY, '
+          'next_source TEXT NOT NULL)');
+        await db.execute('CREATE TABLE exposure (category TEXT NOT NULL, '
+          'item_id TEXT NOT NULL, song_key TEXT NOT NULL, shown_count INTEGER NOT NULL, '
+          'last_launch INTEGER NOT NULL, last_sequence INTEGER NOT NULL, '
+          'PRIMARY KEY(category, item_id))');
+        await db.insert('exposure', {'category': 'Duets', 'item_id': 'aS2mCY0o12k',
+          'song_key': 'old title|old artist', 'shown_count': 1,
+          'last_launch': 1, 'last_sequence': 1});
+      }));
+    await old.close();
+    final store = await RecommendationRotationStore.open(
+      factory: databaseFactoryFfi, path: path);
+    await store.close();
+    final inspect = await databaseFactoryFfi.openDatabase(path);
+    expect(await inspect.query('exposure'), isEmpty);
+    await inspect.close();
+  });
 }

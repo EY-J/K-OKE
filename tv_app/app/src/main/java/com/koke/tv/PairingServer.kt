@@ -44,6 +44,8 @@ internal class PairingServer(
             memberStore.expiredSessionIds().forEach { id ->
                 runCatching { AndroidAtomicQueuePersistence.deleteExpiredSession(context, id) }
                     .onFailure { Log.w("KokePairingServer", "Expired queue cleanup pending") }
+                runCatching { AndroidTvPlaybackHistoryPersistence.deleteExpiredSession(context, id) }
+                    .onFailure { Log.w("KokePairingServer", "Expired history cleanup pending") }
             }
         }
     }
@@ -57,8 +59,10 @@ internal class PairingServer(
     private val sharedPlayback = sharedQueue?.let { TvSharedPlayback(it, v2PlaybackDriver) }
     private val sharedHistory = runCatching {
         TvPlaybackHistory(v2Authority.sessionId,
-            AndroidTvPlaybackHistoryPersistence(context, v2Authority.sessionId))
+            AndroidTvPlaybackHistoryPersistence(context, v2Authority.sessionId), videoVerifier)
     }.getOrNull()
+    @Volatile private var activeQueue = sharedQueue
+    @Volatile private var activeHistory = sharedHistory
     private val v2WriteInfrastructureReady = tlsIdentity != null && eligibility?.isUsable() == true &&
         sharedPlayback != null &&
         videoVerifier.isConfigured()
@@ -104,6 +108,9 @@ internal class PairingServer(
     private val sweep = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "koke-v2-heartbeat").apply { isDaemon = true }
     }
+    private val metadataSweep = Executors.newSingleThreadScheduledExecutor { task ->
+        Thread(task, "koke-metadata-maintenance").apply { isDaemon = true }
+    }
     private val bridge = Build.FINGERPRINT.contains("generic", ignoreCase = true) ||
         Build.MODEL.contains("sdk", ignoreCase = true)
 
@@ -112,6 +119,12 @@ internal class PairingServer(
             expireSessionIfIdle()
             v2.expireIdle()
         } }, 5, 5, TimeUnit.SECONDS)
+        metadataSweep.scheduleWithFixedDelay({ runCatching {
+            eligibility?.maintainAssociations()
+            activeQueue?.maintainMetadata()
+            activeHistory?.maintainMetadata()
+        }.onFailure { Log.w("KokePairingServer", "Metadata maintenance pending") } },
+            0, 60, TimeUnit.MINUTES)
     }
 
     fun startV2Only() {
@@ -126,8 +139,12 @@ internal class PairingServer(
 
     fun isV2ListenerReady(): Boolean = secureV2Ready
 
+    /** Recheck immediately before an IFrame load, including restored queue entries. */
+    fun verifyVideoForEmbed(videoId: String): Boolean = videoVerifier.check(videoId) != null
+
     fun shutdownV2() {
         sweep.shutdownNow()
+        metadataSweep.shutdownNow()
         secureV2Ready = false
         advertiser.stop()
         runCatching { secureV2?.stop(1000) }
@@ -205,6 +222,9 @@ internal class PairingServer(
     }
 
     fun v2Members(): List<V2Member> = v2Authority.members()
+    /** TV-local administration only; no participant command invokes this path. */
+    fun revokeV2Member(participantId: String): Boolean =
+        v2SessionOpen() && v2.revoke(v2Authority.sessionId, participantId)
     fun rotateV2Invitation(): Boolean = secureV2Ready &&
         v2Authority.rotateInvitationAndPin()
 
@@ -224,19 +244,24 @@ internal class PairingServer(
         v2PlaybackDriver.dispatch("stop", null, null, null)
         runCatching { AndroidAtomicQueuePersistence.deleteExpiredSession(appContext, expiredId) }
             .onFailure { Log.w("KokePairingServer", "Expired queue cleanup pending") }
+        runCatching { AndroidTvPlaybackHistoryPersistence.deleteExpiredSession(appContext, expiredId) }
+            .onFailure { Log.w("KokePairingServer", "Expired history cleanup pending") }
         val nextQueue = runCatching { TvSharedQueue(v2Authority.sessionId,
             AndroidAtomicQueuePersistence(appContext, v2Authority.sessionId),
             eligibility ?: TvKaraokeEligibility { null }, openKaraoke = true,
             requireIndependentVerification = true,
             isRevoked = { id -> eligibility?.isRevokedOrUnavailable(id) != false }) }.getOrNull()
         val nextHistory = runCatching { TvPlaybackHistory(v2Authority.sessionId,
-            AndroidTvPlaybackHistoryPersistence(appContext, v2Authority.sessionId)) }.getOrNull()
+            AndroidTvPlaybackHistoryPersistence(appContext, v2Authority.sessionId),
+            videoVerifier) }.getOrNull()
         if (nextQueue == null || nextHistory == null) {
             v2Authority.closeSession() // Keep failure closed; never reuse expired members.
             return
         }
         v2.newSessionFoundation(nextQueue, TvSharedPlayback(nextQueue, v2PlaybackDriver),
             nextHistory)
+        activeQueue = nextQueue
+        activeHistory = nextHistory
         advertiser.stop()
         advertiser = TvNsdAdvertiser(appContext, tvId, v2Authority.sessionId)
         if (secureV2Ready) advertiser.start()
@@ -265,13 +290,16 @@ internal class PairingServer(
                 requireIndependentVerification = true,
                 isRevoked = { id -> eligibility?.isRevokedOrUnavailable(id) != false }) }.getOrNull()
             val nextHistory = runCatching { TvPlaybackHistory(v2Authority.sessionId,
-                AndroidTvPlaybackHistoryPersistence(appContext, v2Authority.sessionId)) }.getOrNull()
+                AndroidTvPlaybackHistoryPersistence(appContext, v2Authority.sessionId),
+                videoVerifier) }.getOrNull()
             if (nextQueue == null || nextHistory == null) {
                 if (v2Authority.closeSession()) sessionTransitionBlocked = false
                 return@runCatching false
             }
             v2.newSessionFoundation(nextQueue, TvSharedPlayback(nextQueue, v2PlaybackDriver),
                 nextHistory)
+            activeQueue = nextQueue
+            activeHistory = nextHistory
             advertiser.stop()
             advertiser = TvNsdAdvertiser(appContext, tvId, v2Authority.sessionId)
             if (secureV2Ready) advertiser.start()

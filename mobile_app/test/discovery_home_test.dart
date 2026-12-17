@@ -27,6 +27,13 @@ class _MemoryLibrary implements MyLibraryAccess {
   Future<void> saveTvHistory(String tvId, String sessionId, List<SharedPlayedSong> songs) async {}
   @override
   Future<List<SharedPlayedSong>> cachedTvHistory(String tvId, String sessionId) async => const [];
+  final hidden = <String>{};
+  @override
+  Future<Set<String>> hiddenTvHistory(String tvId, String sessionId) async => hidden;
+  @override
+  Future<void> hideTvHistory(String tvId, String sessionId, String playbackId) async {
+    hidden.add(playbackId);
+  }
 }
 
 class _Discovery implements DiscoveryReader {
@@ -120,9 +127,12 @@ class _WritableSession extends SharedSessionConnection {
 
 class _Online implements DynamicDiscoveryAccess {
   bool cachedPool = false;
+  final fetchedAt = DateTime.utc(2026, 12, 12);
   @override
   Future<List<TrendingSong>> cached(DiscoveryCategory category) async =>
       cachedPool ? _songs : const [];
+  @override
+  Future<DateTime?> cachedUpdatedAt(DiscoveryCategory category) async => fetchedAt;
   static final _songs = [
     for (var i = 0; i < 10; i++)
       TrendingSong(
@@ -159,6 +169,8 @@ class _OfflineDynamic implements DynamicDiscoveryAccess {
   @override
   Future<List<TrendingSong>> cached(DiscoveryCategory category) async =>
       const [];
+  @override
+  Future<DateTime?> cachedUpdatedAt(DiscoveryCategory category) async => null;
   @override
   Future<CategoryRecommendations> load(DiscoveryCategory category) async =>
       const CategoryRecommendations([]);
@@ -1036,6 +1048,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final online = _Online();
     final search = _Search();
+    final library = _MemoryLibrary();
     addTearDown(session.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -1045,6 +1058,7 @@ void main() {
           discoveryAccess: _Discovery(),
           dynamicDiscoveryAccess: online,
           searchAccess: search,
+          openLibraryStore: () async => library,
         ),
       ),
     );
@@ -1075,9 +1089,19 @@ void main() {
         .map((row) => row.entry.id)
         .toSet();
     expect(first.intersection(second), isEmpty);
+    if (!tester.widget<SongbookSongRow>(find.byType(SongbookSongRow).first)
+        .entry.title.startsWith('Online song')) {
+      await tapDot(2);
+      await tapDot(1);
+    }
     final selected = tester
         .widget<SongbookSongRow>(find.byType(SongbookSongRow).first)
         .entry;
+    expect(selected.title, startsWith('Online song'));
+    await tester.tap(find.byTooltip('Save to Favorites').first);
+    await tester.pumpAndSettle();
+    expect((await library.favorites()).single.metadataFetchedAtMs,
+      online.fetchedAt.millisecondsSinceEpoch);
     final searchAction = find.byTooltip('Search karaoke for ${selected.title}').first;
     await tester.ensureVisible(searchAction);
     await tester.tap(searchAction);
@@ -1196,6 +1220,63 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(entry, findsOneWidget);
+  });
+
+  testWidgets('Recently Played swipe deletes only one row and stays hidden after reopen',
+      (tester) async {
+    final store = _MemoryLibrary();
+    store.saved['video:ki6GPleDNPg'] = const LibraryFavorite(
+      key: 'video:ki6GPleDNPg', videoId: 'ki6GPleDNPg',
+      title: 'Favorite song', addedAtMs: 1);
+    final session = SharedSessionConnection();
+    addTearDown(session.dispose);
+    session.credential = SharedCredential(
+      'tv-a', 'session-a', 'phone-a', 'secret',
+      Uri.parse('wss://192.0.2.1:8766'),
+      DateTime.now().add(const Duration(days: 1)), 'test-pin');
+    session.showCachedHistory('tv-a', 'session-a', [
+      const SharedPlayedSong(playbackId: 'p1', videoId: 'oneoneone11',
+        title: 'First recent song', artist: 'Artist One', channel: 'Karaoke',
+        playedAtMs: 1, durationMs: 1000),
+      const SharedPlayedSong(playbackId: 'p2', videoId: 'twotwotwo22',
+        title: 'Second recent song', artist: 'Artist Two', channel: 'Karaoke',
+        playedAtMs: 2, durationMs: 1000),
+    ]);
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(
+      sharedSession: session, discoveryAccess: _Discovery(),
+      searchAccess: _Search(), openLibraryStore: () async => store,
+    )));
+    await tester.pumpAndSettle();
+    Future<void> openRecent() async {
+      final entry = find.byKey(const Key('my_library_entry'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recently Played'));
+      await tester.pumpAndSettle();
+    }
+    await openRecent();
+    expect(find.text('First recent song'), findsOneWidget);
+    expect(find.text('Second recent song'), findsOneWidget);
+    await tester.drag(find.text('First recent song'), const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('First recent song'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('delete_history_p1')));
+    await tester.pumpAndSettle();
+    expect(find.text('First recent song'), findsNothing);
+    expect(find.text('Second recent song'), findsOneWidget);
+    expect(store.hidden, {'p1'});
+    expect(store.saved.containsKey('video:ki6GPleDNPg'), isTrue);
+    expect(find.byTooltip('Save to Favorites'), findsWidgets);
+    expect(find.byTooltip('Add to queue'), findsWidgets);
+    await tester.tap(find.byTooltip('Save to Favorites').first);
+    await tester.pumpAndSettle();
+    expect(store.saved.containsKey('video:twotwotwo22'), isTrue);
+    await tester.tap(find.byIcon(Icons.close).last);
+    await tester.pumpAndSettle();
+    await openRecent();
+    expect(find.text('First recent song'), findsNothing);
+    expect(find.text('Second recent song'), findsOneWidget);
   });
 
   testWidgets('My Library shows placeholders only until favorites load', (tester) async {

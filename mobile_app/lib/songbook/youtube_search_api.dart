@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
 import 'youtube_result.dart';
+import 'youtube_api_usage.dart';
 
 enum YouTubeSearchFailure {
   missingKey,
@@ -16,6 +17,8 @@ enum YouTubeSearchFailure {
   apiNotEnabled,
   accessDenied,
   quotaExceeded,
+  dailyQuotaExceeded,
+  rateLimited,
   network,
   timeout,
   invalidResponse,
@@ -93,6 +96,12 @@ class YouTubeSearchApi {
         'YouTube search is not configured. Add YOUTUBE_API_KEY when building the app.',
       );
     }
+    if (YouTubeApiUsage.instance.isBlocked(YouTubeRequestKind.search)) {
+      throw const YouTubeSearchException(
+        YouTubeSearchFailure.quotaExceeded,
+        'YouTube search is temporarily unavailable. Try again later.',
+      );
+    }
     final identity = await _androidIdentity();
     final uri = _endpoint.replace(
       queryParameters: {
@@ -108,8 +117,14 @@ class YouTubeSearchApi {
       },
     );
     for (var attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) {
+        YouTubeApiUsage.instance.recordRetry(YouTubeRequestSource.manualSearch);
+      }
       final client = _clientFactory();
       try {
+        YouTubeApiUsage.instance.recordRequest(
+          YouTubeRequestKind.search, YouTubeRequestSource.manualSearch,
+        );
         final request = await client
             .getUrl(uri)
             .timeout(const Duration(seconds: 8));
@@ -136,7 +151,9 @@ class YouTubeSearchApi {
               ),
             );
           }
-          throw classifyYouTubeApiError(response.statusCode, body);
+          final error = classifyYouTubeApiError(response.statusCode, body);
+          observeYouTubeApiFailure(YouTubeRequestKind.search, error);
+          throw error;
         }
         return parseYouTubeSearchResponse(body);
       } on YouTubeSearchException {
@@ -178,6 +195,26 @@ class YouTubeSearchApi {
       YouTubeSearchFailure.network,
       'Could not reach YouTube. Try again.',
     );
+  }
+}
+
+void observeYouTubeApiFailure(
+  YouTubeRequestKind kind,
+  YouTubeSearchException error,
+) {
+  final usage = YouTubeApiUsage.instance;
+  switch (error.kind) {
+    case YouTubeSearchFailure.dailyQuotaExceeded:
+      usage.recordQuotaResponse(kind);
+      usage.blockDaily(kind);
+    case YouTubeSearchFailure.quotaExceeded:
+      usage.recordQuotaResponse(kind);
+      usage.blockTemporarily(kind, const Duration(minutes: 15));
+    case YouTubeSearchFailure.rateLimited:
+      usage.recordQuotaResponse(kind);
+      usage.blockTemporarily(kind, const Duration(minutes: 1));
+    default:
+      break;
   }
 }
 
@@ -288,15 +325,20 @@ YouTubeSearchException classifyYouTubeApiError(int status, String body) {
   } catch (_) {
     // A malformed HTTP error still receives a safe status message.
   }
-  if (status == 429 ||
-      causes.any(
-        const {
-          'quotaExceeded',
-          'dailyLimitExceeded',
-          'rateLimitExceeded',
-          'RESOURCE_EXHAUSTED',
-        }.contains,
-      )) {
+  if (causes.contains('dailyLimitExceeded') ||
+      causes.contains('quotaExceeded')) {
+    return const YouTubeSearchException(
+      YouTubeSearchFailure.dailyQuotaExceeded,
+      'YouTube daily search quota reached. Try again after the next reset.',
+    );
+  }
+  if (status == 429 || causes.contains('rateLimitExceeded')) {
+    return const YouTubeSearchException(
+      YouTubeSearchFailure.rateLimited,
+      'YouTube is receiving too many requests. Try again shortly.',
+    );
+  }
+  if (causes.contains('RESOURCE_EXHAUSTED')) {
     return const YouTubeSearchException(
       YouTubeSearchFailure.quotaExceeded,
       'YouTube search quota or rate limit reached. Try again later.',

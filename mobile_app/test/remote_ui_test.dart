@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:koke_mobile/feasibility/shared_session.dart';
 import 'package:koke_mobile/remote_screens.dart';
+import 'package:koke_mobile/queue_wait_estimate.dart';
 import 'package:koke_mobile/koke_motion.dart';
 import 'package:koke_mobile/koke_theme.dart';
 import 'package:koke_mobile/songbook/songbook_repository.dart';
@@ -166,71 +167,190 @@ const songs = [
 ];
 
 void main() {
-  testWidgets('Queue and Remote show skeleton only while a fresh snapshot is pending',
-      (tester) async {
-    final session = FakeRemoteSession()
-      ..state = 'reconnecting'
-      ..snapshotReady = false
-      ..credential = SharedCredential('tv', 'session', 'phone', 'secret',
-        Uri.parse('wss://tv.test:8766'), DateTime.utc(2027), 'a' * 64);
-    addTearDown(session.dispose);
-    await tester.pumpWidget(MaterialApp(home: PhoneQueueScreen(
-      session: session, onCommand: deliver, onClose: () {})));
-    await tester.pump();
-    expect(find.byKey(const Key('koke_skeleton_queue_row')), findsNWidgets(3));
-    session.state = 'joined';
-    session.snapshotReady = true;
-    session.update(queue: const []);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('koke_skeleton_queue_row')), findsNothing);
-    expect(find.text('No upcoming songs'), findsOneWidget);
-
-    session.state = 'reconnecting';
-    session.snapshotReady = false;
-    session.notifyListeners();
-    await tester.pumpWidget(MaterialApp(home: PhoneRemoteScreen(
-      session: session, onCommand: deliver, onOpenQueue: () {}, onClose: () {})));
-    await tester.pump();
-    expect(find.byKey(const Key('koke_skeleton_queue_row')), findsOneWidget);
-    session.state = 'joined';
-    session.snapshotReady = true;
-    session.notifyListeners();
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('koke_skeleton_queue_row')), findsNothing);
-  });
-
-  testWidgets('own queue wait stays readable and follows TV state at narrow widths',
-      (tester) async {
-    final session = FakeRemoteSession()
-      ..items = const [
-        SharedQueueItem('first', 'aS2mCY0o12k', 'A long first karaoke title',
-          'Karaoke Channel', 'Phone A', 0, 'Artist', 'phone-a'),
-        SharedQueueItem('second', 'gKQSNuRQZJ0', 'Another long requested title',
-          'Karaoke Channel', 'Phone A', 1, 'Artist', 'phone-a'),
-      ]
-      ..view = const SharedPlaybackView(5, 'p1', 'Current', 'playing',
-        60000, 240000, 'Artist');
-    addTearDown(session.dispose);
-    for (final width in [320.0, 393.0, 430.0]) {
-      tester.view.physicalSize = Size(width, 852);
-      tester.view.devicePixelRatio = 1;
-      await tester.pumpWidget(MaterialApp(home: PhoneQueueScreen(
-        session: session, onCommand: deliver, onClose: () {},
-        durationLookup: (_) async => {'aS2mCY0o12k': 240000,
-          'gKQSNuRQZJ0': 180000},
-      )));
+  testWidgets(
+    'Queue reopening reuses durations and requests only a new video',
+    (tester) async {
+      final session = FakeRemoteSession()..items = songs;
+      addTearDown(session.dispose);
+      final requests = <List<String>>[];
+      final cache = QueueDurationCache(
+        lookup: (ids) async {
+          requests.add(List.of(ids));
+          return {for (final id in ids) id: 240000};
+        },
+      );
+      Widget queue() => MaterialApp(
+        home: PhoneQueueScreen(
+          session: session,
+          onCommand: deliver,
+          onClose: () {},
+          durationCache: cache,
+        ),
+      );
+      await tester.pumpWidget(queue());
       await tester.pumpAndSettle();
-      expect(find.text('Est. wait: about 3 min'), findsOneWidget);
-      expect(find.text('Est. wait: about 7 min'), findsOneWidget);
-      expect(tester.takeException(), isNull, reason: '$width px');
-    }
-    session.update(playback: const SharedPlaybackView(6, 'p1', 'Current',
-      'paused', 60000, 240000, 'Artist'));
-    await tester.pump();
-    expect(find.text('Paused · about 7 min after resume'), findsOneWidget);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-  });
+      expect(requests, [
+        ['aS2mCY0o12k', 'gKQSNuRQZJ0'],
+      ]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(queue());
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(1));
+      session.update(
+        queue: [
+          ...songs,
+          const SharedQueueItem(
+            'three',
+            'ki6GPleDNPg',
+            'New Song',
+            'Channel',
+            'Phone A',
+            2,
+            'Artist',
+            'phone-a',
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(requests.last, ['ki6GPleDNPg']);
+      expect(requests, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'Queue and Remote show skeleton only while a fresh snapshot is pending',
+    (tester) async {
+      final session = FakeRemoteSession()
+        ..state = 'reconnecting'
+        ..snapshotReady = false
+        ..credential = SharedCredential(
+          'tv',
+          'session',
+          'phone',
+          'secret',
+          Uri.parse('wss://tv.test:8766'),
+          DateTime.utc(2027),
+          'a' * 64,
+        );
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PhoneQueueScreen(
+            session: session,
+            onCommand: deliver,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const Key('koke_skeleton_queue_row')),
+        findsNWidgets(3),
+      );
+      session.state = 'joined';
+      session.snapshotReady = true;
+      session.update(queue: const []);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('koke_skeleton_queue_row')), findsNothing);
+      expect(find.text('No upcoming songs'), findsOneWidget);
+
+      session.state = 'reconnecting';
+      session.snapshotReady = false;
+      session.notifyListeners();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PhoneRemoteScreen(
+            session: session,
+            onCommand: deliver,
+            onOpenQueue: () {},
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('koke_skeleton_queue_row')), findsOneWidget);
+      session.state = 'joined';
+      session.snapshotReady = true;
+      session.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('koke_skeleton_queue_row')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'own queue wait stays readable and follows TV state at narrow widths',
+    (tester) async {
+      final session = FakeRemoteSession()
+        ..items = const [
+          SharedQueueItem(
+            'first',
+            'aS2mCY0o12k',
+            'A long first karaoke title',
+            'Karaoke Channel',
+            'Phone A',
+            0,
+            'Artist',
+            'phone-a',
+          ),
+          SharedQueueItem(
+            'second',
+            'gKQSNuRQZJ0',
+            'Another long requested title',
+            'Karaoke Channel',
+            'Phone A',
+            1,
+            'Artist',
+            'phone-a',
+          ),
+        ]
+        ..view = const SharedPlaybackView(
+          5,
+          'p1',
+          'Current',
+          'playing',
+          60000,
+          240000,
+          'Artist',
+        );
+      addTearDown(session.dispose);
+      for (final width in [320.0, 393.0, 430.0]) {
+        tester.view.physicalSize = Size(width, 852);
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PhoneQueueScreen(
+              session: session,
+              onCommand: deliver,
+              onClose: () {},
+              durationLookup: (_) async => {
+                'aS2mCY0o12k': 240000,
+                'gKQSNuRQZJ0': 180000,
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Est. wait: about 3 min'), findsOneWidget);
+        expect(find.text('Est. wait: about 7 min'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: '$width px');
+      }
+      session.update(
+        playback: const SharedPlaybackView(
+          6,
+          'p1',
+          'Current',
+          'paused',
+          60000,
+          240000,
+          'Artist',
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Paused · about 7 min after resume'), findsOneWidget);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    },
+  );
   testWidgets('queue builds only visible upcoming rows', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -1056,6 +1176,39 @@ void main() {
     expect(session.calls, contains('remove:one'));
   });
 
+  testWidgets('current Queue song displays title and artist without provider', (
+    tester,
+  ) async {
+    final session = FakeRemoteSession()
+      ..view = const SharedPlaybackView(
+        1,
+        'playback',
+        'Bad Romance - Lady Gaga (Karaoke Songs With Lyrics - Original Key)',
+        'playing',
+        0,
+        180000,
+        '',
+        'Musisi Karaoke',
+        'AJ',
+      );
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PhoneQueueScreen(
+          session: session,
+          onCommand: deliver,
+          onClose: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bad Romance'), findsOneWidget);
+    expect(find.text('Lady Gaga'), findsOneWidget);
+    expect(find.textContaining('Karaoke Songs With Lyrics'), findsNothing);
+    expect(find.text('Singing: AJ'), findsNothing);
+    expect(find.text('Musisi Karaoke'), findsNothing);
+  });
+
   test(
     'queue card display keeps canonical metadata and cleans video labels',
     () {
@@ -1131,6 +1284,71 @@ void main() {
       );
     },
   );
+
+  test('queue display matches confirmed pairs and preserves TV data', () {
+    const videoId = 'aS2mCY0o12k';
+    const entries = [
+      SharedQueueItem(
+        'e',
+        videoId,
+        'Europe - The Final Countdown KARAOKE',
+        'Provider',
+        'Alex',
+        0,
+        '',
+        'phone-a',
+        'Alex',
+      ),
+      SharedQueueItem(
+        'a',
+        videoId,
+        'A-Ha - Take On Me (Official Karaoke Instrumental) | SongJam',
+        'SongJam',
+        'Alex',
+        1,
+      ),
+      SharedQueueItem(
+        'l',
+        videoId,
+        'Bad Romance - Lady Gaga (Karaoke Songs With Lyrics - Original Key)',
+        'Musisi Karaoke',
+        'Alex',
+        2,
+      ),
+    ];
+    expect(queueCardDisplay(entries[0]), (
+      title: 'The Final Countdown',
+      metadata: 'Europe',
+    ));
+    expect(queueCardDisplay(entries[1]), (
+      title: 'Take On Me',
+      metadata: 'a-ha',
+    ));
+    expect(queueCardDisplay(entries[2]), (
+      title: 'Bad Romance',
+      metadata: 'Lady Gaga',
+    ));
+    expect(entries.map((entry) => entry.videoId).toSet(), {videoId});
+    expect(
+      entries[2].title,
+      'Bad Romance - Lady Gaga (Karaoke Songs With Lyrics - Original Key)',
+    );
+    const unknown = SharedQueueItem(
+      'u',
+      videoId,
+      'Unknown Singer - Mystery Song',
+      'Provider',
+      'Alex',
+      3,
+      '',
+      'phone-a',
+      'Alex',
+    );
+    expect(queueCardDisplay(unknown), (
+      title: 'Unknown Singer - Mystery Song',
+      metadata: 'Alex',
+    ));
+  });
 
   test('catalog evidence separates either title order without guessing', () {
     const catalog = [

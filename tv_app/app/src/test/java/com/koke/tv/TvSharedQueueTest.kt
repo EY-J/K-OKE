@@ -381,4 +381,24 @@ class TvSharedQueueTest {
         assertEquals(2, queue(file).snapshot().entries.size)
         assertEquals(2, JSONObject(String(file.bytes!!, Charsets.UTF_8)).getInt("schema"))
     }
+
+    @Test fun expiredQueueMetadataIsScrubbedWithoutLosingRequestIdentity() {
+        val file = MemoryFile()
+        var clock = 1_700_000_000_000L
+        val queue = TvSharedQueue("shared-session", file, openKaraoke = true,
+            requireIndependentVerification = true, now = { clock })
+        val result = queue.mutate(V2MessageType.QUEUE_ADD, "add", "shared-session",
+            "phone", 1, 0, JSONObject().put("video_id", "ki6GPleDNPg"),
+            verifiedVideo = TvEligibleVideo("ki6GPleDNPg", "Song Karaoke", "", "Channel"))
+        assertTrue(result.accepted)
+        val requestId = queue.snapshot().entries.single().id
+        clock += 31L * 24 * 60 * 60 * 1000
+        assertFalse(queue.isEligible("ki6GPleDNPg"))
+        assertTrue(queue.maintainMetadata())
+        val item = queue.snapshot().entries.single()
+        assertEquals(requestId, item.id)
+        assertEquals("", item.videoId)
+        assertEquals("Unavailable video", item.title)
+        assertFalse(String(file.bytes!!).contains("ki6GPleDNPg"))
+    }
 }

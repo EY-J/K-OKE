@@ -1,6 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
-const catalogSchemaVersion = 14;
+const catalogSchemaVersion = 16;
 
 /// First phone-only metadata schema. It deliberately contains no media bytes.
 Future<void> migrateCatalogToV1(DatabaseExecutor db) async {

@@ -1,24 +1,12 @@
 package com.koke.tv
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TvStageUiPresentationTest {
     private fun song(id: String) = TvQueueEntry(id, "video-id-$id", "Song $id",
         "Artist $id", "Karaoke channel", "participant", "Phone", 1L)
-
-    @Test fun singerLabelUsesOnlyExplicitCurrentMetadataAndChangesWithSong() {
-        fun snapshot(entry: TvQueueEntry?) =
-            TvPlaybackSnapshot(1, if (entry == null) null else "playback-1",
-                entry, if (entry == null) "idle" else "playing", 0, 0)
-        assertEquals("SINGING: Alex", stageSingerLabel(snapshot(song("1").copy(singerName = " Alex "))))
-        assertEquals("SINGING: Jamie", stageSingerLabel(snapshot(song("2").copy(singerName = "Jamie"))))
-        assertEquals(null, stageSingerLabel(snapshot(song("1"))))
-        assertEquals(null, stageSingerLabel(snapshot(null)))
-        assertEquals(null, stageSingerLabel(snapshot(song("1").copy(singerName = "  "))))
-    }
 
     @Test fun recoveryControlsRequireFailedCurrentPlaybackIdentity() {
         val song = song("1")
@@ -30,7 +18,21 @@ class TvStageUiPresentationTest {
             "error", 0, 0)))
     }
 
-    @Test fun videoFrameFitsWithoutCroppingAtTvAspectRatios() {
+    @Test fun queueAndRecoveryReplaceThePlayerSurface() {
+        val current = song("1")
+        val playing = TvPlaybackSnapshot(1, "playback-1", current, "playing", 0, 0)
+        val failed = playing.copy(status = "error")
+        assertEquals(TvStageSurface.PLAYER,
+            tvStageSurface(TvStageSurface.PLAYER, playing))
+        assertEquals(TvStageSurface.QUEUE,
+            tvStageSurface(TvStageSurface.QUEUE, playing))
+        assertEquals(TvStageSurface.LEGAL,
+            tvStageSurface(TvStageSurface.LEGAL, playing))
+        assertEquals(TvStageSurface.RECOVERY,
+            tvStageSurface(TvStageSurface.PLAYER, failed))
+    }
+
+    @Test fun videoFrameFillsWideStageAndFitsOtherRatiosWithoutDistortion() {
         val hd = fittedStageFrame(1280f, 720f)
         assertEquals(1280f, hd.width, .01f)
         assertEquals(720f, hd.height, .01f)
@@ -46,29 +48,14 @@ class TvStageUiPresentationTest {
         val uhd = fittedStageFrame(3840f, 2160f)
         assertEquals(3840f, uhd.width, .01f)
         assertEquals(2160f, uhd.height, .01f)
-    }
-
-    @Test fun overlayUsesFirstThreeAuthoritativeEntriesAndRefreshesOnChange() {
-        val upcoming = listOf(song("1"), song("2"), song("3"), song("4"))
-        assertEquals(listOf("1", "2", "3"), stageQueueRows(upcoming).map { it.id })
-        assertEquals(listOf("Artist 1", "Artist 2", "Artist 3"),
-            stageQueueRows(upcoming).map { it.artist })
-        assertTrue(stageQueueRows(emptyList()).isEmpty())
-        val key = stageQueueChangeKey("playback-1", upcoming)
-        assertEquals(key, stageQueueChangeKey("playback-1", upcoming.toList()))
-        assertNotEquals(key, stageQueueChangeKey("playback-2", upcoming))
-        assertNotEquals(key, stageQueueChangeKey("playback-1", upcoming.drop(1)))
-        assertNotEquals(key, stageQueueChangeKey("playback-1", upcoming.reversed()))
-        assertNotEquals(key, stageQueueChangeKey("playback-1", upcoming + song("5")))
-        assertNotEquals(key, stageQueueChangeKey("playback-1",
-            listOf(upcoming.first().copy(channel = "Another channel")) + upcoming.drop(1)))
+        assertEquals(16f / 9f, narrow.width / narrow.height, .01f)
+        assertEquals(16f / 9f, wide.width / wide.height, .01f)
     }
 
     @Test fun queueDisplayRemovesVideoLabelsWithoutInventingAnArtist() {
         val raw = TvQueueEntry("entry", "video-id", "I Finally Found Someone (Karaoke Version) | Sing King",
             "", "Sing King", "participant", "Phone", 1L)
-        assertEquals(TvStageQueueRow("entry", "I Finally Found Someone", null),
-            stageQueueRows(listOf(raw)).single())
+        assertEquals("I Finally Found Someone", stageSongDisplay(raw.title, raw.artist, raw.channel).first)
         assertEquals("Araw't Gabi", cleanStageSongTitle(
             "Araw't Gabi [With Lyrics] (Original Key) - Backing Vocals"))
         assertEquals("Instrumental Love", cleanStageSongTitle("Instrumental Love"))
@@ -78,7 +65,14 @@ class TvStageUiPresentationTest {
             "I Finally Found Someone Karaoke Version"))
         assertEquals("Zombie - The Cranberries", cleanStageSongTitle(
             "Zombie - The Cranberries (Karaoke Version)"))
-        assertEquals(null, stageQueueRows(listOf(raw.copy(artist = "Sing King"))).single().artist)
+        assertEquals("I Finally Found Someone", stageSongDisplay(raw.title, "Sing King", raw.channel).first)
+        assertEquals("The End Of The World", cleanStageSongTitle(
+            "The End Of The World (Official Karaoke Video)"))
+        assertEquals("The End Of The World", cleanStageSongTitle(
+            "The End Of The World - HD Karaoke"))
+        assertEquals("The End Of The World", cleanStageSongTitle(
+            "The End Of The World [Lyrics Video]"))
+        assertEquals("The End Of The World", cleanStageSongTitle("The End Of The World"))
     }
 
     @Test fun artistFirstVideoTitlesUseSeparateDisplayFields() {
@@ -104,8 +98,8 @@ class TvStageUiPresentationTest {
     @Test fun ambiguousVideoTitlesRemainTitleOnlyAndQueueDataIsUntouched() {
         val entry = song("ambiguous").copy(title = "Zombie - The Cranberries (Karaoke Version)",
             artist = "", channel = "Karaoke provider")
-        assertEquals(TvStageQueueRow("ambiguous", "Zombie - The Cranberries", null),
-            stageQueueRows(listOf(entry)).single())
+        assertEquals("Zombie - The Cranberries",
+            stageSongDisplay(entry.title, entry.artist, entry.channel).first)
         assertEquals("Zombie - The Cranberries (Karaoke Version)", entry.title)
         assertEquals("Bohemian Rhapsody - Queen" to null,
             stageSongDisplay("Bohemian Rhapsody - Queen", "", "Karaoke provider"))
@@ -117,4 +111,26 @@ class TvStageUiPresentationTest {
         assertEquals("Take On Me", cleanStageSongTitle(
             "Take On Me (Official Karaoke) - Sing King", "Sing King"))
     }
+
+    @Test fun confirmedPairsAndLongVideoLabelsUseTitleThenArtistWithoutMutatingQueue() {
+        val cases = listOf(
+            Triple("Europe - The Final Countdown KARAOKE", "Europe",
+                "The Final Countdown"),
+            Triple("A-Ha - Take On Me (Official Karaoke Instrumental) | SongJam", "a-ha",
+                "Take On Me"),
+            Triple("Bad Romance - Lady Gaga (Karaoke Songs With Lyrics - Original Key)",
+                "Lady Gaga", "Bad Romance"),
+            Triple("Lady Gaga - Bad Romance (Karaoke Version)", "Lady Gaga", "Bad Romance"),
+        )
+        cases.forEach { (raw, artist, expectedTitle) ->
+            val entry = song("case").copy(title = raw, artist = "")
+            assertEquals(expectedTitle to artist,
+                stageSongDisplay(entry.title, entry.artist, "SongJam"))
+            assertEquals(raw, entry.title)
+            assertEquals("video-id-case", entry.videoId)
+        }
+        assertEquals("Unknown Singer - Mystery Song" to null,
+            stageSongDisplay("Unknown Singer - Mystery Song", "", "Provider"))
+    }
+
 }

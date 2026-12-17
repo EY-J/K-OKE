@@ -6,8 +6,8 @@ import org.junit.Test
 class TvYouTubeAvailabilityTest {
     private val id = "aS2mCY0o12k"
     private fun response(privacy: String = "public", upload: String = "processed",
-        embeddable: Boolean = true, restriction: String = "") =
-        """{"items":[{"id":"$id","status":{"privacyStatus":"$privacy","uploadStatus":"$upload","embeddable":$embeddable},"contentDetails":{$restriction}}]}"""
+        embeddable: Boolean = true, restriction: String = "", madeForKids: String = "false") =
+        """{"items":[{"id":"$id","status":{"privacyStatus":"$privacy","uploadStatus":"$upload","embeddable":$embeddable,"madeForKids":$madeForKids},"contentDetails":{$restriction}}]}"""
 
     @Test fun structuredApiReasonIsBoundedAndCredentialFree() {
         val denied = """{"error":{"status":"PERMISSION_DENIED","errors":[{"reason":"forbidden"}],"details":[{"reason":"ACCESS_DENIED"}]}}"""
@@ -32,6 +32,20 @@ class TvYouTubeAvailabilityTest {
 
     @Test fun publicProcessedEmbeddableVideoPasses() {
         assertEquals(id, TvYouTubeAvailabilityParser.parse(response(), id, "PH", 100L)?.videoId)
+    }
+
+    @Test fun madeForKidsAndUnknownDesignationCannotReachQueueOrPlayer() {
+        val eligible = response().replace("\"contentDetails\"",
+            "\"snippet\":{\"title\":\"Take On Me Karaoke\",\"channelTitle\":\"Channel\"},\"contentDetails\"")
+        assertNotNull(TvYouTubeAvailabilityParser.parseOpenVideo(eligible, id, 100L))
+        for (designation in listOf("true", "null", "\"false\"")) {
+            assertNull(TvYouTubeAvailabilityParser.parse(response(madeForKids = designation), id, "PH", 100L))
+            assertNull(TvYouTubeAvailabilityParser.parseOpenVideo(
+                eligible.replace("\"madeForKids\":false", "\"madeForKids\":$designation"), id, 100L))
+        }
+        val missing = eligible.replace(",\"madeForKids\":false", "")
+        assertNull(TvYouTubeAvailabilityParser.parse(missing, id, "PH", 100L))
+        assertNull(TvYouTubeAvailabilityParser.parseOpenVideo(missing, id, 100L))
     }
 
     @Test fun missingPrivateProcessingAndNonEmbeddableFailClosed() {

@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'songbook_repository.dart';
 import 'youtube_search_api.dart';
+import 'youtube_api_usage.dart';
 
 const trendingCacheLifetime = Duration(hours: 24);
 const trendingMaximumRetention = Duration(days: 30);
@@ -199,6 +200,7 @@ class TrendingSongsStore {
       selectedPath,
       options: OpenDatabaseOptions(
         version: 1,
+        onConfigure: (db) async => db.execute('PRAGMA secure_delete = ON'),
         onCreate: (db, _) async {
           await db.execute(
             'CREATE TABLE trending_pool ('
@@ -208,6 +210,10 @@ class TrendingSongsStore {
         },
       ),
     );
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.delete('trending_pool',
+      where: 'updated_ms <= ? OR updated_ms > ?',
+      whereArgs: [nowMs - trendingMaximumRetention.inMilliseconds, nowMs]);
     return TrendingSongsStore._(db);
   }
 
@@ -258,9 +264,19 @@ typedef TrendingFetch = Future<Map<String, dynamic>> Function(
 Future<Map<String, dynamic>> fetchYouTubeMetadata(
   Uri uri,
   AndroidApiIdentity identity,
+  {YouTubeRequestSource source = YouTubeRequestSource.trending,}
 ) async {
+  final kind = uri.path.endsWith('/search')
+      ? YouTubeRequestKind.search : YouTubeRequestKind.videos;
+  if (YouTubeApiUsage.instance.isBlocked(kind)) {
+    throw const YouTubeSearchException(
+      YouTubeSearchFailure.quotaExceeded,
+      'YouTube metadata is temporarily unavailable.',
+    );
+  }
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
   try {
+    YouTubeApiUsage.instance.recordRequest(kind, source);
     final request = await client
         .getUrl(uri)
         .timeout(const Duration(seconds: 8));
@@ -276,7 +292,9 @@ Future<Map<String, dynamic>> fetchYouTubeMetadata(
     }
     final body = utf8.decode(bytes);
     if (response.statusCode != HttpStatus.ok) {
-      throw classifyYouTubeApiError(response.statusCode, body);
+      final error = classifyYouTubeApiError(response.statusCode, body);
+      observeYouTubeApiFailure(kind, error);
+      throw error;
     }
     return jsonDecode(body) as Map<String, dynamic>;
   } finally {
@@ -310,22 +328,30 @@ class TrendingSongsRepository implements TrendingSongsAccess {
       );
 
   @override
-  Future<TrendingSnapshot> load() =>
-      _pending ??= _load().whenComplete(() => _pending = null);
+  Future<TrendingSnapshot> load() {
+    if (_pending != null) {
+      YouTubeApiUsage.instance.recordDeduplicated(YouTubeRequestSource.trending);
+      return _pending!;
+    }
+    return _pending = _load().whenComplete(() => _pending = null);
+  }
 
   Future<TrendingSnapshot> _load() async {
     final now = _clock();
     final cached = await store.read(now);
     if (cached != null &&
         now.difference(cached.updatedAt!) < trendingCacheLifetime) {
+      YouTubeApiUsage.instance.recordCacheHit(YouTubeRequestSource.trending);
       return cached;
     }
+    YouTubeApiUsage.instance.recordCacheMiss(YouTubeRequestSource.trending);
     final fallback = TrendingSnapshot(
       cached?.songs ?? const [],
       cached?.updatedAt,
       unavailable: true,
     );
     if (apiKey.trim().isEmpty ||
+        YouTubeApiUsage.instance.isBlocked(YouTubeRequestKind.videos) ||
         (_lastAttempt != null &&
             now.difference(_lastAttempt!) < _retryInterval)) {
       return fallback;

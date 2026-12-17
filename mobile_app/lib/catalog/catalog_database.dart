@@ -16,6 +16,8 @@ import 'migration_011.dart';
 import 'migration_012.dart';
 import 'migration_013.dart';
 import 'migration_014.dart';
+import 'migration_015.dart';
+import 'migration_016.dart';
 
 const catalogDatabaseName = 'koke_catalog.db';
 
@@ -23,6 +25,7 @@ const catalogDatabaseName = 'koke_catalog.db';
 Future<Database> openCatalogDatabase({
   DatabaseFactory? factory,
   String? path,
+  bool singleInstance = true,
 }) async {
   final selectedFactory = factory ?? databaseFactory;
   final selectedPath =
@@ -32,8 +35,12 @@ Future<Database> openCatalogDatabase({
   return selectedFactory.openDatabase(
     selectedPath,
     options: OpenDatabaseOptions(
+      singleInstance: singleInstance,
       version: catalogSchemaVersion,
-      onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+        await db.execute('PRAGMA secure_delete = ON');
+      },
       onCreate: (db, version) async {
         await migrateCatalogToV1(db);
         if (version >= 2) await migrateCatalogToV2(db);
@@ -49,6 +56,8 @@ Future<Database> openCatalogDatabase({
         if (version >= 12) await migrateCatalogToV12(db);
         if (version >= 13) await migrateCatalogToV13(db);
         if (version >= 14) await migrateCatalogToV14(db);
+        if (version >= 15) await migrateCatalogToV15(db);
+        if (version >= 16) await migrateCatalogToV16(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 1 && newVersion >= 1) {
@@ -92,6 +101,12 @@ Future<Database> openCatalogDatabase({
         }
         if (oldVersion < 14 && newVersion >= 14) {
           await migrateCatalogToV14(db);
+        }
+        if (oldVersion < 15 && newVersion >= 15) {
+          await migrateCatalogToV15(db);
+        }
+        if (oldVersion < 16 && newVersion >= 16) {
+          await migrateCatalogToV16(db);
         }
       },
     ),

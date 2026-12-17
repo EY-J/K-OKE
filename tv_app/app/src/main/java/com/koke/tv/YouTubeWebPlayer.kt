@@ -36,7 +36,28 @@ class YouTubeWebPlayer(private val context: Context, private val onEvent: (YouTu
     private var pendingVideoId: String? = null
     private var pendingAutoPlay = true
     private var pendingResumeMs = 0L
+    private var videoCommandPending = false
+    private var playWhenAttached = false
     val isReady: Boolean get() = ready
+
+    private fun dispatchWhenAttached() {
+        val view = webView ?: return
+        if (!ready || !view.isAttachedToWindow) return
+        if (videoCommandPending) {
+            val id = pendingVideoId ?: return
+            videoCommandPending = false
+            val method = if (pendingAutoPlay) "kokeLoadVideo" else "kokeCueVideo"
+            view.evaluateJavascript("window.$method(${JSONObject.quote(id)});", null)
+            if (playWhenAttached) {
+                val needsPlay = !pendingAutoPlay
+                playWhenAttached = false
+                if (needsPlay) view.evaluateJavascript("window.kokePlay();", null)
+            }
+        } else if (playWhenAttached) {
+            playWhenAttached = false
+            view.evaluateJavascript("window.kokePlay();", null)
+        }
+    }
 
     private inner class Events {
         @JavascriptInterface
@@ -47,10 +68,8 @@ class YouTubeWebPlayer(private val context: Context, private val onEvent: (YouTu
                 if (webView == null) return@post
                 if (type == "ready") {
                     ready = true
-                    pendingVideoId?.let {
-                        val method = if (pendingAutoPlay) "kokeLoadVideo" else "kokeCueVideo"
-                        webView?.evaluateJavascript("window.$method(${JSONObject.quote(it)});", null)
-                    }
+                    if (pendingVideoId != null) videoCommandPending = true
+                    dispatchWhenAttached()
                 }
                 if (type == "state" && pendingResumeMs > 0L) {
                     val parts = value.split(',')
@@ -106,6 +125,7 @@ class YouTubeWebPlayer(private val context: Context, private val onEvent: (YouTu
             view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(attached: View) {
                     attached.post {
+                        dispatchWhenAttached()
                         Log.i(logTag, "attached hardwareAccelerated=${attached.isHardwareAccelerated} " +
                             "layerType=${attached.layerType} size=${attached.width}x${attached.height}")
                     }
@@ -158,7 +178,9 @@ class YouTubeWebPlayer(private val context: Context, private val onEvent: (YouTu
         pendingVideoId = videoId
         pendingAutoPlay = true
         pendingResumeMs = 0L
-        if (ready) webView?.evaluateJavascript("window.kokeLoadVideo(${JSONObject.quote(videoId)});", null)
+        videoCommandPending = true
+        playWhenAttached = false
+        dispatchWhenAttached()
     }
 
     /** Retry the existing IFrame page if its API never became ready. */
@@ -171,16 +193,23 @@ class YouTubeWebPlayer(private val context: Context, private val onEvent: (YouTu
         pendingVideoId = videoId
         pendingAutoPlay = false
         pendingResumeMs = 0L
-        if (ready) webView?.evaluateJavascript("window.kokeCueVideo(${JSONObject.quote(videoId)});", null)
+        videoCommandPending = true
+        playWhenAttached = false
+        dispatchWhenAttached()
     }
 
     fun queueResumePosition(positionMs: Long) { pendingResumeMs = positionMs.coerceAtLeast(0L) }
 
-    fun play() { if (ready) webView?.evaluateJavascript("window.kokePlay();", null) }
+    fun play() {
+        playWhenAttached = true
+        dispatchWhenAttached()
+    }
     fun pause() { if (ready) webView?.evaluateJavascript("window.kokePause();", null) }
     fun stop() {
         pendingVideoId = null
         pendingResumeMs = 0L
+        videoCommandPending = false
+        playWhenAttached = false
         if (ready) webView?.evaluateJavascript("window.kokeStop();", null)
     }
     fun seek(positionMs: Long) {

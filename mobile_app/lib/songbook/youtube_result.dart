@@ -8,6 +8,7 @@ class YouTubeResult {
     required this.description,
     required this.channelTitle,
     this.thumbnailUrl,
+    this.durationMs,
   });
 
   final String videoId;
@@ -15,6 +16,7 @@ class YouTubeResult {
   final String description;
   final String channelTitle;
   final String? thumbnailUrl;
+  final int? durationMs;
 
   static YouTubeResult? fromSearchItem(Object? item) {
     if (item is! Map<String, dynamic>) return null;

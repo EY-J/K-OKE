@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
 import '../catalog/karaoke_query_expansion.dart';
 import '../feasibility/youtube_video.dart';
+import '../queue_wait_estimate.dart';
 import 'youtube_result.dart';
+import 'youtube_api_usage.dart';
 import 'youtube_search_api.dart';
 
 /// A session-only API result. Metadata screening is not human verification.
@@ -17,6 +20,7 @@ class LiveKaraokeResult {
     required this.searchQuery,
     required this.checkedAt,
     this.thumbnailUrl,
+    this.durationMs,
   });
 
   final String videoId;
@@ -26,6 +30,7 @@ class LiveKaraokeResult {
   final String searchQuery;
   final DateTime checkedAt;
   final String? thumbnailUrl;
+  final int? durationMs;
 }
 
 abstract class LiveKaraokeAccess {
@@ -39,19 +44,97 @@ class LiveKaraokeSearch implements LiveKaraokeAccess {
     AndroidIdentityProvider? androidIdentity,
     Uri? detailsEndpoint,
     HttpClient Function()? clientFactory,
+    DateTime Function()? clock,
+    this.durationCache,
+    this.cacheCapacity = 50,
+    this.cacheTtl = const Duration(minutes: 15),
   }) : _androidIdentity = androidIdentity ?? installedAndroidIdentity,
        _detailsEndpoint =
            detailsEndpoint ??
            Uri.https('www.googleapis.com', '/youtube/v3/videos'),
-       _clientFactory = clientFactory ?? HttpClient.new;
+       _clientFactory = clientFactory ?? HttpClient.new,
+       _clock = clock ?? DateTime.now {
+    if (cacheCapacity < 1 || cacheCapacity > 50) {
+      throw RangeError.range(cacheCapacity, 1, 50, 'cacheCapacity');
+    }
+    if (cacheTtl <= Duration.zero || cacheTtl > const Duration(minutes: 15)) {
+      throw ArgumentError.value(cacheTtl, 'cacheTtl');
+    }
+  }
 
   final YouTubeSearchApi searchApi;
+  final QueueDurationCache? durationCache;
   final AndroidIdentityProvider _androidIdentity;
   final Uri _detailsEndpoint;
   final HttpClient Function() _clientFactory;
+  final DateTime Function() _clock;
+  final int cacheCapacity;
+  final Duration cacheTtl;
+  final LinkedHashMap<String, _CachedSearch> _cache = LinkedHashMap();
+  final Map<String, Future<List<LiveKaraokeResult>>> _inFlight = {};
 
   @override
   Future<List<LiveKaraokeResult>> search(String query) async {
+    // Request configuration is fixed for this service instance. Only the
+    // query varies between calls; punctuation remains part of its key.
+    final key = query.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    if (key.isEmpty) return const [];
+    final cached = _cache.remove(key);
+    if (cached != null) {
+      final age = _clock().toUtc().difference(cached.insertedAt);
+      if (!age.isNegative && age < cacheTtl) {
+        _cache[key] = cached; // Touch LRU without extending its TTL.
+        YouTubeApiUsage.instance.recordCacheHit(YouTubeRequestSource.manualSearch);
+        return List.of(cached.results);
+      }
+    }
+    final existing = _inFlight[key];
+    if (existing != null) {
+      YouTubeApiUsage.instance.recordDeduplicated(YouTubeRequestSource.manualSearch);
+      return List.of(await existing);
+    }
+    // Wait for a pending slot. This bounds active requests while allowing
+    // callers for the same waiting query to coalesce when a slot opens.
+    if (_inFlight.length >= cacheCapacity) {
+      try {
+        await _inFlight.values.first;
+      } catch (_) {
+        // A different query's failure must not fail this search.
+      }
+      await Future<void>.delayed(Duration.zero);
+      return search(query);
+    }
+    YouTubeApiUsage.instance.recordCacheMiss(YouTubeRequestSource.manualSearch);
+    final pending = _searchAndCache(key, query);
+    _inFlight[key] = pending;
+    try {
+      return List.of(await pending);
+    } finally {
+      if (identical(_inFlight[key], pending)) _inFlight.remove(key);
+    }
+  }
+
+  Future<List<LiveKaraokeResult>> _searchAndCache(
+    String key,
+    String query,
+  ) async {
+    final results = await _searchUncached(query);
+    // Empty results may be transient. Never retain errors or partial failures.
+    if (results.isNotEmpty) {
+      _cache.remove(key);
+      _cache[key] = _CachedSearch(List.unmodifiable(results), _clock().toUtc());
+      if (_cache.length > cacheCapacity) _cache.remove(_cache.keys.first);
+    }
+    return results;
+  }
+
+  Future<List<LiveKaraokeResult>> _searchUncached(String query) async {
+    if (YouTubeApiUsage.instance.isBlocked(YouTubeRequestKind.videos)) {
+      throw const YouTubeSearchException(
+        YouTubeSearchFailure.quotaExceeded,
+        'YouTube video details are temporarily unavailable.',
+      );
+    }
     final variants = karaokeDiscoveryQueries(query);
     if (variants.isEmpty) return const [];
     final seen = <String>{};
@@ -78,7 +161,8 @@ class LiveKaraokeSearch implements LiveKaraokeAccess {
     final details = await _details(
       plausible.map((hit) => hit.videoId).toList(),
     );
-    return [
+    final checkedAt = _clock().toUtc();
+    final results = [
       for (final hit in plausible)
         if (details[hit.videoId] case final current?)
           if (isStrictKaraokeMatch(
@@ -93,10 +177,17 @@ class LiveKaraokeSearch implements LiveKaraokeAccess {
               description: current.description,
               channelTitle: current.channelTitle,
               thumbnailUrl: current.thumbnailUrl,
+              durationMs: current.durationMs,
               searchQuery: query.trim(),
-              checkedAt: DateTime.now().toUtc(),
+              checkedAt: checkedAt,
             ),
     ];
+    for (final result in results) {
+      if (result.durationMs case final duration?) {
+        durationCache?.remember(result.videoId, duration, result.checkedAt);
+      }
+    }
+    return results;
   }
 
   @override
@@ -120,19 +211,30 @@ class LiveKaraokeSearch implements LiveKaraokeAccess {
         )) {
       return null;
     }
+    final checkedAt = _clock().toUtc();
+    if (current.durationMs case final duration?) {
+      durationCache?.remember(result.videoId, duration, checkedAt);
+    }
     return LiveKaraokeResult(
       videoId: result.videoId,
       title: current.title,
       description: current.description,
       channelTitle: current.channelTitle,
       thumbnailUrl: current.thumbnailUrl,
+      durationMs: current.durationMs,
       searchQuery: result.searchQuery,
-      checkedAt: DateTime.now().toUtc(),
+      checkedAt: checkedAt,
     );
   }
 
   Future<Map<String, YouTubeResult>> _details(List<String> ids) async {
     if (ids.isEmpty) return const {};
+    if (YouTubeApiUsage.instance.isBlocked(YouTubeRequestKind.videos)) {
+      throw const YouTubeSearchException(
+        YouTubeSearchFailure.quotaExceeded,
+        'YouTube video details are temporarily unavailable.',
+      );
+    }
     if (searchApi.apiKey.trim().isEmpty) {
       throw const YouTubeSearchException(
         YouTubeSearchFailure.missingKey,
@@ -149,6 +251,9 @@ class LiveKaraokeSearch implements LiveKaraokeAccess {
     );
     final client = _clientFactory();
     try {
+      YouTubeApiUsage.instance.recordRequest(
+        YouTubeRequestKind.videos, YouTubeRequestSource.manualSearch,
+      );
       final request = await client
           .getUrl(uri)
           .timeout(const Duration(seconds: 8));
@@ -162,7 +267,9 @@ class LiveKaraokeSearch implements LiveKaraokeAccess {
           .join()
           .timeout(const Duration(seconds: 8));
       if (response.statusCode != 200) {
-        throw classifyYouTubeApiError(response.statusCode, body);
+        final error = classifyYouTubeApiError(response.statusCode, body);
+        observeYouTubeApiFailure(YouTubeRequestKind.videos, error);
+        throw error;
       }
       return parseLiveVideoDetails(body, ids);
     } on TimeoutException {
@@ -189,6 +296,13 @@ class LiveKaraokeSearch implements LiveKaraokeAccess {
       client.close(force: true);
     }
   }
+}
+
+class _CachedSearch {
+  const _CachedSearch(this.results, this.insertedAt);
+
+  final List<LiveKaraokeResult> results;
+  final DateTime insertedAt;
 }
 
 Map<String, YouTubeResult> parseLiveVideoDetails(
@@ -258,6 +372,11 @@ Map<String, YouTubeResult> parseLiveVideoDetails(
           : '',
       channelTitle: channel,
       thumbnailUrl: thumbnail,
+      durationMs: item['contentDetails'] is Map<String, dynamic>
+          ? parseYouTubeDuration(
+              (item['contentDetails'] as Map<String, dynamic>)['duration'],
+            )
+          : null,
     );
   }
   return found;

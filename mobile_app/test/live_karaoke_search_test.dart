@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koke_mobile/songbook/live_karaoke_search.dart';
+import 'package:koke_mobile/queue_wait_estimate.dart';
 import 'package:koke_mobile/songbook/youtube_result.dart';
 import 'package:koke_mobile/songbook/youtube_search_api.dart';
 
@@ -19,6 +20,7 @@ Map<String, dynamic> _item(
   bool embeddable = true,
   String privacy = 'public',
   bool blocked = false,
+  String? duration,
 }) => {
   'id': id,
   'snippet': {
@@ -31,6 +33,7 @@ Map<String, dynamic> _item(
   },
   'status': {'privacyStatus': privacy, 'embeddable': embeddable},
   'contentDetails': {
+    'duration': ?duration,
     if (blocked)
       'regionRestriction': {
         'blocked': ['PH'],
@@ -169,14 +172,22 @@ void main() {
         request.response.headers.contentType = ContentType.json;
         request.response.write(
           jsonEncode({
-            'items': [_item('abcdefghijk', 'Zombie Karaoke')],
+            'items': [
+              _item('abcdefghijk', 'Zombie Karaoke', duration: 'PT4M'),
+            ],
           }),
         );
         await request.response.close();
       });
       final search = _Search([_hit('abcdefghijk', 'Zombie Karaoke')]);
+      var durationCalls = 0;
+      final durationCache = QueueDurationCache(lookup: (_) async {
+        durationCalls++;
+        return const {};
+      });
       final live = LiveKaraokeSearch(
         searchApi: search,
+        durationCache: durationCache,
         androidIdentity: () async => const AndroidApiIdentity(
           'com.koke.mobile',
           '00112233445566778899AABBCCDDEEFF00112233',
@@ -188,6 +199,12 @@ void main() {
       final found = await live.search('Zombie');
       expect(search.queries, ['Zombie Karaoke', 'Zombie Instrumental Karaoke']);
       expect(found.map((item) => item.videoId), ['abcdefghijk']);
+      expect(found.single.durationMs, 240000);
+      expect(durationCache.metadataFor('abcdefghijk')!.fetchedAt,
+          found.single.checkedAt);
+      expect(await durationCache.lookup(['abcdefghijk']),
+          {'abcdefghijk': 240000});
+      expect(durationCalls, 0);
       expect(detailCalls, 1);
       expect(packageHeader, 'com.koke.mobile');
       expect(certHeader, '00112233445566778899AABBCCDDEEFF00112233');

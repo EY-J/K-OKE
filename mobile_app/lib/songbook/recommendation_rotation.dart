@@ -31,6 +31,8 @@ class _Exposure {
     this.count,
     this.launch,
     this.sequence,
+    this.source,
+    this.shownAtMs,
   );
   final String category;
   final String id;
@@ -38,6 +40,8 @@ class _Exposure {
   int count;
   int launch;
   int sequence;
+  RecommendationSource source;
+  int shownAtMs;
 }
 
 /// Anonymous, local display history. The underlying recommendation pools stay
@@ -78,13 +82,22 @@ class RecommendationRotationStore {
     final db = await selectedFactory.openDatabase(
       selectedPath,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
+        onConfigure: (db) async => db.execute('PRAGMA secure_delete = ON'),
         onUpgrade: (db, oldVersion, _) async {
           if (oldVersion < 2) {
             await db.execute(
               'CREATE TABLE category_source ('
               'category TEXT PRIMARY KEY, next_source TEXT NOT NULL)',
             );
+          }
+          if (oldVersion < 3) {
+            await db.execute("ALTER TABLE exposure ADD COLUMN source TEXT NOT NULL DEFAULT 'unknown'");
+            await db.execute('ALTER TABLE exposure ADD COLUMN shown_at_ms INTEGER NOT NULL DEFAULT 0');
+            // Old exposure keys may contain YouTube IDs or derived titles with
+            // no retrieval timestamp. This disposable display history cannot
+            // be aged reliably, so start it fresh without touching song pools.
+            await db.delete('exposure');
           }
         },
         onCreate: (db, _) async {
@@ -104,13 +117,18 @@ class RecommendationRotationStore {
           await db.execute(
             'CREATE TABLE exposure (category TEXT NOT NULL, item_id TEXT NOT NULL, '
             'song_key TEXT NOT NULL, shown_count INTEGER NOT NULL, '
-            'last_launch INTEGER NOT NULL, last_sequence INTEGER NOT NULL, '
+            "last_launch INTEGER NOT NULL, last_sequence INTEGER NOT NULL, "
+            "source TEXT NOT NULL, shown_at_ms INTEGER NOT NULL, "
             'PRIMARY KEY(category, item_id))',
           );
         },
       ),
     );
     try {
+      final cutoff = DateTime.now().toUtc().subtract(const Duration(days: 30))
+          .millisecondsSinceEpoch;
+      await db.delete('exposure', where: "source = 'online' AND shown_at_ms <= ?",
+        whereArgs: [cutoff]);
       final meta = await db.transaction((txn) async {
         final rows = await txn.query('exposure_meta', where: 'id = 1');
         final launch = (rows.single['launch'] as int) + 1;
@@ -136,6 +154,9 @@ class RecommendationRotationStore {
             row['shown_count'] as int,
             row['last_launch'] as int,
             row['last_sequence'] as int,
+            row['source'] == 'online'
+                ? RecommendationSource.online : RecommendationSource.songbook,
+            row['shown_at_ms'] as int,
           ),
       };
       return RecommendationRotationStore._(
@@ -183,7 +204,8 @@ class RecommendationRotationStore {
 
   /// Selects at most five distinct songs synchronously, so the visible card
   /// never changes halfway through its appearance.
-  List<T> select<T>(String category, List<RecommendationOption<T>> source) {
+  List<T> select<T>(String category, List<RecommendationOption<T>> source,
+      {RecommendationSource recommendationSource = RecommendationSource.songbook}) {
     final seenIds = <String>{};
     final seenSongs = <String>{};
     final available = [
@@ -256,11 +278,14 @@ class RecommendationRotationStore {
       final key = _key(category, item.id);
       final exposure = _history.putIfAbsent(
         key,
-        () => _Exposure(category, item.id, item.songKey, 0, 0, 0),
+        () => _Exposure(category, item.id, item.songKey, 0, 0, 0,
+          recommendationSource, 0),
       );
       exposure.count++;
       exposure.launch = _launch;
       exposure.sequence = ++_sequence;
+      exposure.source = recommendationSource;
+      exposure.shownAtMs = DateTime.now().toUtc().millisecondsSinceEpoch;
       changed.add(
         _Exposure(
           category,
@@ -269,6 +294,8 @@ class RecommendationRotationStore {
           exposure.count,
           exposure.launch,
           exposure.sequence,
+          exposure.source,
+          exposure.shownAtMs,
         ),
       );
     }
@@ -284,6 +311,8 @@ class RecommendationRotationStore {
               'shown_count': item.count,
               'last_launch': item.launch,
               'last_sequence': item.sequence,
+              'source': item.source.name,
+              'shown_at_ms': item.shownAtMs,
             }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await txn.update('exposure_meta', {

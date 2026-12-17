@@ -2,6 +2,8 @@ package com.koke.tv
 
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -9,10 +11,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -62,7 +60,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -93,6 +90,8 @@ private fun formatSeconds(milliseconds: Long): String =
     String.format(Locale.US, "%.1f s", milliseconds / 1000.0)
 
 class MainActivity : ComponentActivity() {
+    var legalAccepted by mutableStateOf(false)
+        private set
     private lateinit var server: PairingServer
     private lateinit var youtubePlayer: YouTubeWebPlayer
     private val handler = Handler(Looper.getMainLooper())
@@ -108,6 +107,12 @@ class MainActivity : ComponentActivity() {
         private set
     var recoveryBusy by mutableStateOf(false)
         private set
+    internal var stagePanel by mutableStateOf(TvStageSurface.PLAYER)
+        private set
+    internal var stageMenuRequested by mutableStateOf(false)
+        private set
+    private var resumeAfterStagePanel = false
+    private var stagePanelPlaybackId: String? = null
     private val sessionWorker = Executors.newSingleThreadExecutor { job ->
         Thread(job, "koke-tv-session").apply { isDaemon = true }
     }
@@ -128,6 +133,8 @@ class MainActivity : ComponentActivity() {
                 playbackState = "error"
                 playbackError = "YouTube video did not start within 45 seconds. Check network or availability."
                 sourceStatus = "YouTube playback timed out"
+                closeStagePanel(resume = false)
+                youtubePlayer.stop()
                 publishV2PlayerEvent("error")
                 scheduleAutomaticRetry(playbackId)
             }
@@ -200,9 +207,38 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        legalAccepted = runCatching {
+            getSharedPreferences("koke_legal", MODE_PRIVATE)
+                .getString("accepted_version", null).let(::tvLegalAcceptedVersion)
+        }.getOrDefault(false)
+        if (legalAccepted) startKaraokeRuntime()
+        setContent {
+            if (legalAccepted) TvHome(this)
+            else TvLegalScreen(this, consentRequired = true, onClose = {})
+        }
+    }
+
+    private fun startKaraokeRuntime() {
         youtubePlayer = YouTubeWebPlayer(this, ::onYouTubeEvent)
         startPairingServer()
-        setContent { TvHome(this) }
+    }
+
+    fun acceptLegal(): Boolean {
+        if (legalAccepted) return true
+        if (!getSharedPreferences("koke_legal", MODE_PRIVATE).edit()
+                .putString("accepted_version", TV_LEGAL_VERSION).commit()) return false
+        startKaraokeRuntime()
+        legalAccepted = true
+        return true
+    }
+
+    fun openLegalUrl(url: String): Boolean {
+        if (url !in setOf("https://www.youtube.com/t/terms",
+                "https://www.google.com/policies/privacy")) return false
+        return runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            true
+        }.getOrDefault(false)
     }
 
     override fun onStart() {
@@ -230,6 +266,8 @@ class MainActivity : ComponentActivity() {
             context = this,
             v2PlaybackDriver = TvYouTubePlaybackDriver(
                 postToPlayerThread = { task -> handler.post { if (!isDestroyed) task() }; Unit },
+                verifyOnWorker = { task -> sessionWorker.execute(task) },
+                verifyBeforeEmbed = { videoId -> server.verifyVideoForEmbed(videoId) },
                 execute = ::executeV2PlayerAction,
                 failed = ::onV2DriverFailure,
             ),
@@ -262,6 +300,23 @@ class MainActivity : ComponentActivity() {
                     v2QrOffer = localServer.v2Invitation()
                     v2Code = localServer.v2ManualCode()
                     done(rotated)
+                }
+            }
+        }
+    }
+
+    fun revokeV2Member(participantId: String, done: (Boolean) -> Unit) {
+        val localServer = server
+        sessionWorker.execute {
+            val revoked = runCatching { localServer.revokeV2Member(participantId) }
+                .getOrDefault(false)
+            handler.post {
+                if (!isDestroyed && server === localServer) {
+                    v2MemberIds = localServer.v2Members()
+                        .filter { !it.revoked && it.expiresAtMs > System.currentTimeMillis() }
+                        .map { it.participantId }
+                    v2ConnectedIds = localServer.v2ConnectedParticipantIds()
+                    done(revoked)
                 }
             }
         }
@@ -316,6 +371,40 @@ class MainActivity : ComponentActivity() {
         return true to "stopped"
     }
 
+    /** Wait for the IFrame's paused event before replacing it with the TV queue. */
+    fun openStageQueue() {
+        if (stagePanel != TvStageSurface.PLAYER || stageMenuRequested) return
+        stagePanelPlaybackId = currentPlaybackId
+        resumeAfterStagePanel = playbackState in setOf("playing", "buffering", "loading")
+        if (resumeAfterStagePanel) {
+            stageMenuRequested = true
+            youtubePlayer.pause()
+        } else {
+            youtubePlayer.pause()
+            youtubePlayer.onPause()
+            stagePanel = TvStageSurface.QUEUE
+        }
+    }
+
+    fun showStageLegal() {
+        if (stagePanel == TvStageSurface.QUEUE) stagePanel = TvStageSurface.LEGAL
+    }
+
+    fun closeStagePanel(resume: Boolean = true) {
+        val shouldResume = resume && resumeAfterStagePanel &&
+            stagePanelPlaybackId == currentPlaybackId &&
+            (stageMenuRequested ||
+                (stagePanel != TvStageSurface.PLAYER && playbackState == "paused"))
+        if (stagePanel != TvStageSurface.PLAYER) youtubePlayer.onResume()
+        stageMenuRequested = false
+        stagePanel = TvStageSurface.PLAYER
+        stagePanelPlaybackId = null
+        resumeAfterStagePanel = false
+        if (shouldResume) youtubePlayer.play()
+    }
+
+    fun stopPlayerForRecovery() { youtubePlayer.stop() }
+
     private fun loadYouTube(videoId: String, playbackId: String?,
                             force: Boolean = false): Pair<Boolean, String> {
         if (!Regex("^[A-Za-z0-9_-]{11}$").matches(videoId)) return false to "invalid_video_id"
@@ -351,6 +440,8 @@ class MainActivity : ComponentActivity() {
             active?.current?.videoId != videoId) {
             return false to "stale_player_command"
         }
+        if (action in setOf("load", "cue", "play", "pause", "seek", "replay", "stop"))
+            closeStagePanel(resume = false)
         val result = when (action) {
             "load" -> {
                 if (videoId == null || playbackId == null) false to "missing_playback_identity"
@@ -412,6 +503,13 @@ class MainActivity : ComponentActivity() {
         if (!::server.isInitialized || !server.isV2PlaybackAuthority()) return
         val snapshot = server.v2PlaybackSnapshot()
         if (playbackId != null && snapshot?.playbackId != playbackId) return
+        youtubePlayer.stop()
+        closeStagePanel(resume = false)
+        if (reason == "video_not_eligible_on_tv") {
+            cancelYouTubeLoadTimeout()
+            cancelAutomaticRetry()
+            youtubeVideoId = null
+        }
         if (playbackId != null) currentPlaybackId = playbackId
         playbackState = "error"
         playbackError = "TV player action failed: ${reason.take(80)}"
@@ -502,6 +600,20 @@ class MainActivity : ComponentActivity() {
                     playbackState = "interrupted"
                     sourceStatus = "Recovered video cued; press Play to resume"
                 }
+                if (stageMenuRequested) {
+                    when (playbackState) {
+                        "playing" -> youtubePlayer.pause()
+                        "paused" -> {
+                            stageMenuRequested = false
+                            youtubePlayer.onPause()
+                            stagePanel = TvStageSurface.QUEUE
+                        }
+                        "error", "ended" -> closeStagePanel(resume = false)
+                    }
+                } else if (stagePanel != TvStageSurface.PLAYER && playbackState == "playing") {
+                    // A Phone or native player action must never keep playing behind a panel.
+                    closeStagePanel(resume = false)
+                }
             }
             "time" -> {
                 if (parts.size != 3 || parts[2] != youtubeVideoId) return
@@ -543,9 +655,11 @@ class MainActivity : ComponentActivity() {
                     "api_unavailable" -> "YouTube IFrame API could not load. Check network."
                     else -> "YouTube player error: ${parts[0]}"
                 }
+                youtubePlayer.stop()
             }
         }
         if (::server.isInitialized && server.isV2PlaybackAuthority()) {
+            if (playbackState == "error") closeStagePanel(resume = false)
             val measured = TvV2YouTubeEventMapper.status(event, youtubeVideoId, playbackState)
             if (measured != null) publishV2PlayerEvent(measured)
             // Only YouTube's explicit video-specific codes may consume the next song.
@@ -568,7 +682,7 @@ class MainActivity : ComponentActivity() {
         cancelAutomaticRetry()
         serverRetry.dispose()
         if (::server.isInitialized) runCatching { server.shutdownV2() }
-        youtubePlayer.destroy()
+        if (::youtubePlayer.isInitialized) youtubePlayer.destroy()
         super.onDestroy()
     }
 
@@ -590,36 +704,59 @@ class MainActivity : ComponentActivity() {
 private fun TvHome(activity: MainActivity) {
     var notice by remember { mutableStateOf<String?>(null) }
     var phonesPanel by remember { mutableStateOf(false) }
+    var revokeTarget by remember { mutableStateOf<TvManagedPhone?>(null) }
+    var revokeBusy by remember { mutableStateOf(false) }
     var queuePanel by remember { mutableStateOf(false) }
+    var legalPanel by remember { mutableStateOf(false) }
     var sessionBusy by remember { mutableStateOf(false) }
     val phonesFocus = remember { FocusRequester() }
-    val focusers = remember { List(14) { FocusRequester() } }
+    val focusers = remember { List(15) { FocusRequester() } }
     var focusedIndex by remember { mutableIntStateOf(0) }
-    BackHandler(enabled = phonesPanel || queuePanel || notice != null) {
+    val onStage = activity.youtubeVideoId != null ||
+        stageRecoveryAvailable(activity.v2StageSnapshot)
+    BackHandler(enabled = legalPanel || phonesPanel || queuePanel || activity.stageMenuRequested ||
+        activity.stagePanel != TvStageSurface.PLAYER || revokeTarget != null || notice != null) {
         when {
+            legalPanel -> legalPanel = false
+            activity.stageMenuRequested || activity.stagePanel != TvStageSurface.PLAYER ->
+                activity.closeStagePanel()
             queuePanel -> queuePanel = false
+            revokeTarget != null -> { if (!revokeBusy) revokeTarget = null }
             phonesPanel -> phonesPanel = false
             else -> notice = null
         }
     }
-    LaunchedEffect(activity.youtubeVideoId) {
-        if (activity.youtubeVideoId == null) focusers[10].requestFocus()
-        else activity.focusYouTube()
+    LaunchedEffect(onStage, legalPanel) {
+        if (onStage) {
+            // Dialogs and notices from Join must never cover an active player.
+            legalPanel = false
+            notice = null
+            phonesPanel = false
+            revokeTarget = null
+            queuePanel = false
+            if (activity.stagePanel == TvStageSurface.PLAYER &&
+                !stageRecoveryAvailable(activity.v2StageSnapshot)) activity.focusYouTube()
+        } else {
+            activity.closeStagePanel(resume = false)
+            if (!legalPanel) focusers[10].requestFocus()
+        }
     }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Menu &&
-            !phonesPanel && !queuePanel) {
-            queuePanel = true
+            !phonesPanel && !queuePanel && !legalPanel) {
+            if (onStage) activity.openStageQueue() else queuePanel = true
             true
         } else if (activity.youtubeVideoId == null && !phonesPanel && !queuePanel &&
             it.type == KeyEventType.KeyDown && it.key == Key.Tab) {
-            val order = listOfNotNull(10, 12, 13, if (activity.v2CanReopen) 11 else null)
+            val order = listOfNotNull(10, 12, 13, 14, if (activity.v2CanReopen) 11 else null)
             val next = order[(order.indexOf(focusedIndex) + 1).mod(order.size)]
             focusers[next].requestFocus()
             true
         } else false
-    }.background(Navy)) {
-        if (activity.youtubeVideoId == null) {
+    }.background(if (onStage) Color.Black else Navy)) {
+        if (legalPanel) {
+            TvLegalScreen(activity, consentRequired = false, onClose = { legalPanel = false })
+        } else if (!onStage) {
             JoinSharedSessionContent(activity, focusers, { focusedIndex = it },
                 canReopen = activity.v2CanReopen && !sessionBusy,
                 onReopen = {
@@ -642,23 +779,34 @@ private fun TvHome(activity: MainActivity) {
                     }
                 },
                 onConnectedPhones = { phonesPanel = true },
-                onQueueInfo = { queuePanel = true })
+                onQueueInfo = { queuePanel = true },
+                onLegalInfo = { legalPanel = true })
         } else {
-            TvStageMode(activity)
+            when (tvStageSurface(activity.stagePanel, activity.v2StageSnapshot)) {
+                TvStageSurface.PLAYER, TvStageSurface.RECOVERY -> TvStageMode(activity)
+                TvStageSurface.QUEUE -> {
+                    Box(Modifier.fillMaxSize().background(Color.Black))
+                    TvQueueWaitingDialog(activity, onDismiss = { activity.closeStagePanel() },
+                        onLegal = { activity.showStageLegal() })
+                }
+                TvStageSurface.LEGAL -> TvLegalScreen(activity, consentRequired = false,
+                    onClose = { activity.closeStagePanel() })
+            }
         }
-        notice?.let {
+        if (!onStage) notice?.let {
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
                 .clip(RoundedCornerShape(12.dp)).background(Color(0xFF284469))
                 .padding(horizontal = 22.dp, vertical = 12.dp)) {
                 Label("$it  •  Press Back to dismiss", 14, Color.White)
             }
         }
-        if (queuePanel) {
-            TvQueueWaitingDialog(activity, onDismiss = { queuePanel = false })
+        if (queuePanel && !legalPanel && !onStage) {
+            TvQueueWaitingDialog(activity, onDismiss = { queuePanel = false },
+                onLegal = { queuePanel = false; legalPanel = true })
         }
-        if (phonesPanel) {
+        if (!onStage && phonesPanel) {
             val phones = tvManagePhonesPresentation(activity.v2MemberIds, activity.v2ConnectedIds)
-            Dialog(onDismissRequest = { phonesPanel = false }) {
+            Dialog(onDismissRequest = { if (!revokeBusy && revokeTarget == null) phonesPanel = false }) {
                 LaunchedEffect(Unit) { phonesFocus.requestFocus() }
                 BoxWithConstraints {
                     Column(Modifier.width(minOf(500.dp, maxWidth))
@@ -667,6 +815,8 @@ private fun TvHome(activity: MainActivity) {
                         .border(1.dp, Color(0xFF345273), RoundedCornerShape(16.dp))
                         .padding(20.dp)) {
                         Label("MANAGE PHONES", 20, Color.White, FontWeight.Bold)
+                        Label("${phones.pairedCount} registered phone${if (phones.pairedCount == 1) "" else "s"}",
+                            12, Muted)
                         Spacer(Modifier.height(10.dp))
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF30455E)))
                         Spacer(Modifier.height(12.dp))
@@ -679,11 +829,17 @@ private fun TvHome(activity: MainActivity) {
                                 Label("No phones have joined this session yet.", 13, Muted)
                             }
                             phones.devices.forEachIndexed { index, phone ->
+                                val revokeFocus = remember(phone.id) { FocusRequester() }
                                 Row(Modifier.fillMaxWidth().height(47.dp).padding(horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Label(phone.name, 15, Color.White, FontWeight.Bold)
                                     Spacer(Modifier.weight(1f))
-                                    if (!phone.connected) Label("Offline", 11, Muted)
+                                    Label(if (phone.connected) "Online" else "Offline", 11, Muted)
+                                    Spacer(Modifier.width(12.dp))
+                                    TvJoinAction("REVOKE", false, Modifier.width(92.dp).height(34.dp),
+                                        revokeFocus, {}, destructive = true, textSize = 11) {
+                                        if (!revokeBusy) revokeTarget = phone
+                                    }
                                 }
                                 if (index < phones.devices.lastIndex) {
                                     Box(Modifier.fillMaxWidth().height(1.dp)
@@ -693,7 +849,39 @@ private fun TvHome(activity: MainActivity) {
                         }
                         Spacer(Modifier.height(12.dp))
                         TvJoinAction("CLOSE", false, Modifier.fillMaxWidth().height(40.dp),
-                            phonesFocus, {}) { phonesPanel = false }
+                            phonesFocus, {}) { if (!revokeBusy) phonesPanel = false }
+                    }
+                }
+            }
+            revokeTarget?.let { phone ->
+                Dialog(onDismissRequest = { if (!revokeBusy) revokeTarget = null }) {
+                    val cancelFocus = remember(phone.id) { FocusRequester() }
+                    val confirmFocus = remember(phone.id) { FocusRequester() }
+                    LaunchedEffect(phone.id) { cancelFocus.requestFocus() }
+                    Column(Modifier.width(440.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF142A49))
+                        .border(1.dp, Color(0xFF345273), RoundedCornerShape(16.dp))
+                        .padding(20.dp)) {
+                        Label("Remove ${phone.name}?", 20, Color.White, FontWeight.Bold)
+                        Spacer(Modifier.height(12.dp))
+                        Label("This phone will lose access to the current karaoke session and must scan the TV QR code again to reconnect.",
+                            14, Muted)
+                        Spacer(Modifier.height(20.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TvJoinAction("CANCEL", false, Modifier.weight(1f).height(42.dp),
+                                cancelFocus, {}) { if (!revokeBusy) revokeTarget = null }
+                            TvJoinAction("REVOKE", false, Modifier.weight(1f).height(42.dp),
+                                confirmFocus, {}, destructive = true) {
+                                if (!revokeBusy) {
+                                    revokeBusy = true
+                                    activity.revokeV2Member(phone.id) { success ->
+                                        revokeBusy = false
+                                        revokeTarget = null
+                                        if (!success) notice = "Unable to remove phone"
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -701,7 +889,8 @@ private fun TvHome(activity: MainActivity) {
     }
 }
 @Composable
-private fun TvQueueWaitingDialog(activity: MainActivity, onDismiss: () -> Unit) {
+private fun TvQueueWaitingDialog(activity: MainActivity, onDismiss: () -> Unit,
+    onLegal: () -> Unit) {
     val rows = tvQueueWaitingRows(activity.v2UpcomingSongs, activity.v2StageSnapshot,
         activity.v2History)
     val current = activity.v2StageSnapshot
@@ -744,8 +933,7 @@ private fun TvQueueWaitingDialog(activity: MainActivity, onDismiss: () -> Unit) 
                                     overflow = TextOverflow.Ellipsis,
                                     style = TextStyle(color = Color.White, fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold))
-                                row.artist?.let { Label(it, 11, Muted) }
-                                row.singer?.let { Label("Singing: $it", 11, Muted) }
+                                (row.artist ?: row.singer)?.let { Label(it, 11, Muted) }
                             }
                             Spacer(Modifier.width(8.dp))
                             BasicText(row.waitLabel, modifier = Modifier.width(126.dp), maxLines = 2,
@@ -754,6 +942,9 @@ private fun TvQueueWaitingDialog(activity: MainActivity, onDismiss: () -> Unit) 
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+                TvJoinAction("PRIVACY & LEGAL", false, Modifier.fillMaxWidth().height(40.dp),
+                    remember { FocusRequester() }, {}, onClick = onLegal)
+                Spacer(Modifier.height(8.dp))
                 TvJoinAction("CLOSE", false, Modifier.fillMaxWidth().height(40.dp),
                     closeFocus, {}, onClick = onDismiss)
             }
@@ -763,39 +954,22 @@ private fun TvQueueWaitingDialog(activity: MainActivity, onDismiss: () -> Unit) 
 
 @Composable
 private fun TvStageMode(activity: MainActivity) {
-    val upcoming = activity.v2UpcomingSongs
     val playback = activity.v2StageSnapshot
-    val singerLabel = stageSingerLabel(playback)
     val recoveryAvailable = stageRecoveryAvailable(playback)
     val retryFocus = remember { FocusRequester() }
     LaunchedEffect(recoveryAvailable, activity.automaticRetryPending) {
-        if (recoveryAvailable && !activity.automaticRetryPending) retryFocus.requestFocus()
-    }
-    val queueRows = stageQueueRows(upcoming)
-    val queueChange = stageQueueChangeKey(activity.currentPlaybackId, upcoming)
-    var showQueue by remember { mutableStateOf(false) }
-    LaunchedEffect(queueChange) {
-        showQueue = queueRows.isNotEmpty()
-        if (showQueue) {
-            delay(6_000)
-            showQueue = false
+        if (recoveryAvailable) {
+            activity.stopPlayerForRecovery()
+            if (!activity.automaticRetryPending) retryFocus.requestFocus()
         }
     }
-    val slidePastEdge = with(LocalDensity.current) { 24.dp.roundToPx() }
-    val enterEasing = CubicBezierEasing(.165f, .84f, .44f, 1f)
-    val exitEasing = CubicBezierEasing(.55f, .055f, .675f, .19f)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Navy), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black),
+        contentAlignment = Alignment.Center) {
         val frame = fittedStageFrame(maxWidth.value, maxHeight.value)
         Box(Modifier.width(frame.width.dp).height(frame.height.dp)) {
-            AndroidView(factory = { activity.youtubeView() }, modifier = Modifier.fillMaxSize())
-            if (singerLabel != null) {
-                Box(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 18.dp)
-                    .clip(RoundedCornerShape(9.dp)).background(Panel.copy(alpha = .76f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Label(singerLabel, 12, Cyan, FontWeight.SemiBold)
-                }
-            }
-            if (recoveryAvailable) {
+            if (!recoveryAvailable) {
+                AndroidView(factory = { activity.youtubeView() }, modifier = Modifier.fillMaxSize())
+            } else {
                 Column(Modifier.align(Alignment.Center)
                     .width(minOf(360f, frame.width * .58f).dp)
                     .clip(RoundedCornerShape(14.dp)).background(Navy.copy(alpha = .94f))
@@ -820,49 +994,6 @@ private fun TvStageMode(activity: MainActivity) {
                     }
                 }
             }
-            if (queueRows.isNotEmpty()) {
-                AnimatedVisibility(
-                    visible = showQueue,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 18.dp),
-                    enter = slideInHorizontally(
-                        animationSpec = tween(700, easing = enterEasing),
-                        initialOffsetX = { it + slidePastEdge }),
-                    exit = slideOutHorizontally(
-                        animationSpec = tween(550, easing = exitEasing),
-                        targetOffsetX = { it + slidePastEdge }),
-                ) {
-                Column(Modifier
-                    .width(minOf(290f, frame.width * .42f).dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Panel.copy(alpha = .50f))
-                    .border(1.dp, Cyan.copy(alpha = .18f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Label("UP NEXT", 12, Cyan, FontWeight.Bold)
-                    Spacer(Modifier.height(12.dp))
-                    queueRows.forEachIndexed { index, song ->
-                        if (index > 0) Spacer(Modifier.height(14.dp))
-                        Row(verticalAlignment = Alignment.Top) {
-                            Box(Modifier.width(38.dp)) {
-                                Label(if (index == 0) "NEXT" else "%02d".format(index + 1),
-                                    10, if (index == 0) Cyan.copy(alpha = .80f) else Muted, FontWeight.Bold)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                BasicText(song.title, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                                    style = TextStyle(color = Color.White, fontSize = 12.sp,
-                                        lineHeight = 17.sp, fontWeight = FontWeight.SemiBold))
-                                if (song.artist != null) {
-                                    Spacer(Modifier.height(4.dp))
-                                    BasicText(song.artist, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = TextStyle(color = Muted, fontSize = 10.sp))
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-            }
         }
     }
 }
@@ -873,6 +1004,7 @@ private fun JoinSharedSessionContent(
     canReopen: Boolean, onReopen: () -> Unit, onNewInvitation: () -> Unit,
     onConnectedPhones: () -> Unit,
     onQueueInfo: () -> Unit,
+    onLegalInfo: () -> Unit,
 ) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(activity.v2QrOffer) {
@@ -979,6 +1111,9 @@ private fun JoinSharedSessionContent(
                         13, Color(0xFFAABBD0))
                 }
                 Spacer(Modifier.weight(1f))
+                TvQueueInfoTrigger("PRIVACY & LEGAL", focusers[14],
+                    { onFocused(14) }, onLegalInfo)
+                Spacer(Modifier.width(12.dp))
                 TvQueueInfoTrigger("UP NEXT · ${ui.upNextCount}", focusers[13],
                     { onFocused(13) }, onQueueInfo)
             }
@@ -1141,4 +1276,93 @@ private fun Tile(title: String, subtitle: String, accent: Color, modifier: Modif
 @Composable
 private fun Label(value: String, size: Int, color: Color, weight: FontWeight = FontWeight.Normal) {
     BasicText(value, style = TextStyle(color = color, fontSize = size.sp, fontWeight = weight))
+}
+
+@Composable
+private fun TvLegalScreen(activity: MainActivity, consentRequired: Boolean, onClose: () -> Unit) {
+    val privacy = remember(activity) { runCatching {
+        activity.assets.open("privacy.md").bufferedReader().use { it.readText() }
+    }.getOrNull() }
+    val terms = remember(activity) { runCatching {
+        activity.assets.open("terms.md").bufferedReader().use { it.readText() }
+    }.getOrNull() }
+    var showTerms by remember { mutableStateOf(false) }
+    var agreed by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var documentFocused by remember { mutableStateOf(false) }
+    val policyFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { policyFocus.requestFocus() }
+    fun readable(value: String): String = value
+        .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
+        .replace(Regex("(?m)^#+\\s*"), "")
+        .replace("**", "")
+
+    Box(Modifier.fillMaxSize().background(Navy).padding(26.dp)) {
+        Column(Modifier.fillMaxSize()) {
+            Label(if (consentRequired) "BEFORE USING K-OKE" else "PRIVACY & LEGAL",
+                26, Color.White, FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Label("Read the policies below. Version $TV_LEGAL_VERSION", 15, Muted)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(Modifier.width(270.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TvJoinAction("PRIVACY POLICY", false, Modifier.fillMaxWidth().height(43.dp),
+                        policyFocus, {}) { showTerms = false }
+                    TvJoinAction("TERMS OF USE", false, Modifier.fillMaxWidth().height(43.dp),
+                        remember { FocusRequester() }, {}) { showTerms = true }
+                    TvJoinAction("YOUTUBE TERMS", false, Modifier.fillMaxWidth().height(43.dp),
+                        remember { FocusRequester() }, {}) {
+                        if (!activity.openLegalUrl("https://www.youtube.com/t/terms"))
+                            error = "No browser is available on this TV."
+                    }
+                    TvJoinAction("GOOGLE PRIVACY POLICY", false,
+                        Modifier.fillMaxWidth().height(43.dp), remember { FocusRequester() }, {}) {
+                        if (!activity.openLegalUrl("https://www.google.com/policies/privacy"))
+                            error = "No browser is available on this TV."
+                    }
+                    if (consentRequired) {
+                        TvJoinAction(if (agreed) "☑ I AGREE" else "☐ I AGREE", false,
+                            Modifier.fillMaxWidth().height(43.dp), remember { FocusRequester() }, {}) {
+                            agreed = !agreed
+                        }
+                        TvJoinAction("AGREE & CONTINUE", false,
+                            Modifier.fillMaxWidth().height(43.dp), remember { FocusRequester() }, {}) {
+                            if (tvLegalCanContinue(agreed, privacy != null, terms != null) &&
+                                !activity.acceptLegal())
+                                error = "Unable to save agreement. Try again."
+                        }
+                        TvJoinAction("DECLINE & EXIT", false,
+                            Modifier.fillMaxWidth().height(43.dp), remember { FocusRequester() }, {}) {
+                            activity.finish()
+                        }
+                    } else {
+                        TvJoinAction("CLOSE", false, Modifier.fillMaxWidth().height(43.dp),
+                            remember { FocusRequester() }, {}, onClick = onClose)
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()
+                    .clip(RoundedCornerShape(12.dp)).background(Panel)
+                    .border(if (documentFocused) 3.dp else 1.dp,
+                        if (documentFocused) Cyan else Color(0xFF345273), RoundedCornerShape(12.dp))
+                    .onFocusChanged { documentFocused = it.isFocused }
+                    .focusable()
+                    .verticalScroll(rememberScrollState()).padding(18.dp)) {
+                    val text = if (showTerms) terms else privacy
+                    Label(if (showTerms) "TERMS OF USE" else "PRIVACY POLICY",
+                        19, Cyan, FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    BasicText(if (text == null) "Policy text is unavailable. Agreement is blocked."
+                        else readable(text),
+                        style = TextStyle(color = Color.White, fontSize = 14.sp,
+                            lineHeight = 20.sp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Label("Data deletion: use Manage Phones to revoke a phone. TV queue/history may remain; an offline TV cannot confirm remote deletion. Removing K-OKE data does not delete YouTube data.",
+                12, Muted)
+            error?.let { Spacer(Modifier.height(6.dp)); Label(it, 13, Destructive) }
+        }
+    }
 }

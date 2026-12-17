@@ -275,6 +275,18 @@ internal class V2SessionHub(
                     .put("tv_id", tvId)))
             return
         }
+        // A revoked offline member can only learn this from its original TV.
+        // The phone verifies this response over its saved certificate-pinned WSS socket.
+        if (session != null && participant != null && joining?.members()?.any {
+                it.sessionId == session && it.participantId == participant && it.revoked
+            } == true) {
+            send(socket, v2Message(V2MessageType.PARTICIPANT_REVOKED,
+                UUID.randomUUID().toString(), session, participant,
+                ++eventSequence, 0, JSONObject()
+                    .put("request_message_id", message.messageId).put("tv_id", tvId)
+                    .put("participant_id", participant)))
+            return
+        }
         if (session == null || participant == null || peer.participantId != null ||
             peers.values.count { it.challenge != null } >= 16 && peer.challenge == null ||
             validCredential(session, participant) == null) {
@@ -560,12 +572,18 @@ internal class V2SessionHub(
         if (!authority.revoke(session, participant)) return false
         val socket = online[session to participant]
         if (socket != null) {
+            send(socket, v2Message(V2MessageType.PARTICIPANT_REVOKED,
+                UUID.randomUUID().toString(), session, participant,
+                ++eventSequence, 0, JSONObject().put("tv_id", tvId)
+                    .put("participant_id", participant)))
             disconnect(socket, V2MessageType.PARTICIPANT_REVOKED)
             close(socket, 1008, "Credential revoked")
         } else {
             broadcast(V2MessageType.PARTICIPANT_REVOKED, session,
                 JSONObject().put("participant_id", participant))
         }
+        replay.remove(session to participant)
+        pendingAdds.remove(session to participant)
         return true
     }
 

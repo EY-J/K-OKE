@@ -22,6 +22,10 @@ class _Store implements MyLibraryAccess {
   @override
   Future<List<SharedPlayedSong>> cachedTvHistory(String tvId, String sessionId) async => [];
   @override
+  Future<Set<String>> hiddenTvHistory(String tvId, String sessionId) async => {};
+  @override
+  Future<void> hideTvHistory(String tvId, String sessionId, String playbackId) async {}
+  @override
   Future<List<LibraryFavorite>> favorites() async => [];
   @override
   Future<void> removeFavorite(String key) async {}
@@ -36,6 +40,23 @@ SharedPlayedSong _song(String id) => SharedPlayedSong(
 Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 30));
 
 void main() {
+  test('deletion drain waits for an active write and cancels queued writes', () async {
+    final store = _Store()..holdFirst = Completer<void>();
+    final writer = HistoryCacheWriter(() async => store);
+    writer.submit('tv', 'session', 1, [_song('first')]);
+    await Future<void>.delayed(Duration.zero);
+    writer.submit('tv', 'session', 2, [_song('queued')]);
+    var drained = false;
+    final waiting = writer.stopAndDrain().then((_) => drained = true);
+    await Future<void>.delayed(Duration.zero);
+    expect(drained, isFalse);
+    store.holdFirst!.complete();
+    await waiting;
+    expect(store.writes, ['tv/session/first']);
+    writer.submit('tv', 'session', 3, [_song('late')]);
+    await _settle();
+    expect(store.writes, ['tv/session/first']);
+  });
   test('successful write is marked saved and identical revision is not repeated', () async {
     final store = _Store();
     final writer = HistoryCacheWriter(() async => store);

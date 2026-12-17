@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import 'discovery_classifications.dart';
 import 'trending_songs.dart';
 import 'youtube_search_api.dart';
+import 'youtube_api_usage.dart';
 
 const categoryCacheLifetime = Duration(hours: 72);
 const dailyDiscoverySearchLimit = 6;
@@ -32,6 +33,7 @@ abstract class DynamicDiscoveryAccess {
   Future<CategoryRecommendations> load(DiscoveryCategory category);
   Future<List<TrendingSong>> cached(DiscoveryCategory category) async =>
       const [];
+  Future<DateTime?> cachedUpdatedAt(DiscoveryCategory category) async => null;
   Future<void> close();
 }
 
@@ -51,6 +53,7 @@ class DynamicDiscoveryStore {
       selectedPath,
       options: OpenDatabaseOptions(
         version: 2,
+        onConfigure: (db) async => db.execute('PRAGMA secure_delete = ON'),
         onUpgrade: (db, oldVersion, _) async {
           if (oldVersion < 2) {
             await db.execute(
@@ -75,6 +78,12 @@ class DynamicDiscoveryStore {
           );
         },
       ),
+    );
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    await db.delete(
+      'category_pool',
+      where: 'updated_ms <= ? OR updated_ms > ?',
+      whereArgs: [nowMs - trendingMaximumRetention.inMilliseconds, nowMs],
     );
     return DynamicDiscoveryStore._(db);
   }
@@ -176,6 +185,13 @@ class DynamicDiscoveryStore {
   /// Reserve before network use so concurrent category loads cannot exceed the cap.
   Future<bool> reserveSearch(DateTime now, {String? category}) =>
       db.transaction((txn) async {
+        final pauses = await txn.rawQuery(
+          'SELECT MAX(pause_until_ms) AS until_ms FROM discovery_budget',
+        );
+        if (now.millisecondsSinceEpoch <
+            ((pauses.single['until_ms'] as int?) ?? 0)) {
+          return false;
+        }
         final day = _dayKey(now);
         final rows = await txn.query(
           'discovery_budget',
@@ -224,7 +240,9 @@ class DynamicDiscoveryRepository implements DynamicDiscoveryAccess {
     TrendingFetch? fetch,
     DateTime Function()? clock,
   }) : _identity = androidIdentity ?? installedAndroidIdentity,
-       _fetch = fetch ?? fetchYouTubeMetadata,
+       _fetch = fetch ?? ((uri, identity) => fetchYouTubeMetadata(
+         uri, identity, source: YouTubeRequestSource.discover,
+       )),
        _clock = clock ?? DateTime.now;
 
   final DynamicDiscoveryStore store;
@@ -246,13 +264,19 @@ class DynamicDiscoveryRepository implements DynamicDiscoveryAccess {
       (await store.read(category.name, _clock()))?.songs ?? const [];
 
   @override
-  Future<CategoryRecommendations> load(DiscoveryCategory category) =>
-      _pending.putIfAbsent(
-        category.name,
-        () => _load(category).whenComplete(() {
-          _pending.remove(category.name);
-        }),
-      );
+  Future<DateTime?> cachedUpdatedAt(DiscoveryCategory category) async =>
+      (await store.read(category.name, _clock()))?.updatedAt;
+
+  @override
+  Future<CategoryRecommendations> load(DiscoveryCategory category) {
+    if (_pending.containsKey(category.name)) {
+      YouTubeApiUsage.instance.recordDeduplicated(YouTubeRequestSource.discover);
+      return _pending[category.name]!;
+    }
+    return _pending[category.name] = _load(category).whenComplete(() {
+      _pending.remove(category.name);
+    });
+  }
 
   Future<CategoryRecommendations> _load(DiscoveryCategory category) async {
     final phrase = categoryDiscoveryQueries[category.name];
@@ -261,13 +285,17 @@ class DynamicDiscoveryRepository implements DynamicDiscoveryAccess {
     final cached = await store.read(category.name, now);
     if (cached != null &&
         now.difference(cached.updatedAt!) < categoryCacheLifetime) {
+      YouTubeApiUsage.instance.recordCacheHit(YouTubeRequestSource.discover);
       return CategoryRecommendations(cached.songs);
     }
+    YouTubeApiUsage.instance.recordCacheMiss(YouTubeRequestSource.discover);
     final fallback = CategoryRecommendations(
       cached?.songs ?? const [],
       unavailable: true,
     );
     if (apiKey.trim().isEmpty ||
+        YouTubeApiUsage.instance.isBlocked(YouTubeRequestKind.search) ||
+        YouTubeApiUsage.instance.isBlocked(YouTubeRequestKind.videos) ||
         (_lastFailure[category.name] != null &&
             now.difference(_lastFailure[category.name]!) < _failureRetry)) {
       return fallback;
@@ -337,11 +365,10 @@ class DynamicDiscoveryRepository implements DynamicDiscoveryAccess {
       return CategoryRecommendations(songs);
     } on YouTubeSearchException catch (error) {
       _lastFailure[category.name] = now;
-      if (error.kind == YouTubeSearchFailure.quotaExceeded) {
-        final utc = now.toUtc();
+      if (error.kind == YouTubeSearchFailure.dailyQuotaExceeded) {
         await store.pauseUntil(
           now,
-          DateTime.utc(utc.year, utc.month, utc.day + 1),
+          nextPacificMidnightUtc(now),
         );
       }
       return fallback;

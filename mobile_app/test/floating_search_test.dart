@@ -217,15 +217,70 @@ void main() {
     checkedAt: DateTime.utc(2026, 1, 1),
   );
 
-  testWidgets('pending karaoke search shows placeholders then real results', (tester) async {
+  testWidgets(
+    'Add to Queue shows song before artist without changing video data',
+    (tester) async {
+      final session = _Session(true);
+      final search = _Search()
+        ..response = [
+          LiveKaraokeResult(
+            videoId: 'aS2mCY0o12k',
+            title: 'Europe - The Final Countdown KARAOKE',
+            description: 'Karaoke backing track',
+            channelTitle: 'Provider',
+            searchQuery: 'Europe The Final Countdown karaoke',
+            checkedAt: DateTime.utc(2026, 1, 1),
+          ),
+        ];
+      addTearDown(session.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: KokeThemes.dark,
+          home: HomeScreen(sharedSession: session, searchAccess: search),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('home_search_bar')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('floating_search_field')),
+        'Europe The Final Countdown karaoke',
+      );
+      await tester.tap(find.byKey(const Key('floating_search_icon')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Add to queue'));
+      await tester.pumpAndSettle();
+      expect(find.text('The Final Countdown'), findsOneWidget);
+      expect(find.text('Europe'), findsOneWidget);
+      expect(find.text('Song: Europe'), findsNothing);
+      await tester.tap(find.text('CANCEL'));
+      await tester.pumpAndSettle();
+      expect(session.added, isEmpty);
+      expect(
+        search.response.single.title,
+        'Europe - The Final Countdown KARAOKE',
+      );
+      expect(search.response.single.videoId, 'aS2mCY0o12k');
+    },
+  );
+
+  testWidgets('pending karaoke search shows placeholders then real results', (
+    tester,
+  ) async {
     final session = _Session(false);
     final search = _Search()..pending = Completer<List<LiveKaraokeResult>>();
     addTearDown(session.dispose);
-    await tester.pumpWidget(MaterialApp(theme: KokeThemes.dark, home: HomeScreen(
-      sharedSession: session, searchAccess: search)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KokeThemes.dark,
+        home: HomeScreen(sharedSession: session, searchAccess: search),
+      ),
+    );
     await tester.tap(find.byKey(const Key('home_search_bar')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('floating_search_field')), 'Zombie');
+    await tester.enterText(
+      find.byKey(const Key('floating_search_field')),
+      'Zombie',
+    );
     await tester.tap(find.byKey(const Key('floating_search_icon')));
     await tester.pump();
     expect(find.byType(KokeSkeletonRows), findsWidgets);
@@ -234,10 +289,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('koke_skeleton_search_row')), findsNothing);
     expect(find.text(result().title), findsOneWidget);
-    expect(tester.getSize(find.byKey(const Key('search-favorite-aS2mCY0o12k'))).width,
-      greaterThanOrEqualTo(48));
-    expect(tester.getSize(find.widgetWithText(TextButton, 'Add to queue')).height,
-      greaterThanOrEqualTo(48));
+    expect(
+      tester
+          .getSize(find.byKey(const Key('search-favorite-aS2mCY0o12k')))
+          .width,
+      greaterThanOrEqualTo(48),
+    );
+    expect(
+      tester.getSize(find.widgetWithText(TextButton, 'Add to queue')).height,
+      greaterThanOrEqualTo(48),
+    );
   });
 
   testWidgets(

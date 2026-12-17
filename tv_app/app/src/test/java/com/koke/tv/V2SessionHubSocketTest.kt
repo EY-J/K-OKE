@@ -20,6 +20,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.SelectionKey
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -64,6 +65,7 @@ class V2SessionHubSocketTest {
         val started = CountDownLatch(1)
         val connections = CopyOnWriteArrayList<WebSocket>()
         val outbound = V2OutboundGuard()
+        val queueAddArrivalsNs = ConcurrentHashMap<String, Long>()
         val hub = V2SessionHub(tvId, provider,
             send = outbound::send,
             close = { socket, code, reason -> socket.close(code, reason) }, now = { clock },
@@ -79,6 +81,8 @@ class V2SessionHubSocketTest {
         override fun onClose(conn: WebSocket, code: Int, reason: String, remote: Boolean) = hub.closed(conn)
         override fun onMessage(conn: WebSocket, message: String) {
             val data = runCatching { JSONObject(message) }.getOrNull() ?: return
+            if (data.optString("type") == V2MessageType.QUEUE_ADD.name)
+                queueAddArrivalsNs[data.optString("message_id")] = System.nanoTime()
             if (data.optInt("protocol_version", -1) != 2) {
                 conn.send(v2Message(V2MessageType.PROTOCOL_REJECTED, UUID.randomUUID().toString(),
                     payload = JSONObject().put("reason", "unsupported_version")).toString())
@@ -372,6 +376,162 @@ class V2SessionHubSocketTest {
         assertTrue(phones[0].expect(V2MessageType.COMMAND_ACK)
             .getJSONObject("payload").getBoolean("accepted"))
         assertEquals(2, fixture.queue.snapshot().revision)
+    }
+
+    @Test fun measuredSingleWorkerVerificationBursts() {
+        fun percentile(values: List<Double>, fraction: Double): Double {
+            val sorted = values.sorted()
+            val index = (kotlin.math.ceil(sorted.size * fraction).toInt() - 1).coerceIn(0, sorted.lastIndex)
+            return sorted[index]
+        }
+        fun stats(values: List<Double>): String = if (values.isEmpty()) "n=0" else
+            "n=${values.size} median=${"%.1f".format(values.sorted().let {
+                (it[(it.size - 1) / 2] + it[it.size / 2]) / 2.0
+            })}" +
+                " p95=${if (values.size >= 10) "%.1f".format(percentile(values, 0.95)) else "NA"}" +
+                " max=${"%.1f".format(values.maxOrNull()!!)}"
+        fun ackAt(phone: Client, requestId: String): Pair<Long, JSONObject> {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(18)
+            while (System.nanoTime() < deadline) {
+                phone.received.firstOrNull { (_, message) ->
+                    message.optString("type") == V2MessageType.COMMAND_ACK.name &&
+                        message.optJSONObject("payload")?.optString("request_message_id") == requestId
+                }?.let { return it }
+                Thread.sleep(5)
+            }
+            fail("No benchmark command acknowledgement")
+            error("unreachable")
+        }
+
+        for (delayMs in listOf(100L, 300L, 1_000L)) {
+            for (count in listOf(1, 2, 5, 10)) {
+                val starts = ConcurrentHashMap<String, Long>()
+                val ends = ConcurrentHashMap<String, Long>()
+                val fixture = capacityFixture(TvKaraokeEligibility { videoId ->
+                    starts[videoId] = System.nanoTime()
+                    Thread.sleep(delayMs)
+                    ends[videoId] = System.nanoTime()
+                    TvEligibleVideo(videoId, "Measured Karaoke Song", "", "Fixture Channel")
+                })
+                val (phones, ids) = joinCapacityPhones(fixture, count)
+                val sent = LinkedHashMap<String, Long>()
+                val videoIds = LinkedHashMap<String, String>()
+                phones.forEachIndexed { index, phone ->
+                    val requestId = "measure-${delayMs}-${count}-${index}"
+                    val videoId = "V%010d".format(index + 1)
+                    videoIds[requestId] = videoId
+                    sent[requestId] = System.nanoTime()
+                    phone.send(v2Message(V2MessageType.QUEUE_ADD, requestId,
+                        session, ids[index], 2, 0,
+                        JSONObject().put("video_id", videoId)
+                            .put("title", "Phone-provided Karaoke Title")
+                            .put("channel", "Phone Channel")).toString())
+                }
+                val waits = ArrayList<Double>()
+                val providers = ArrayList<Double>()
+                val responses = ArrayList<Double>()
+                var accepted = 0
+                var stale = 0
+                phones.forEachIndexed { index, phone ->
+                    val requestId = "measure-${delayMs}-${count}-${index}"
+                    val (ackNs, ack) = ackAt(phone, requestId)
+                    val payload = ack.getJSONObject("payload")
+                    if (payload.getBoolean("accepted")) accepted++
+                    else if (payload.getString("reason") == "stale_revision") stale++
+                    else fail("Unexpected benchmark rejection: ${payload.getString("reason")}")
+                    responses += (ackNs - sent.getValue(requestId)) / 1_000_000.0
+                    val videoId = videoIds.getValue(requestId)
+                    val start = starts[videoId]
+                    val end = ends[videoId]
+                    if (start != null && end != null) {
+                        waits += (start - server.queueAddArrivalsNs.getValue(requestId)) / 1_000_000.0
+                        providers += (end - start) / 1_000_000.0
+                    }
+                }
+                assertEquals(count, accepted + stale)
+                assertTrue(accepted >= 1)
+                val committed = fixture.queue.snapshot().revision
+                phones.forEachIndexed { index, phone ->
+                    phone.command(V2MessageType.SNAPSHOT_REQUEST, ids[index], 3)
+                    val snapshot = phone.expect(V2MessageType.SESSION_SNAPSHOT).getJSONObject("payload")
+                    assertEquals(committed, snapshot.getLong("queue_revision"))
+                }
+                println("KOKE_VERIFY_BENCH phones=$count delay_ms=$delayMs verified=${waits.size}" +
+                    " accepted=$accepted stale=$stale worker_wait_proxy_ms=[${stats(waits)}]" +
+                    " provider_ms=[${stats(providers)}] response_ms=[${stats(responses)}]")
+            }
+        }
+    }
+
+    @Test fun slowVerificationDoesNotBlockOtherAuthenticatedOperations() {
+        val started = CountDownLatch(1)
+        val fixture = capacityFixture(TvKaraokeEligibility { videoId ->
+            started.countDown()
+            Thread.sleep(1_000)
+            TvEligibleVideo(videoId, "Verified Karaoke Song", "", "Fixture Channel")
+        })
+        val (phones, ids) = joinCapacityPhones(fixture, 2)
+        val first = phones[0]
+        val other = phones[1]
+        first.send(v2Message(V2MessageType.QUEUE_ADD, "slow-add", session, ids[0], 2, 0,
+            JSONObject().put("video_id", "V0000000001")).toString())
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+
+        fun responseMs(type: V2MessageType, requestId: String, sequence: Long,
+                       revision: Long, payload: JSONObject = JSONObject()): Double {
+            val sentAt = System.nanoTime()
+            other.send(v2Message(type, requestId, session, ids[1], sequence, revision,
+                payload).toString())
+            val receivedAt = awaitEvent(other,
+                if (type == V2MessageType.SNAPSHOT_REQUEST) V2MessageType.SESSION_SNAPSHOT
+                else V2MessageType.COMMAND_ACK, sentAt) {
+                it.getJSONObject("payload").optString("request_message_id") == requestId
+            }
+            return (receivedAt - sentAt) / 1_000_000.0
+        }
+
+        val snapshotMs = responseMs(V2MessageType.SNAPSHOT_REQUEST, "during-snapshot", 2, 0)
+        val playbackMs = responseMs(V2MessageType.PLAY, "during-play", 3, 0)
+        val removeMs = responseMs(V2MessageType.QUEUE_REMOVE, "during-remove", 4, 0,
+            JSONObject().put("queue_entry_id", "missing"))
+        val reorderMs = responseMs(V2MessageType.QUEUE_REORDER, "during-reorder", 5, 0)
+        val reconnectStart = System.nanoTime()
+        val resumed = client()
+        authenticate(resumed, ids[1], fixture.authority.find(session, ids[1])!!.secret)
+        val reconnectMs = (System.nanoTime() - reconnectStart) / 1_000_000.0
+        assertTrue(first.expect(V2MessageType.COMMAND_ACK).getJSONObject("payload")
+            .getBoolean("accepted"))
+        assertEquals(2, fixture.queue.snapshot().revision)
+        assertTrue("Snapshot was delayed by verification", snapshotMs < 750)
+        assertTrue("Playback command was delayed by verification", playbackMs < 750)
+        assertTrue("Queue remove was delayed by verification", removeMs < 750)
+        assertTrue("Queue reorder was delayed by verification", reorderMs < 750)
+        assertTrue("Reconnect was delayed by verification", reconnectMs < 750)
+        println(("KOKE_VERIFY_UNRELATED snapshot_ms=%.1f playback_ms=%.1f " +
+            "remove_ms=%.1f reorder_ms=%.1f reconnect_ms=%.1f").format(
+                snapshotMs, playbackMs, removeMs, reorderMs, reconnectMs))
+    }
+
+    @Test fun failedVerificationRejectsSafelyAndTheNextSubmissionCanRetry() {
+        var checks = 0
+        val fixture = capacityFixture(TvKaraokeEligibility { videoId ->
+            checks++
+            if (checks == 1) throw IllegalStateException("mock provider failure")
+            TvEligibleVideo(videoId, "Verified Karaoke Song", "", "Fixture Channel")
+        })
+        val (phones, ids) = joinCapacityPhones(fixture, 1)
+        val phone = phones.single()
+        phone.send(v2Message(V2MessageType.QUEUE_ADD, "failed-add", session, ids[0], 2, 0,
+            JSONObject().put("video_id", "V0000000001")).toString())
+        val failure = phone.expect(V2MessageType.COMMAND_ACK).getJSONObject("payload")
+        assertFalse(failure.getBoolean("accepted"))
+        assertEquals("video_not_eligible_on_tv", failure.getString("reason"))
+        assertEquals(0, fixture.queue.snapshot().revision)
+        phone.send(v2Message(V2MessageType.QUEUE_ADD, "retry-add", session, ids[0], 3, 0,
+            JSONObject().put("video_id", "V0000000001")).toString())
+        assertTrue(phone.expect(V2MessageType.COMMAND_ACK).getJSONObject("payload")
+            .getBoolean("accepted"))
+        assertEquals(2, checks)
     }
     @Test fun capacityFiveQrJoinedPhones() = exerciseCapacity(5)
     @Test fun capacityEightQrJoinedPhones() = exerciseCapacity(8)
@@ -1085,8 +1245,25 @@ class V2SessionHubSocketTest {
         assertEquals(2, server.hub.participantCount())
         assertEquals(listOf(a, c).sorted(), server.hub.connectedParticipantIds())
         assertTrue(server.hub.revoke(session, c))
+        val revokedOnline = cc.expect(V2MessageType.PARTICIPANT_REVOKED)
+        assertEquals(tvId, revokedOnline.getJSONObject("payload").getString("tv_id"))
+        assertEquals(c, revokedOnline.getString("participant_id"))
         ca.expect(V2MessageType.PARTICIPANT_REVOKED)
+        assertFalse(server.hub.revoke(session, c)) // Double activation cannot revoke twice.
+        val revokedOffline = client()
+        revokedOffline.send(v2Message(V2MessageType.AUTH_RESUME, "revoked-resume",
+            session, b).toString())
+        val offlineReply = revokedOffline.expect(V2MessageType.PARTICIPANT_REVOKED)
+        assertEquals(tvId, offlineReply.getJSONObject("payload").getString("tv_id"))
+        assertEquals(b, offlineReply.getString("participant_id"))
+        assertTrue(V2JoinAuthority(tvId, store) { clock }
+            .find(session, b)!!.revoked)
         assertEquals(1, server.hub.participantCount())
+        val anonymous = client()
+        anonymous.send(v2Message(V2MessageType.PARTICIPANT_REVOKED,
+            "forged-revoke", session, a).toString())
+        anonymous.expect(V2MessageType.JOIN_REJECTED)
+        assertFalse(authority.find(session, a)!!.revoked)
         ca.command(V2MessageType.HEARTBEAT, a, 2)
         ca.expect(V2MessageType.HEARTBEAT_ACK)
         assertTrue(authority.closeSession())
@@ -1470,7 +1647,8 @@ class V2SessionHubSocketTest {
             override fun write(bytes: ByteArray) { this.bytes = bytes.copyOf() }
         }
         val queue = TvSharedQueue(session, queueFile,
-            TvKaraokeEligibility { id -> TvEligibleVideo(id, "Song", "Artist", "Channel") })
+            TvKaraokeEligibility { id -> TvEligibleVideo(id, "Song", "Artist", "Channel") },
+            now = { clock })
         assertTrue(queue.mutate(V2MessageType.QUEUE_ADD, "seed", session, "phone-a", 1, 0,
             JSONObject().put("video_id", "ki6GPleDNPg")).accepted)
         val playback = TvSharedPlayback(queue, TvPlaybackDriver { _, _, _, _ -> })

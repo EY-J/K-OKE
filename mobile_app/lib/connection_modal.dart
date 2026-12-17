@@ -103,7 +103,14 @@ class _ConnectionStatus {
         retryableError: true,
       );
     }
-    if (session.state == 'reconnecting' || session.state == 'joining') {
+    if (session.state == 'joining') {
+      return const _ConnectionStatus(
+        'Connecting to your TV...',
+        'Keep your TV turned on and connected to Wi-Fi.',
+        Icons.sync_rounded,
+      );
+    }
+    if (session.state == 'reconnecting') {
       return const _ConnectionStatus(
         'Reconnecting to your TV...',
         'Keep your TV turned on and connected to Wi-Fi.',
@@ -319,7 +326,8 @@ class ConnectionModal extends StatelessWidget {
                   ],
                 ),
               ),
-              if (session.isReconnectionAttemptActive) ...[
+              if (session.state == 'joining' ||
+                  session.isReconnectionAttemptActive) ...[
                 const SizedBox(width: 8),
                 SizedBox(
                   width: 36,
@@ -441,7 +449,7 @@ class ConnectionModal extends StatelessWidget {
                       child: TextButton.icon(
                         onPressed: joined ? null : onPasteQr,
                         icon: const Icon(Icons.content_paste_rounded, size: 16),
-                        label: const Text('Paste session QR (emulator)'),
+                        label: const Text('Paste Invitation JSON'),
                         style: TextButton.styleFrom(
                           minimumSize: const Size(0, 48),
                           textStyle: const TextStyle(fontSize: 12),

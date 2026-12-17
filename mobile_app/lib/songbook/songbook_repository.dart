@@ -73,16 +73,24 @@ abstract class SongbookReader {
 }
 
 class SongbookRepository implements SongbookReader {
-  SongbookRepository(this.db);
+  SongbookRepository(this.db, {this.closeOnDispose = true});
   final Database db;
+  final bool closeOnDispose;
 
   static Future<SongbookRepository> open({
     DatabaseFactory? factory,
     String? path,
     Future<String> Function()? loadAsset,
+    bool? closeOnDispose,
   }) async {
-    final db = await openCatalogDatabase(factory: factory, path: path);
-    final repository = SongbookRepository(db);
+    // Production Songbook and Favorites share sqflite's one catalog handle.
+    // A Songbook screen borrows it; closing that screen must not close Favorites.
+    final ownsConnection = closeOnDispose ?? (factory != null || path != null);
+    final db = await openCatalogDatabase(
+      factory: factory,
+      path: path,
+    );
+    final repository = SongbookRepository(db, closeOnDispose: ownsConnection);
     try {
       if (!await repository._hasCurrentImport()) {
         await repository.importAsset(
@@ -91,7 +99,7 @@ class SongbookRepository implements SongbookReader {
       }
       return repository;
     } catch (_) {
-      await db.close();
+      if (ownsConnection) await db.close();
       rethrow;
     }
   }
@@ -284,5 +292,5 @@ class SongbookRepository implements SongbookReader {
   }
 
   @override
-  Future<void> close() => db.close();
+  Future<void> close() => closeOnDispose ? db.close() : Future<void>.value();
 }

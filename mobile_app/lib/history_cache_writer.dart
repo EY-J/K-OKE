@@ -15,6 +15,7 @@ class HistoryCacheWriter {
   int _failures = 0;
   bool _writing = false;
   bool _disposed = false;
+  Completer<void>? _activeWrite;
   Timer? _retry;
 
   void submit(String tvId, String sessionId, int revision, List<SharedPlayedSong> songs) {
@@ -43,6 +44,7 @@ class HistoryCacheWriter {
     final write = _latest;
     if (_disposed || _writing || write == null || write.revision <= savedRevision) return;
     _writing = true;
+    _activeWrite = Completer<void>();
     try {
       await (await openStore()).saveTvHistory(write.tvId, write.sessionId, write.songs);
       if (!_disposed && _sessionKey == write.key) {
@@ -59,6 +61,8 @@ class HistoryCacheWriter {
       }
     } finally {
       _writing = false;
+      _activeWrite?.complete();
+      _activeWrite = null;
       if (!_disposed && _retry == null && _latest != null &&
           _latest!.revision > savedRevision &&
           (_sessionKey != write.key || _latest!.revision > write.revision)) {
@@ -70,6 +74,11 @@ class HistoryCacheWriter {
   void dispose() {
     _disposed = true;
     _retry?.cancel();
+  }
+
+  Future<void> stopAndDrain() async {
+    dispose();
+    await _activeWrite?.future;
   }
 }
 

@@ -2,6 +2,8 @@ package com.koke.mobile
 
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
+import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -34,6 +36,35 @@ class MainActivity : FlutterActivity() {
                 }
             }
         val shared = SecureV2Storage(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.koke.mobile/legal")
+            .setMethodCallHandler { call, result ->
+                val preferences = getSharedPreferences("koke_legal", MODE_PRIVATE)
+                when (call.method) {
+                    "readVersion" -> result.success(preferences.getString("accepted_version", null))
+                    "acceptVersion" -> {
+                        val version = call.arguments as? String
+                        if (version == "2026-12-15" &&
+                            preferences.edit().putString("accepted_version", version).commit()) {
+                            result.success(null)
+                        } else result.error("LEGAL_STORE", "Could not save agreement", null)
+                    }
+                    "openLink" -> {
+                        val url = call.arguments as? String
+                        if (url !in setOf("https://www.youtube.com/t/terms",
+                                "https://www.google.com/policies/privacy")) {
+                            result.error("LEGAL_LINK", "Unsupported link", null)
+                        } else {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                result.success(null)
+                            } catch (_: Exception) {
+                                result.error("LEGAL_LINK", "No app can open this link", null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         val discovery = TvNsdDiscovery(this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.koke.mobile/v2_secure")
             .setMethodCallHandler { call, result ->

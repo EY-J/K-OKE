@@ -564,6 +564,8 @@ class TvSharedPlaybackTest {
         lateinit var playback: TvSharedPlayback
         val driver = TvYouTubePlaybackDriver(
             postToPlayerThread = { posted += it },
+            verifyOnWorker = { it() },
+            verifyBeforeEmbed = { true },
             execute = { action, _, _, _ ->
                 if (action == "load" && failLoad) false to "player_loading"
                 else true to "accepted"

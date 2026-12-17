@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ConnectionModal), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Paste session QR (emulator)'),
+      find.text('Paste Invitation JSON'),
       100,
       scrollable: find
           .descendant(
@@ -209,9 +209,9 @@ void main() {
           )
           .first,
     );
-    await tester.tap(find.text('Paste session QR (emulator)'));
+    await tester.tap(find.text('Paste Invitation JSON'));
     await tester.pumpAndSettle();
-    expect(find.text('Emulator pairing input'), findsOneWidget);
+    expect(find.text('Paste Invitation JSON'), findsNWidgets(2));
     final qrField = tester.widget<TextField>(
       find.descendant(
         of: find.byType(AlertDialog),
@@ -223,7 +223,7 @@ void main() {
     expect(qrField.smartDashesType, SmartDashesType.disabled);
     expect(qrField.smartQuotesType, SmartQuotesType.disabled);
     expect(find.text('Cancel'), findsOneWidget);
-    expect(find.text('Review'), findsOneWidget);
+    expect(find.text('Connect'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -448,12 +448,10 @@ void main() {
       expect(find.text('Reconnect TV'), findsNothing);
       expect(find.text('Not paired'), findsOneWidget);
       expect(find.text('Connect to your TV to get started.'), findsOneWidget);
-      expect(find.text('Paste session QR (emulator)'), findsOneWidget);
+      expect(find.text('Paste Invitation JSON'), findsOneWidget);
       expect(
         tester
-            .getCenter(
-              find.widgetWithText(TextButton, 'Paste session QR (emulator)'),
-            )
+            .getCenter(find.widgetWithText(TextButton, 'Paste Invitation JSON'))
             .dx,
         closeTo(195, 1),
       );
@@ -491,12 +489,12 @@ void main() {
     expect(find.textContaining('Connected phones:'), findsNothing);
     await tester.tap(find.text('Scan TV QR'));
     await tester.scrollUntilVisible(
-      find.text('Paste session QR (emulator)'),
+      find.text('Paste Invitation JSON'),
       150,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Paste session QR (emulator)'));
+    await tester.tap(find.text('Paste Invitation JSON'));
     await tester.scrollUntilVisible(
       find.byTooltip('Close connection'),
       -150,
@@ -708,7 +706,9 @@ void main() {
     );
     session.notifyListeners();
     await tester.pumpAndSettle();
-    expect(retry, findsNothing);
+    // An old credential may still receive a signed expiry/revocation answer
+    // from its original TV, so the secure reconnect action stays available.
+    expect(retry, findsOneWidget);
     session.credential = SharedCredential(
       'TV test',
       'session',
@@ -823,4 +823,30 @@ void main() {
       );
     },
   );
+
+  testWidgets('join progress clears when connection fails', (tester) async {
+    final session = SharedSessionConnection()..state = 'joining';
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConnectionModal(
+          session: session,
+          onScanQr: () {},
+          onPasteQr: () {},
+          onReconnect: () {},
+          onLeave: () {},
+          onClose: () {},
+        ),
+      ),
+    );
+    expect(find.text('Connecting to your TV...'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    session.state = 'join failed';
+    session.error = 'Connection timed out';
+    session.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Unable to connect'), findsOneWidget);
+  });
 }

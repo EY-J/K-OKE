@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.URL
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
@@ -18,6 +19,9 @@ internal object TvYouTubeAvailabilityParser {
         if (item.optString("id") != videoId) return null
         val status = item.optJSONObject("status") ?: return null
         val details = item.optJSONObject("contentDetails") ?: return null
+        // Do not embed a video unless YouTube explicitly designates it non-Made-for-Kids.
+        // This player has no status-specific tracking controls, so unknown is denied too.
+        if (status.opt("madeForKids") != false) return null
         if (status.optString("privacyStatus") != "public" ||
             status.optString("uploadStatus") != "processed" ||
             !status.optBoolean("embeddable", false)) return null
@@ -75,13 +79,64 @@ internal class TvYouTubeAvailabilityVerifier(
         return runCatching { TvYouTubeAvailabilityParser.parse(body, videoId, "", now()) }.getOrNull()
     }
 
+    override fun checkBatch(videoIds: List<String>): Map<String, TvAvailabilityCheck>? {
+        if (videoIds.isEmpty()) return emptyMap()
+        if (videoIds.size > 50 || videoIds.any {
+            !Regex("^[A-Za-z0-9_-]{11}$").matches(it)
+        }) return null
+        val body = fetchIds(videoIds) ?: return null
+        return runCatching {
+            val items = JSONObject(body).getJSONArray("items")
+            require(items.length() <= videoIds.size)
+            val checkedAt = now()
+            val result = mutableMapOf<String, TvAvailabilityCheck>()
+            for (index in 0 until items.length()) {
+                val item = items.getJSONObject(index)
+                val id = item.optString("id")
+                if (id !in videoIds || id in result) continue
+                val one = JSONObject().put("items", JSONArray().put(item))
+                TvYouTubeAvailabilityParser.parse(one.toString(), id, "", checkedAt)?.let {
+                    result[id] = it
+                }
+            }
+            result
+        }.getOrNull()
+    }
+
+    override fun metadataBatch(videoIds: List<String>): Map<String, TvEligibleVideo>? {
+        if (videoIds.isEmpty()) return emptyMap()
+        if (videoIds.size > 50 || videoIds.any {
+            !Regex("^[A-Za-z0-9_-]{11}$").matches(it)
+        }) return null
+        val body = fetchIds(videoIds) ?: return null
+        return runCatching {
+            val items = JSONObject(body).getJSONArray("items")
+            require(items.length() <= videoIds.size)
+            val result = mutableMapOf<String, TvEligibleVideo>()
+            for (index in 0 until items.length()) {
+                val item = items.getJSONObject(index)
+                val id = item.optString("id")
+                if (id !in videoIds || id in result) continue
+                val one = JSONObject().put("items", JSONArray().put(item))
+                TvYouTubeAvailabilityParser.parseOpenVideo(one.toString(), id, now())?.let {
+                    result[id] = it
+                }
+            }
+            result
+        }.getOrNull()
+    }
+
     override fun resolve(videoId: String): TvEligibleVideo? {
         val body = fetch(videoId) ?: return null
         return runCatching { TvYouTubeAvailabilityParser.parseOpenVideo(body, videoId, now()) }.getOrNull()
     }
 
-    private fun fetch(videoId: String): String? {
-        if (!Regex("^[A-Za-z0-9_-]{11}$").matches(videoId) || key.isBlank()) return null
+    private fun fetch(videoId: String): String? = fetchIds(listOf(videoId))
+
+    private fun fetchIds(videoIds: List<String>): String? {
+        if (videoIds.isEmpty() || videoIds.size > 50 ||
+            videoIds.any { !Regex("^[A-Za-z0-9_-]{11}$").matches(it) } ||
+            key.isBlank()) return null
         return runCatching {
             val certificate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 context.packageManager.getPackageInfo(context.packageName,
@@ -95,7 +150,7 @@ internal class TvYouTubeAvailabilityVerifier(
                 .digest(certificate.toByteArray())
                 .joinToString("") { "%02X".format(it.toInt() and 0xff) }
             val url = URL("https://www.googleapis.com/youtube/v3/videos" +
-                "?part=status%2CcontentDetails%2Csnippet&id=$videoId&key=$key")
+                "?part=status%2CcontentDetails%2Csnippet&id=${videoIds.joinToString(",")}&key=$key")
             val connection = url.openConnection() as HttpsURLConnection
             try {
                 connection.instanceFollowRedirects = false

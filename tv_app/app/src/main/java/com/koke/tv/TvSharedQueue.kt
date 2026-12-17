@@ -117,14 +117,46 @@ internal class TvSharedQueue(
         fun snapshot() = TvQueueSnapshot(revision, entries.toList())
     }
 
-    private var state: State = persistence.read()?.let(::decode) ?: State(0, emptyList(), emptyMap(), emptySet())
+    private val metadataRetentionMs = 30L * 24 * 60 * 60 * 1000
+    private var state: State = (persistence.read()?.let(::decode)
+        ?: State(0, emptyList(), emptyMap(), emptySet())).let { loaded ->
+        val cleaned = withoutExpiredMetadata(loaded)
+        if (cleaned != loaded) persistence.write(encode(cleaned))
+        cleaned
+    }
+
+    private fun withoutExpiredMetadata(source: State): State {
+        fun clean(entry: TvQueueEntry): TvQueueEntry {
+            val age = now() - entry.createdAtMs
+            return if (age < 0 || age >= metadataRetentionMs) entry.copy(
+                videoId = "", title = "Unavailable video", artist = "", channel = "") else entry
+        }
+        val updatedEntries = source.entries.map(::clean)
+        val updatedPlayback = source.playback.current?.let(::clean)
+        if (updatedEntries == source.entries && updatedPlayback == source.playback.current)
+            return source
+        return source.copy(revision = source.revision + 1, entries = updatedEntries,
+            playback = source.playback.copy(current = updatedPlayback))
+    }
+
+    @Synchronized fun maintainMetadata(): Boolean {
+        val cleaned = withoutExpiredMetadata(state)
+        if (cleaned == state) return true
+        return try {
+            persistence.write(encode(cleaned))
+            state = cleaned
+            true
+        } catch (_: Exception) { false }
+    }
 
     @Synchronized fun snapshot(): TvQueueSnapshot = state.snapshot()
 
     @Synchronized fun isEligible(videoId: String): Boolean =
         if (openKaraoke) {
             val entry = (state.entries + listOfNotNull(state.playback.current)).firstOrNull { it.videoId == videoId }
-            entry != null && !isRevoked(videoId) && TvOpenKaraokeMetadata.isEligible(entry.title, entry.channel)
+            entry != null && now() >= entry.createdAtMs &&
+                now() - entry.createdAtMs < metadataRetentionMs &&
+                !isRevoked(videoId) && TvOpenKaraokeMetadata.isEligible(entry.title, entry.channel)
         } else eligibility.resolve(videoId)?.videoId == videoId
 
     @Synchronized fun playbackRecord(): TvPlaybackRecord = state.playback
