@@ -73,6 +73,7 @@ mobile_app/assets/songbook/platinum-p59-v1.json
 release-candidate/
 
 # Documentation captures are not part of the source repository.
+/artifacts/
 docs/screenshots/
 docs/phase4-*.png
 docs/*screenshot*.png

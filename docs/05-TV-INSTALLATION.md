@@ -24,4 +24,4 @@ A Xiaomi Mi TV Stick is a possible Android TV target, but **physical-device acce
 
 The transfer app only moves the APK. The phone and TV still need a local network that allows them to communicate. If the app will not update an existing K-OKE installation, protect the existing app data before making a replacement decision.
 
-See [compatibility](03-COMPATIBILITY.md) and [troubleshooting](08-TROUBLESHOOTING.md) for common problems.
+See [compatibility](03-COMPATIBILITY.md) and [troubleshooting](08-TROUBLESHOOTING.md) for common problems. For help, see the [Privacy Policy](KOKE-PRIVACY-POLICY.md) or email [ajleal27@gmail.com](mailto:ajleal27@gmail.com).

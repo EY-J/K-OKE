@@ -19,4 +19,4 @@ Before connecting, install and open the [TV app](05-TV-INSTALLATION.md) on an An
 - If Android rejects an update, the installed app may have a different signing identity. Do not clear its data or uninstall it without deciding how to preserve your saved pairing, favorites, and other local data.
 - If the app installs but cannot connect, check the live TV QR/PIN and network using [troubleshooting](08-TROUBLESHOOTING.md).
 
-The download is a pre-release candidate. Physical phone-and-TV acceptance is still pending.
+The download is a pre-release candidate. Physical phone-and-TV acceptance is still pending. The source checkout may contain changes that are newer than this APK. For help, see the [Privacy Policy](KOKE-PRIVACY-POLICY.md) or email [ajleal27@gmail.com](mailto:ajleal27@gmail.com).

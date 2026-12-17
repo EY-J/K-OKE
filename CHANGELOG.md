@@ -1,11 +1,165 @@
 # Changelog
 
+## Phase 18A workspace and public contact, 2026-12-17
+
+- Consolidated the recovered Phone and TV source through Phase 17C into the permanent Windows checkout with independent Git history.
+- Added the approved contact to the policies and both in-app legal screens. Synchronized offline copies and advanced the policy version to require renewed consent. Complete TV-side deletion and request fulfillment remain open.
+- Kept existing release downloads and ignored local review artifacts. No APKs were built or published in this phase.
+
+## Phase 17C TV player-overlay correction, 2026-12-17
+
+- Kept normal Stage playback full-screen and player-only. Menu now pauses the current song before showing the existing TV queue in place of the player; Retry and Skip likewise appear only when the player is removed after failure. Closing Menu resumes the same song only when it was previously playing.
+- Returned Phone Remote and automatic playback commands to the visible player before execution and deferred IFrame load/play until its view is attached, preventing hidden playback. Existing queue authority, native player controls, Phase 17A consent, and Phase 17B Made for Kids checks remain in place. Focused Stage JVM tests and Kotlin compilation passed. No APK was built or installed; device behavior remains untested.
+- Found unrelated local D: corruption in tracked source/test blocks, the Git object store, and Gradle cache during validation. Restored exact tracked copies of the affected files needed to compile; separate drive/Git repair is still needed.
+
+## Phase 17B TV Made for Kids safeguard, 2026-12-16
+
+- Required an explicit non-Made-for-Kids result from the TV's independent YouTube status lookup for queue admission. Missing, malformed, or designated Made for Kids status now fails closed.
+- Rechecked status asynchronously before player loads and restored cues so previously queued videos cannot bypass the safeguard. Added focused parser and dispatch regression tests; 30 targeted TV JVM tests passed. No APK was built or installed.
+
+## Phase 17A privacy, terms and consent source work, 2026-12-15
+
+- Added draft local Privacy Policy and Terms of Use with Phone and TV offline copies. Added explicit versioned agreement gates before Phone features or TV server/player startup, plus in-app legal access and external YouTube/Google links.
+- Added confirmed Phone-only deletion of Favorites and cached/hidden Recently Played rows, draining pending cache writes first, without touching Songbook, immutable review decisions, other TV members, or shared queue data. TV-side/offline deletion and the required public owner contact remain publication blockers. Focused Phone tests and analysis and TV consent tests/compilation passed; no APK was built or installed.
+
+## Phase 15 local Release reliability acceptance, 2026-12-15
+
+- Tested the existing Phone 1.0.8 and TV 0.5.6 Release installations without rebuilding or reinstalling. The saved Phone remained connected to the open TV session. With an initially empty queue, two disposable karaoke submissions entered TV-owned playback; the first completed naturally and the second started automatically on TV and appeared as current on Phone.
+- Disabled only the Phone emulator's Wi-Fi and mobile data for about 24 seconds, confirmed the TV endpoint was unreachable, then restored both. Phone returned to Connected, retained the authoritative queue state, and Remote pause/resume worked on a disposable replay. Stopped the replay and removed its three new play-history records; older Favorites/history and the original empty queue remained.
+- Fresh QR/PIN pairing was deferred to preserve the sole Release Phone's saved pairing. Successful TV verification HTTP status is not emitted by existing Release diagnostics, so direct response evidence remains unavailable. No safe playback failure existed for Retry/Skip recovery. Focused logs showed no fatal, SQLite, WSS, revision, or verifier error; nonfatal WebView subresource and emulator WebGPU warnings did not prevent playback. Physical devices, invitation expiry, negative security cases, exact reconnect timing, and API request counts remain open. No app source, APK, version, installation, or publication changed.
+
+## Local Phone 1.0.8 and TV 0.5.6 presentation acceptance, 2026-12-15
+
+- Advanced only Phone to 1.0.8/code 9 and TV to 0.5.6/code 7, then built one signed Release APK per target. Phone SHA-256: `8B735ED2C33234CE1FECD60AD65649342BA4CD9B862E0F54551C2679C83552F1`; TV SHA-256: `A42E447731DD64FF6F2C68489F0601D4EA699EB5116BEF535337B8D65E9A796E`. Both APK signatures verified and matched the respective installed Release certificates.
+- Updated the existing Phone and TV emulators in place; original first-install times, saved Phone pairing/nickname, Favorites, and emulator forward remained. Add to Queue, Phone Queue, and TV Menu Queue showed `The Final Countdown` and `Europe` separately for two artist-first results; TV admitted and played the first and queued the second. Phone Remote pause/resume, full-screen player-only picture, and native controls worked; the owner confirmed audible audio. No fatal, SQLite, WSS, or queue error appeared in the focused process logs. One nonfatal TV WebView subresource warning did not stop playback.
+- Prior focused source tests cover other title patterns; these were not all repeated on the installed Releases. Direct HTTP verification response, fresh QR/PIN pairing, Retry/Skip, natural completion, private-database integrity, and physical devices remain untested. The APKs are local; no Git publication occurred.
+
+## Song presentation source validation before local Release, 2026-12-15
+
+- Corrected display-only title selection in Add to Queue and Phone/TV Queue views. The former search-query prefix rule could treat the artist in `Europe - The Final Countdown` as the song. Confirmed Songbook pairs for Europe, a-ha and Lady Gaga now resolve in either order; structured metadata takes priority, recognizable video labels are removed, and ambiguous titles remain unsplit. Add confirmation and queue rows show the song first and one artist-or-singer line underneath. Original YouTube and queue metadata remain unchanged.
+- Final focused Phone runs passed 54 distinct tests; targeted Flutter analysis found no issues, TV presentation JVM tests passed, and TV rejection tests confirmed unverified, unauthorized and revoked adds remain rejected. No APK was built or installed; Release runtime acceptance remains pending.
+
+## Release karaoke integration acceptance, 2026-12-15
+
+- Tested installed Phone 1.0.7/code 8 with TV 0.5.5/code 6 on the existing emulators. Search, queue admission through the source-confirmed TV verification path, Phone/TV queue synchronization, reorder, removal, paused waiting estimates, Remote pause/resume/skip, player-only Stage picture, native YouTube controls, and saved-session reconnect worked. Existing Songbook, Favorites, Discover and Connection screens opened without data changes.
+- Found a presentation defect: Add to Queue dialogs for artist-first results showed the artist alone as the song (`Europe`, `A-Ha`, `Lady Gaga`), while some queue text retained raw video descriptors. Audio, live API request counts, natural completion, deliberate network interruption and physical-device behavior remain untested. No application source, APK, installation, or public release changed.
+
+## Local Phone Release 1.0.7 Upload QR acceptance, 2026-12-15
+
+- Added an outlined `Upload QR Code` action to the existing Phone scanner. A single Android system-picked image is decoded locally with `mobile_scanner`; camera and image results use the same invitation validator and unchanged PIN/certificate-pinned WSS join flow. Invalid, expired, empty, unreadable, and ambiguous multiple-QR images are handled without pairing. The temporary Android picker cache file is removed after analysis. Debug JSON paste remains Debug-only.
+- Nine focused scanner tests and targeted Flutter analysis passed before the Release build. Phone 1.0.7/code 8 built with the existing Release signer; the APK SHA-256 is `FB4097F571A74BCAE1A71C42D7F711CB1B6D02015A9D1CA0801436176607EF25`. Its signature verified and matched installed Phone 1.0.6; an in-place update on existing `Test_Phone_2` preserved the original install timestamp. TV 0.5.5 on `Television_1080p` and the emulator bridge remained unchanged.
+- Release Photo Picker decoded a fresh TV QR screenshot, opened the normal guest PIN prompt, and completed authentication: Phone showed Connected and TV showed 01 connected phone. Camera preview, picker cancellation, non-QR return, and expired-QR rejection were also observed. Temporary QR/PIN images were removed. Invalid and multiple-QR runtime cases, deliberate pin-mismatch rejection, extended reconnect, queue/playback, and physical-device acceptance remain open. No TV build or public publication occurred.
+
+## Release manual-pairing investigation, 2026-12-15
+
+- Confirmed that Phone Release 1.0.6 has no supported manual invitation JSON/address entry: `Paste Invitation JSON` and its handler are Debug-only. The existing emulator forward and host TCP endpoint remained reachable. Stopped before QR decoding or pairing as requested; Release authentication remains unverified. No source, APK, installed data, or public release changed.
+
+## Release integration attempt - Phone 1.0.6 + TV 0.5.5, 2026-12-15
+
+- Verified existing AVD roles, installed Release versions, pulled-APK SHA-256 hashes, and Release certificates. Phone camera permission and virtual-scene preview worked; the earlier blank scanner was not reproduced. The emulator camera could not see the TV QR, and emulator/ADB instability stopped the attempt before Release pairing. Restored the existing `18766 -> 8766` forward after the TV app restarted. Pairing, queue, Remote, playback/audio, and reconnect remain unverified. No source, APK, installed app data, or public release changed.
+
+## Local Phone Release 1.0.6 Favorites connection repair, 2026-12-15
+
+- Bumped only Phone `com.koke.mobile` to 1.0.6/code 7. Songbook now borrows the shared catalog database handle in production; closing Songbook no longer closes the handle used by Favorites. The first local 1.0.6 build used a separate handle and exposed Android `SQLITE_BUSY` during catalog loading; that implementation was corrected before the final signed build. No schema migration or Favorites data rewrite was added.
+- Nine focused My Library tests and targeted Flutter analysis passed. The final signed APK at `mobile_app/build/app/outputs/flutter-apk/app-release.apk` has SHA-256 `20FEC5C60DEB2D4691D504822EAD01ABF4B78D0656FCA61348D6782F555B0495`; its Release certificate matches the installed 1.0.5 certificate. `adb install -r` on existing `Test_Phone_2` preserved Android's original first-install time. Songbook-initiated search Favorite, a Discover pick, manual-search Favorite, My Library retrieval, restart persistence, and disposable Favorite removal passed on the final installed APK. The Discover source could not be independently confirmed from the Release UI. Direct private-database integrity/review-timestamp checks and physical-device acceptance remain untested; no TV build or publication occurred.
+
+## Unreleased - Phone Favorites database-handle fix, 2026-12-15
+
+- Isolated Songbook catalog connections so closing Songbook no longer closes the Favorites database handle. The catalog schema, data, timestamps, and YouTube metadata lifecycle remain unchanged.
+- Reproduced the failure on the installed Phone 1.0.5 emulator. Nine focused library tests and targeted Flutter analysis passed. No APK was built or installed; runtime acceptance of the fix remains pending.
+
+## Local emulator acceptance - Phone Release 1.0.5, 2026-12-15
+
+- Updated the existing `Test_Phone_2` Release-signed Phone 1.0.3/code 4 in place to 1.0.5/code 6 after matching installed and new certificate fingerprints. Android retained the original first-install time and the app launched without a K-OKE fatal crash in the focused crash buffer.
+- The first Songbook-initiated search-result Favorite tap displayed `Unable to update Favorites` and did not save. After restart, disposable Discover and ordinary search Favorites saved and appeared; the Discover Favorite survived restart, and both disposable entries were removed. The initial error's cause remains unknown.
+- First and repeated search results rendered, but Release request counters were unavailable, so API savings were not measured at runtime. TV 0.5.5 and the secure emulator bridge were available; the Phone Release QR scanner had a blank emulator camera preview, blocking pairing and downstream Queue/Remote/playback checks. No source, APK, TV installation, existing user data, or publication was changed. The earlier pre-installation blocker entry below is historical.
+
+## Local acceptance check - Phone Release 1.0.5, 2026-12-15
+
+- Reverified the existing signed APK's package, version, checksum, and Phone Release certificate. The existing `Test_Phone_2` AVD reached ADB `unauthorized` after a data-preserving cold boot, so installed signature compatibility and runtime behavior could not be checked. No APK installation, app-data clearing, source change, live YouTube call, TV change, or publication occurred. Manual ADB authorization remains the acceptance blocker.
+
+## Unreleased locally - combined Phone Release 1.0.5, 2026-12-15
+
+- Bumped only Phone `com.koke.mobile` to 1.0.5/code 6 and built one signed Release APK containing the Phase 14 Favorites timestamp repair and completed search cache, Queue duration reuse, and YouTube quota handling. The combined local fixture measured 23 to 8 HTTP requests (65.2% fewer) for that fixture only.
+- Verified package/version, APK v2 signature, and the existing Phone Release certificate. APK: `mobile_app/build/app/outputs/flutter-apk/app-release.apk`; SHA-256 `CB935D64E998F956ECB8DB2D604B14F2176AEBA5E44C1067CD6ED6B24D3C0ECD`. No emulator was running, so installed Phone certificates and Release runtime behavior were not checked. No installation, TV build, or publication occurred.
+
+## Unreleased locally - Phone YouTube quota management, 2026-12-14
+
+- Added bounded, process-local, privacy-preserving counters for actual search/detail HTTP attempts by purpose, cache reuse, coalescing, retries and quota responses. The counters do not measure Google Cloud project-wide quota.
+- Distinguished daily quota exhaustion from short-term rate limits and credential errors. The affected endpoint pauses through the appropriate cooldown; Discover persists its daily pause until Pacific midnight while retaining its six-search budget and cached/offline results. Manual search stops extra query variants after a confirmed quota error. TV verification is unchanged.
+- Targeted analysis and 43 local-fixture Flutter tests passed. No APK was built or installed; Cloud quota and policy acceptance remain unverified.
+
+## Unreleased locally - Phone Queue duration reuse, 2026-12-14
+
+- Moved Queue duration reuse into a Home-owned, process-local cache: 24-hour TTL from retrieval, 500-entry LRU, exact video-ID keys, missing-ID batches of at most 50, and overlapping-request coalescing. The existing Phone search detail response can seed valid durations. Queue waiting estimates still use current TV queue/playback state; unknown and failed durations remain unknown and retryable.
+- Local HTTP fixtures measured five unchanged Queue openings at 5 duration requests before reuse versus 1 after (4 avoided), and three identical concurrent openings at 3 versus 1 (2 avoided). Focused tests passed. No APK was built or installed.
+
+## Unreleased locally - Phone search request reuse, 2026-12-14
+
+- Added a 15-minute, at-most-50-entry in-memory LRU cache for successful nonempty Phone karaoke search results and bounded coalescing for identical in-flight searches. Case and whitespace variations share results; punctuation and original YouTube request behavior remain intact. Empty results and failures are retried normally, and cache reads do not renew YouTube retrieval timestamps.
+- Local HTTP scenarios dropped from 9 `search.list` and 9 Phone `videos.list` requests to 4 and 4, saving 5 of each. Focused search and metadata lifecycle tests passed. TV verification, SQLite, versions, and app data are unchanged; no APK was built or installed.
+
+## Unreleased locally - TV 0.5.5 player-only Stage, 2026-12-12
+
+- Restored the full available, aspect-correct YouTube player area for normal Stage playback. Removed custom singer and UP NEXT presentation, Stage header/footer, side panel, navy frame, and excess padding. Native YouTube controls, TV Menu queue, and failure recovery remain. The thin-band and Phase 13B/13E Stage entries below are superseded presentation history.
+- Built TV Release 0.5.5/code 6 and updated the existing Release TV emulator in place with a matching certificate and preserved data. Join, Phone reconnect, player picture, native controls, Menu queue and no immediate crash were checked; the owner confirmed audible emulator audio. Retry/Skip and physical TV were not tested. The APK is local and unpublished.
+- Phone Release 1.0.4/code 5 contains the Phase 14 Favorites repair described below. It was built and signed but **not installed** because the running Phone 1.0.3 app uses a different Debug certificate. The older public `koke-2026.12.08-rc2` still contains Phone 1.0.2 and TV 0.5.3.
+
+## Unreleased - Phase 14 Phone Favorites, 2026-12-12
+
+- Passed cached online Discover metadata retrieval times into new Favorites so current YouTube details are not immediately scrubbed as unknown age. Expired or unverified details still follow the 30-day lifecycle.
+- Made Favorite inserts transactional and duplicate-safe without replacing the original favorite timestamp. No database migration or UI redesign was needed.
+- Added focused persistence, duplicate, online-cache timestamp, and lifecycle checks. Phone Release 1.0.4/code 5 built with protected signing; in-place installation on the sole running Phone emulator was blocked by its existing Debug certificate.
+
+## Unreleased - TV Stage header and footer bands, 2026-12-12
+
+- Replaced the temporary Stage queue overlay with a compact, always-available header indicator showing only the immediate next song title. The current singer badge also sits in the header; a thin matching footer and centered aspect-fitted YouTube player complete the layout. Empty queues show no UP NEXT indicator.
+- Removed the Phase 13E timed queue reminders and right-side queue card from the current Stage presentation. Queue authority, Menu queue, playback and recovery actions remain in place. All 9 focused Stage presentation tests and one key-safe TV Debug build passed. A matching release-signed build was subsequently installed as an update on the existing TV emulator and reopened; Stage playback was not visually checked.
+
+## Unreleased - Phase 13E compact Stage UP NEXT, 2026-12-12
+
+- Replaced the temporary three-song Stage card with a compact square-corner card showing only the immediate next song and its authenticated singer or clean artist. Removed the row numbers and requester fallback; the full upcoming list remains in the existing TV Menu.
+- Added one-shot reminders from measured IFrame playback progress at song start, halfway and the final 30 seconds. Nearby milestones combine, paused playback does not trigger them, and queue changes update the card without stacking. The six-second slide now has a subtle fade; the card stays outside the player in the clear right rail.
+- All 16 focused Stage presentation JVM tests passed. No APK was built or installed; rendered TV playback and animation remain to verify.
+
+## Unreleased - Stage Mode video-first refinement, 2026-12-10
+
+- Removed the permanent Stage side card and enlarged the aspect-fitted player. Song/singer text uses the clear space above the player; the three-song queue retains its six-second rightward slide in a narrow clear rail, with singer/requester labels in place of artist metadata. Menu queue details and retry/skip remain available outside the player.
+- Kept the official YouTube player unobstructed to meet its embedded-player rules. Stacked Retry and Skip vertically for the narrow rail and kept the label visible on wide TVs. All 10 focused Stage tests and the final TV Debug APK build passed; no installation or rendered-device check was performed.
+
+## Unreleased - Phase 13C YouTube metadata lifecycle, 2026-12-09
+
+- Separated permanent K-OKE review decisions from temporary YouTube video associations in Phone catalog schema 16 and TV eligibility schema 2. Legacy free-text review notes/reasons of unknown provenance were removed with owner approval; decisions, reviewers and original times remain. Added bounded, batched `videos.list` refresh and 30-day expiry handling without introducing per-song TV approval.
+- Preserved Favorite selections and Recently Played timestamps when details become unavailable. Swiping a history entry away removes its cached metadata; online recommendation exposure keys and Discover/Trending caches now expire. TV history and long-lived queue metadata are scrubbed, and expired session history files are removed. Phone SQLite cleanup uses secure deletion and a WAL checkpoint.
+- Active revocations remain enforced while their associations are valid. After an association expires, a returning video is a new candidate that must pass independent TV verification. Historical video-specific revocations cannot be guaranteed indefinitely. Focused Phone tests (28), TV JVM tests (35), and Flutter analysis passed. Both key-safe Debug APKs built; neither was installed or published. Physical-device verification remains pending. See [ADR-033](docs/adr/ADR-033-youtube-metadata-lifecycle-and-open-karaoke.md).
+
+## Unreleased - Phase 13B TV Stage player separation, 2026-12-09
+
+- Moved Stage Mode's Now Playing/singer display, recovery controls, temporary queue, and Menu queue list into an information region beside the official YouTube player, or below it on narrow screens. The player remains aspect fitted and has no K-OKE child overlays; the side region clips the queue slide animation.
+- Kept TV-owned queue and playback behavior, official player controls, the six-second queue display timer, and retry/skip callbacks. All 14 focused Stage, queue, and playback-driver JVM tests passed, and one key-safe TV Debug APK built. The APK was not installed; live device inspection is still needed for bounds, picture, sound, focus, and player controls. Other YouTube policy findings are outside this phase.
+
+## Unreleased - Phase 12I debug invitation paste, 2026-12-09
+
+- Restored the clearly labeled Debug-only "Paste Invitation JSON" action from the existing emulator path. Malformed or expired JSON stays editable in the dialog; valid JSON continues through the normal saved-pairing check, shared PIN and certificate-pinned WSS join. A joining indicator now appears during connection.
+- Focused paste and Connection modal tests passed, Flutter analysis found no issues, and one Phone debug APK was built. It was installed only on matching debug-signed Phone 1; Phone 2's release app and TV 0.5.4 were untouched. After owner-approved unpairing of Phone 1's obsolete saved TV pairing, emulator acceptance passed for PIN-authenticated joining, search, queue submission, TV playback, Remote pause/resume, online revocation, credential clearing, rejoin, and same-session reconnect. Two-phone isolation and physical-device testing remain pending.
+
+## Unreleased - Phase 12G pairing recovery and TV-local phone revocation, 2026-12-08
+
+- The Phone now leaves the reconnecting state after an unreachable saved TV, preserves its encrypted pairing, and reuses existing membership on a same-session QR retry.
+- A revocation event from the original certificate-pinned TV securely removes only the affected Phone's pairing. Manage Phones now supports confirmed TV-local revocation of online and offline paired phones without changing other participants.
+- Documented that the physical Phone-to-TV-emulator LAN relay must remain running; a stopped relay was the observed connection blocker. Increased companion QR rendering resolution after its 960-pixel image failed a live round-trip check; the replacement QR and pinned WSS probe passed. Bumped Phone to 1.0.3/code 4 and TV to 0.5.4/code 5. Focused tests, Flutter analysis and signed release builds passed; physical acceptance remains pending.
+
 ## Phase 12F - automatic shared-session expiration, 2026-12-08
 
 - Added one encrypted, TV-authoritative activity timestamp shared by all phones and a 24-hour idle limit. Actual playback keeps the session active; background heartbeats, reconnects and invitation rotation do not.
 - On confirmed expiry, the TV atomically replaces its session and member credentials, clears the old queue, records the expired session ID for offline reconnection, and generates a fresh QR and guest PIN.
 - Connected and returning offline phones clear the expired pairing only after a matching `SESSION_EXPIRED` from their original certificate-pinned TV. Switching to a different TV still requires Unpair; local Favorites and history are retained.
 - Added focused boundary, socket and phone identity tests and [ADR-031](docs/adr/ADR-031-session-inactivity-expiration.md). Bumped Phone to 1.0.2/code 3 and TV to 0.5.3/code 4. Physical-device acceptance remains pending.
+
+## Unreleased - Phase 12E physical Phone to TV emulator bridge, 2026-12-08
+
+- Added a laptop-only LAN TCP relay and temporary companion QR for testing a physical Phone against the TV emulator. The original emulator QR and phone-emulator ADB route remain available; physical TVs still use direct LAN WSS.
+- Added an administrator helper for a narrowly scoped Windows Firewall rule and updated developer troubleshooting. The relay preserves the TV's TLS, certificate pin, guest PIN and V2 join protocol. Local pinned WSS checks, a live physical Phone-to-TV-emulator join, and reconnect after reopening the Phone app passed. A real physical TV remains to be tested.
 
 ## Phase 12D - TV Owner PIN retirement, 2026-12-08
 

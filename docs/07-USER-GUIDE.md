@@ -26,8 +26,12 @@ Open **Remote** on a connected phone to play, pause, seek, replay, go to the nex
 
 ## On the TV
 
-The Join screen shows the current QR, guest PIN, connected-phone count, **New Invitation**, and **Manage Phones**. When a song plays, Stage Mode shows its video and briefly shows up to three upcoming songs. The complete upcoming queue remains available on phones.
+The Join screen shows the current QR, guest PIN, connected-phone count, **New Invitation**, and **Manage Phones**. During normal playback, Stage Mode shows only the full-screen YouTube player and its native controls. Press Menu to pause and open the TV's upcoming queue on a separate screen. Closing that screen returns to the player and resumes a song that was playing before Menu was pressed. The complete upcoming queue remains available on phones.
 
-Manage Phones lists paired phones, including offline devices. The current TV interface does not offer individual revocation or manual session end. If a video fails, use the recovery controls displayed by the TV.
+Manage Phones lists paired phones, including offline devices, and lets the TV revoke one phone with confirmation. It does not offer manual session end. If a video fails, the TV shows Retry and Skip controls in place of the player until you choose a recovery action.
+
+## Privacy and support
+
+Open **Privacy & Legal** to read the policies, find the support contact, or clear the Phone's local library. The TV may send its history again after reconnection. For help or a request to delete data, email [ajleal27@gmail.com](mailto:ajleal27@gmail.com) and say whether your request concerns the Phone, the TV, or both. Keep QR codes, PINs and pairing credentials private. See the [Privacy Policy](KOKE-PRIVACY-POLICY.md) and [Terms of Use](KOKE-TERMS-OF-USE.md).
 
 For install help, see [Phone installation](04-PHONE-INSTALLATION.md), [TV installation](05-TV-INSTALLATION.md), and [troubleshooting](08-TROUBLESHOOTING.md).

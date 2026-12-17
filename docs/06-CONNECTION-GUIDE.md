@@ -14,7 +14,7 @@ The QR invitation lasts **10 minutes**. If it expires, the TV generates another 
 
 ## Add another phone
 
-Repeat the steps with the current TV QR and PIN on each additional Android phone. Everyone joins the same TV queue. The TV's **Manage Phones** screen shows paired phones; individual revocation is unavailable in the current TV interface.
+Repeat the steps with the current TV QR and PIN on each additional Android phone. Everyone joins the same TV queue. On the TV, **Manage Phones** lists connected and offline paired phones. Select **Revoke** beside one phone and confirm to remove only that phone. It must scan the current TV QR and enter the shared PIN to join again.
 
 ## Reconnect to the same TV
 

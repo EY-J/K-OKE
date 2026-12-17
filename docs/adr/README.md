@@ -35,5 +35,8 @@ ADRs record why a major choice was made. Initial records are **Proposed** until 
 | [029](ADR-029-single-tv-session-per-phone.md) | Explicit Unpair before a Phone joins another TV/session; same-session resume retained | Accepted for Phase 11F.1; physical-device acceptance pending |
 | [030](ADR-030-owner-pin-retirement.md) | Retire TV Owner PIN; local reopening of healthy closed sessions and view-only Manage Phones | Accepted for Phase 12D; supersedes Owner PIN administration portions of ADR-021/022/025/028 |
 | [031](ADR-031-session-inactivity-expiration.md) | TV-owned 24-hour shared-session expiration and authenticated Phone unpairing | Accepted for Phase 12F; narrow expiration exception to ADR-029; physical-device acceptance pending |
+| [032](ADR-032-tv-local-phone-revocation.md) | TV-local single-phone revocation with certificate-pinned Phone confirmation | Accepted for Phase 12G; supersedes ADR-030's removal of Revoke; physical-device acceptance pending |
+| [033](ADR-033-youtube-metadata-lifecycle-and-open-karaoke.md) | Expiring YouTube associations while preserving audit history and TV-verified open karaoke | Accepted for Phase 13C; device acceptance pending |
+| [034](ADR-034-tv-made-for-kids-playback-safeguard.md) | Deny Made for Kids and unknown-status videos before TV queue admission and playback | Accepted for Phase 17B; device acceptance pending |
 
 Each record contains context, decision, alternatives, advantages, disadvantages, consequences, and status. Number new records sequentially; include validation evidence and supersession links when status changes.
