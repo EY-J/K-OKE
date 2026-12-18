@@ -8,8 +8,8 @@ These are published device acceptance candidates. Physical-device testing is pen
 
 | Device | APK |
 | --- | --- |
-| Android phone | [K-OKE Phone 1.0.2](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc2/K-OKE-PHONE-1.0.2.apk) |
-| Android TV or Google TV | [K-OKE TV 0.5.3](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.08-rc2/K-OKE-TV-0.5.3.apk) |
+| Android phone | [K-OKE Phone 1.0.9](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.18-rc1/K-OKE-PHONE-1.0.9.apk) |
+| Android TV or Google TV | [K-OKE TV 0.5.7](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.18-rc1/K-OKE-TV-0.5.7.apk) |
 
 See the [Phone installation guide](docs/04-PHONE-INSTALLATION.md) and [TV installation guide](docs/05-TV-INSTALLATION.md), including Xiaomi Mi TV Stick transfer steps. K-OKE requires Android 7.0 or newer on phones and Android 6.0 or newer on TV devices. Both devices need internet and a local network that allows them to communicate.
 

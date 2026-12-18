@@ -1,5 +1,11 @@
 # Changelog
 
+## Recovered device acceptance candidate (2026-12-18)
+
+- Published Phone 1.0.9 and TV 0.5.7 with original Release keys; both APK signatures, legal assets and GitHub upload checksums verified.
+- Restored the D: single-repository workflow, portable signing helper, and Windows Phone Gradle build reliability.
+- Physical-device testing remains pending.
+
 ## Phase 18A workspace and public contact, 2026-12-17
 
 - Consolidated the recovered Phone and TV source through Phase 17C into the permanent Windows checkout with independent Git history.

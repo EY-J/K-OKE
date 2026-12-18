@@ -1,5 +1,7 @@
 # K-OKE project status
 
+**Publication (2026-12-18).** The owner approved synchronizing the source and publishing [Phone 1.0.9 + TV 0.5.7](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.18-rc1) as a device-acceptance pre-release. Release tag `koke-2026.12.18-rc1` points to `f6467ad04e231d9cc17c0474e3c328006dffed25`. GitHub reports both uploaded APK SHA-256 digests matching the D: build checkpoint below. README and installation links now point to these published assets. Physical-device acceptance remains pending.
+
 ## D: Release build checkpoint (2026-12-18)
 
 Phone 1.0.9 (code 10) and TV 0.5.7 (code 8) were rebuilt successfully from the consolidated D: checkout using the original release keys. The Phone build initially failed in Kotlin incremental caches for image_picker_android and mobile_scanner. Disabling incremental Kotlin compilation in the Phone Gradle properties resolved the failure, and the key-safe build script now preserves native exit codes when Flutter writes to stderr. Both changes affect build tooling only. APK signatures, manifests, packaged legal documents, and the Phone catalog were verified; the preceding nine focused tests remain the source-validation evidence. Physical-device acceptance and the remaining compliance work are pending.
