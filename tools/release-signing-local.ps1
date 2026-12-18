@@ -10,14 +10,18 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# Paths and aliases are public configuration. Passwords are stored separately as
-# Windows DPAPI-encrypted files under D:\KOKE_SIGNING, never in this repository.
-$signingDirectory = 'D:\KOKE_SIGNING'
+# Windows DPAPI-encrypted password files and keystores stay outside the checkout.
+$signingDirectory = [Environment]::GetEnvironmentVariable('KOKE_SIGNING_DIR')
+if ([string]::IsNullOrWhiteSpace($signingDirectory)) {
+    $signingDirectory = Join-Path $env:LOCALAPPDATA 'KOKE\Signing'
+}
+$signingDirectory = [IO.Path]::GetFullPath($signingDirectory)
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $spec = if ($App -eq 'Mobile') {
     @{
         Store = Join-Path $signingDirectory 'koke-phone-release.jks'
         Alias = 'koke-phone'
+        CertificateSha256 = '54C4C16A15E022F0AD6AB16B212163BAD578A0A18AFAC80B64E8A2B23BCB0922'
         Prefix = 'KOKE_MOBILE_RELEASE'
         StoreSecret = Join-Path $signingDirectory 'koke-phone-store-password.dpapi'
         KeySecret = Join-Path $signingDirectory 'koke-phone-key-password.dpapi'
@@ -28,6 +32,7 @@ $spec = if ($App -eq 'Mobile') {
     @{
         Store = Join-Path $signingDirectory 'koke-tv-release.jks'
         Alias = 'koke-tv'
+        CertificateSha256 = '9BA760F40F9E4000837E030E5094A160C7D01BF2550D478CD1FA93B65890FCF1'
         Prefix = 'KOKE_TV_RELEASE'
         StoreSecret = Join-Path $signingDirectory 'koke-tv-store-password.dpapi'
         KeySecret = Join-Path $signingDirectory 'koke-tv-key-password.dpapi'
@@ -37,7 +42,7 @@ $spec = if ($App -eq 'Mobile') {
 }
 
 if (-not (Test-Path -LiteralPath $spec.Store -PathType Leaf)) {
-    throw "$App release keystore is missing from D:\KOKE_SIGNING."
+    throw "$App release keystore is missing from $signingDirectory."
 }
 if ([IO.Path]::GetFullPath($spec.Store).StartsWith(
     $repository.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
@@ -58,7 +63,7 @@ if ($Action -eq 'Initialize') {
     $keyCiphertext = ConvertFrom-SecureString -SecureString $keyPassword
     Set-Content -LiteralPath $spec.StoreSecret -Value $storeCiphertext -Encoding ASCII -NoNewline
     Set-Content -LiteralPath $spec.KeySecret -Value $keyCiphertext -Encoding ASCII -NoNewline
-    Write-Output "$App passwords saved as Windows user-protected files in D:\KOKE_SIGNING."
+    Write-Output "$App passwords saved as Windows user-protected files in $signingDirectory."
     return
 }
 
@@ -74,6 +79,45 @@ function ConvertTo-PlaintextForProcess([Security.SecureString]$Secret) {
     } finally {
         [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
     }
+}
+
+function Confirm-ReleaseCertificate {
+    $keytool = if ($env:JAVA_HOME) {
+        Join-Path $env:JAVA_HOME 'bin\keytool.exe'
+    } else {
+        (Get-Command keytool.exe -ErrorAction Stop).Source
+    }
+    $storePasswordVariable = "$($spec.Prefix)_STORE_PASSWORD"
+    # Windows PowerShell treats native stderr as an error record. keytool emits
+    # a JKS format notice there even after it successfully exports a certificate.
+    $oldPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $pem = & $keytool -exportcert -rfc -storetype JKS -keystore $spec.Store `
+            -alias $spec.Alias '-storepass:env' $storePasswordVariable 2>$null
+        $keytoolExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $oldPreference
+    }
+    if ($keytoolExit -ne 0) {
+        throw "$App release certificate could not be read from the configured alias."
+    }
+    $match = [regex]::Match(($pem -join "`n"),
+        '-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\s]+?)-----END CERTIFICATE-----')
+    if (-not $match.Success) {
+        throw "$App release certificate could not be decoded."
+    }
+    $certificate = [Convert]::FromBase64String($match.Groups[1].Value)
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $fingerprint = [BitConverter]::ToString($sha256.ComputeHash($certificate)).Replace('-', '')
+    } finally {
+        $sha256.Dispose()
+    }
+    if ($fingerprint -ne $spec.CertificateSha256) {
+        throw "$App release certificate does not match the trusted release identity."
+    }
+    Write-Output "$App release certificate matches the trusted release identity."
 }
 
 $environment = @{
@@ -95,10 +139,11 @@ try {
     foreach ($name in $environment.Keys) {
         [Environment]::SetEnvironmentVariable($name, $environment[$name], 'Process')
     }
+    Confirm-ReleaseCertificate
 
     Push-Location -LiteralPath $spec.GradleDirectory
     try {
-        & .\gradlew.bat ':app:verifyReleaseSigning' '--quiet'
+        & .\gradlew.bat ':app:verifyReleaseSigning' '--quiet' '--no-daemon'
         if ($LASTEXITCODE -ne 0) {
             throw "$App release signing validation failed."
         }

@@ -1,5 +1,31 @@
 # K-OKE project status
 
+## D: Release build checkpoint (2026-12-18)
+
+Phone 1.0.9 (code 10) and TV 0.5.7 (code 8) were rebuilt successfully from the consolidated D: checkout using the original release keys. The Phone build initially failed in Kotlin incremental caches for image_picker_android and mobile_scanner. Disabling incremental Kotlin compilation in the Phone Gradle properties resolved the failure, and the key-safe build script now preserves native exit codes when Flutter writes to stderr. Both changes affect build tooling only. APK signatures, manifests, packaged legal documents, and the Phone catalog were verified; the preceding nine focused tests remain the source-validation evidence. Physical-device acceptance and the remaining compliance work are pending.
+
+- Phone: `mobile_app/build/app/outputs/flutter-apk/app-release.apk`, SHA-256 `9E152BE778CC7D47846D5578DA6B95FAEBA5C6520ECB9EA76F94051BD43CD3B9`.
+- TV: `tv_app/app/build/outputs/apk/release/app-release.apk`, SHA-256 `C794E3C1654F547843861B247079133F3838216C746ECF5CB96646B322CC092E`.
+
+The owner authorized synchronizing this reviewed source and publishing the two APKs as a device-acceptance pre-release. Earlier C: artifact hashes describe the previous build checkpoint.
+
+
+**Workspace consolidation (2026-12-18).** At the owner's request, `D:\KOKE_DEV\Projects\K-OKE` is the single active source checkout on the repaired D: drive. Both recovered Release APKs and all five unpublished tracked changes from the C: checkout were transferred and hash-verified. The independent C: Android build toolchain and protected signing directory remain available for the D: workspace. Flutter analysis on D: found zero issues and both release-signing validations passed. After verifying all 438 tracked paths and independent Git object storage, the duplicate C: checkout was removed, reclaiming approximately 1.21 GiB. Earlier references to the C: recovery checkout below describe historical checkpoints.
+
+## Post-recovery local Release checkpoint (2026-12-18)
+
+Phase 18C is paused. The C: checkout at `%USERPROFILE%\Projects\K-OKE` (base commit `04ea575`) built both recovered applications successfully with the original production signing keys and the Phase 18B signing helper. Application source and behavior were kept intact; only the Phone and TV version configurations were incremented. Flutter, JDK 21, Android SDK API 37, Build Tools 36.0.0, NDK r28c, Gradle 9.5.0, Pub, and protected signing inputs resolved on C:. Git integrity and the ignored local YouTube configurations were checked. No D: access was needed for this run. C: had 56.98 GiB free after validation.
+
+| Application | Version / code | Package | Signed local APK (relative to checkout) | SHA-256 |
+| --- | --- | --- | --- | --- |
+| Phone | 1.0.9 / 10 | com.koke.mobile | mobile_app/build/app/outputs/flutter-apk/app-release.apk | 510BF9DC0F979F85568E51268E10DBDC46A83612C68FBFEEE392AD74ED580EDC |
+| TV | 0.5.7 / 8 | com.koke.tv | tv_app/app/build/outputs/apk/release/app-release.apk | BC1911E597666C574D94BD2F1E1D97566EB30BDDE4C90853EB47CE66617CFA23 |
+
+Both signing-helper validations and Release builds exited successfully. APK signature verification and manifest checks passed. The Phone certificate SHA-256 is `54C4C16A15E022F0AD6AB16B212163BAD578A0A18AFAC80B64E8A2B23BCB0922`; the TV certificate is `9BA760F40F9E4000837E030E5094A160C7D01BF2550D478CD1FA93B65890FCF1`. Both match their established Release identities. Packaged Privacy Policy and Terms assets match the respective source files byte-for-byte; the Phone APK also contains its offline catalog. Four existing Phone legal widget tests passed (including consent persistence after restart), and five selected TV JVM cases passed (two consent, two player-surface/aspect-ratio, one Made for Kids/unknown-status rejection). These checks used offline fixtures. Kotlin compilation completed with nonfatal legacy Gradle/AGP and Kotlin/API warnings. No Debug APK was assembled.
+
+**Runtime acceptance is blocked.** ADB reported no connected devices. The active AVD home points to D:, the C: SDK has no emulator executable or system images, and neither named AVD was available in the inspected C: locations. Under the owner's no-D-access/no-new-emulator instructions, no AVD was started, no bridge changed, and no APK installed. Device launch, legal navigation and actual agreement persistence, discovery/search, Favorites/history, scanner/Upload QR, pairing/authentication, queue/Remote, TV Menu and Stage playback/recovery, natural advancement, audio, performance and runtime log inspection remain untested on these releases. No application runtime defect was confirmed. The blocked emulator environment is separate from these successful build and fixture results. Physical-device acceptance and existing publication/compliance blockers remain open. Neither release is accepted for publication; no commit, push, or release upload occurred.
+
+
 **Phase 18A permanent workspace (2026-12-17).** The reviewed recovery checkout was copied to `%USERPROFILE%\Projects\K-OKE` with independent Git history. The initial transfer verified SHA-256 for all 468 source and Git files. Both apps and the repository policies now list `ajleal27@gmail.com` for support, privacy and deletion requests. Policy version `2026-12-17` requires renewed agreement. Complete TV-side deletion, fulfillment of applicable requests within seven calendar days, Phone YouTube attribution, and physical-device acceptance remain open. The Android SDK, Gradle home and signing helper still reference D:. Release builds remain pending a healthy build and signing environment.
 
 The earlier recovery evidence covers 99 focused Phone tests and 99 TV JVM cases, including a targeted passing rerun of the repaired TV history fixture. Phase 18A reran only the affected legal checks: four Phone widget tests, targeted Dart analysis, two TV consent JVM tests, and TV production Kotlin compilation with isolated Android/Compose dependencies. Full Android packaging and native Phone compilation were not run. The published Phone 1.0.2 and TV 0.5.3 download links were verified against GitHub release assets.

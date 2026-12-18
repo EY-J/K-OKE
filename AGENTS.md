@@ -2,7 +2,7 @@
 
 ## Read before changing the project
 
-On the owner's Windows machine, the permanent source checkout is `%USERPROFILE%\Projects\K-OKE`. Keep the damaged D: checkout and temporary recovery evidence intact. Use a verified SDK and Gradle cache outside the affected volume for release work. Keep signing material and local API configuration outside version control.
+On the owner's Windows machine, the active source checkout is `D:\KOKE_DEV\Projects\K-OKE`. The repaired D: drive hosts the single development repository. Preserve temporary recovery evidence. Use the verified local Flutter, JDK, Android SDK, Gradle and Pub installations on C: and keep signing material and local API configuration outside version control.
 
 1. Read `README.md`, `docs/105-CHATGPT-PROJECT-CONTEXT.md`, and the newest entries in `PROJECT_STATUS.md`.
 2. Read `docs/adr/README.md` and the accepted ADRs relevant to the task. Inspect the affected **current source and tests** before editing. Older phase reports and early architecture pages may describe superseded V1 or planned behavior; do not treat them as the current runtime.

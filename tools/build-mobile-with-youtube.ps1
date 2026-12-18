@@ -48,8 +48,17 @@ Push-Location -LiteralPath $appDir
 try {
     # Gradle's Windows wrapper echoes reversible encoded dart-defines.
     # Suppress all child output so neither the key nor its encoding reaches logs.
-    & flutter build apk $mode @flutterDefines *> $null
-    if ($LASTEXITCODE -ne 0) {
+    $previousErrorPreference = $ErrorActionPreference
+    try {
+        # Windows PowerShell can turn native stderr into terminating errors
+        # even when output is redirected. Use the native exit code instead.
+        $ErrorActionPreference = 'Continue'
+        & flutter build apk $mode @flutterDefines *> $null
+        $flutterExitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorPreference
+    }
+    if ($flutterExitCode -ne 0) {
         throw 'Flutter APK build failed.'
     }
 } finally {
