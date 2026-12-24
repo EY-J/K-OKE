@@ -80,7 +80,8 @@ abstract final class KokeNotice {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.start,
-            style: TextStyle(color: colors.text, fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: colors.text),
           ),
           const SizedBox(height: 3),
           Text(
@@ -88,7 +89,8 @@ abstract final class KokeNotice {
             maxLines: detailMaxLines,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.start,
-            style: TextStyle(color: colors.muted, fontSize: 12),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: colors.muted),
           ),
           if (meta != null) ...[
             const SizedBox(height: 2),
@@ -97,7 +99,8 @@ abstract final class KokeNotice {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.start,
-              style: TextStyle(color: colors.cyan, fontSize: 12),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: colors.cyan),
             ),
           ],
         ],
@@ -172,12 +175,11 @@ abstract final class KokeNotice {
     final maxWidth = (MediaQuery.sizeOf(context).width - 32)
         .clamp(0.0, 340.0)
         .toDouble();
-    final textStyle = TextStyle(
-      color: colors.text,
-      fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
-      fontSize: 14,
-      fontWeight: content is Text ? FontWeight.w700 : FontWeight.w400,
-    );
+    final textStyle =
+        (Theme.of(context).textTheme.bodyMedium ?? const TextStyle()).copyWith(
+          color: colors.text,
+          fontWeight: content is Text ? FontWeight.w600 : FontWeight.w400,
+        );
     final naturalContentWidth = _contentWidth(context, content, textStyle);
     const horizontalPadding = 12.0;
     const iconWidth = 21.0;
@@ -271,7 +273,7 @@ class _KokePressScaleState extends State<KokePressScale> {
       scale: pressed && widget.enabled && !KokeMotion.reduced(context)
           ? .975
           : 1,
-      duration: KokeMotion.duration(context, KokeMotion.fast),
+      duration: KokeMotion.duration(context, KokeButtonFeedback.transition),
       curve: KokeMotion.enter,
       child: widget.builder?.call(context, pressed) ?? widget.child!,
     ),

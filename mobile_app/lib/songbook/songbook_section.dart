@@ -134,6 +134,7 @@ class _SongbookSectionState extends State<SongbookSection> {
         clipBehavior: Clip.antiAlias,
         builder: (sheetContext) {
           final sheetColors = KokeColors.of(sheetContext);
+          final sheetText = Theme.of(sheetContext).textTheme;
           final columns = MediaQuery.sizeOf(sheetContext).width < 360 ? 5 : 6;
 
           Widget option(String value, String label, {bool all = false}) {
@@ -174,7 +175,7 @@ class _SongbookSectionState extends State<SongbookSection> {
                                 children: [
                                   Text(
                                     label,
-                                    style: KokeType.button.copyWith(
+                                    style: sheetText.labelLarge?.copyWith(
                                       color: chosen
                                           ? sheetColors.cyan
                                           : sheetColors.text,
@@ -191,7 +192,7 @@ class _SongbookSectionState extends State<SongbookSection> {
                             )
                           : Text(
                               label,
-                              style: KokeType.button.copyWith(
+                              style: sheetText.labelLarge?.copyWith(
                                 color: chosen
                                     ? sheetColors.cyan
                                     : sheetColors.text,
@@ -235,7 +236,7 @@ class _SongbookSectionState extends State<SongbookSection> {
                       const SizedBox(height: 4),
                       Text(
                         'Filter songs alphabetically',
-                        style: KokeType.artist.copyWith(
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: sheetColors.muted,
                         ),
                       ),
@@ -313,9 +314,9 @@ class _SongbookSectionState extends State<SongbookSection> {
                     child: Text(
                       value,
                       maxLines: 1,
-                      style: KokeType.button.copyWith(
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: active ? colors.onAccent : muted,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                       ),
                     ),
                   ),
@@ -333,7 +334,9 @@ class _SongbookSectionState extends State<SongbookSection> {
     children: [
       Row(
         children: [
-          const Expanded(child: Text('SONGBOOK', style: KokeType.section)),
+          Expanded(
+            child: Text('SONGBOOK', style: Theme.of(context).textTheme.headlineMedium),
+          ),
           if (widget.onClose != null)
             IconButton(
               tooltip: 'Close songbook',
@@ -404,11 +407,7 @@ class _SongbookSectionState extends State<SongbookSection> {
                 children: [
                   Text(
                     'FILTER BY FIRST LETTER',
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 11.5,
-                      height: 1.35,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(color: muted),
                   ),
                   SizedBox(
                     height: 48,
@@ -417,7 +416,7 @@ class _SongbookSectionState extends State<SongbookSection> {
                         Expanded(
                           child: Text(
                             letter.isEmpty ? 'All letters' : letter,
-                            style: KokeType.songTitle.copyWith(
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               color: colors.text,
                             ),
                           ),
@@ -463,7 +462,7 @@ class _SongbookSectionState extends State<SongbookSection> {
       const SizedBox(height: KokeSpace.xl),
       Divider(color: colors.border, height: 1),
       const SizedBox(height: KokeSpace.lg),
-      const Text('SONG RESULTS', style: KokeType.section),
+      Text('SONG RESULTS', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: KokeSpace.md),
       KokeStateTransition(
         stateKey: loading
@@ -517,7 +516,7 @@ class _SongbookSectionState extends State<SongbookSection> {
               'Page ${page + 1} · ${entries.length} songs',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: KokeType.secondary.copyWith(color: muted),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: muted),
             ),
           ),
           IconButton(

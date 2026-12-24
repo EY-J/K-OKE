@@ -81,18 +81,21 @@ class _KokeAppState extends State<KokeApp> {
     loadLegalAgreement();
   }
 
-  Future<void> loadLegalAgreement() async {
+  Future<bool?> loadLegalAgreement() async {
     try {
       final version = await legalStore.readVersion();
+      final accepted = version == legalPolicyVersion;
       if (mounted) {
         setState(() {
-          legalAccepted = version == legalPolicyVersion;
+          legalAccepted = accepted;
           legalLoading = false;
           legalLoadError = false;
         });
       }
+      return accepted;
     } catch (_) {
       if (mounted) setState(() { legalLoading = false; legalLoadError = true; });
+      return null;
     }
   }
 
@@ -139,12 +142,11 @@ class _KokeAppState extends State<KokeApp> {
         ? Duration.zero
         : KokeMotion.medium,
     home: legalLoading
-        ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+        ? const KokeHomeSkeleton()
         : legalAccepted
             ? (widget.homeBuilder?.call(context) ??
                 HomeScreen(onToggleTheme: toggleTheme))
-            : PrivacyLegalPage(
-                consentRequired: true,
+            : LegalConsentGate(
                 onAccepted: acceptLegalAgreement,
                 onRetry: loadLegalAgreement,
                 loadError: legalLoadError,
@@ -1020,6 +1022,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Scaffold(
               backgroundColor: colors.background,
               appBar: AppBar(
+                toolbarHeight: KokeType.toolbarHeight(dialog),
                 title: const Text('My Library'),
                 leading: IconButton(
                   icon: const Icon(Icons.close),
@@ -1043,12 +1046,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             valueListenable: libraryUpdates,
                             builder: (context, value, child) =>
                                 favoritesLoading && favorites.isEmpty
-                                ? const Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: KokeSkeletonRows(
-                                      count: 4,
-                                      kind: KokeSkeletonKind.library,
-                                    ),
+                                ? ListView(
+                                    padding: EdgeInsets.zero,
+                                    children: const [
+                                      KokeSkeletonRows(count: 4, kind: KokeSkeletonKind.library),
+                                    ],
                                   )
                                 : favoritesError && favorites.isEmpty
                                 ? Center(
@@ -1073,7 +1075,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       style: TextStyle(color: colors.muted),
                                     ),
                                   )
-                                : ListView.builder(
+                                : KokeContentFade(child: ListView.builder(
                                     itemCount: favorites.length,
                                     itemBuilder: (context, index) {
                                       final song = favorites[index];
@@ -1099,10 +1101,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                               : song.title,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(dialog).textTheme.titleMedium,
                                         ),
                                         subtitle: song.artist.isEmpty
                                             ? null
-                                            : Text(song.artist),
+                                            : Text(
+                                                song.artist,
+                                                style: Theme.of(dialog).textTheme.bodySmall,
+                                              ),
                                         trailing: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
@@ -1167,7 +1173,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         ),
                                       );
                                     },
-                                  ),
+                                  )),
                           ),
                           AnimatedBuilder(
                             animation: Listenable.merge([
@@ -1203,7 +1209,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     ),
                                   Expanded(
                                     child: loadingHidden
-                                        ? cachedHistoryError
+                                        ? cachedHistoryError || !cachedHistoryLoading
                                               ? Center(
                                                   child: TextButton(
                                                     onPressed: () => unawaited(
@@ -1217,24 +1223,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                     ),
                                                   ),
                                                 )
-                                              : const Padding(
-                                                  padding: EdgeInsets.all(16),
-                                                  child: KokeSkeletonRows(
-                                                    count: 3,
-                                                    kind: KokeSkeletonKind
-                                                        .library,
-                                                  ),
+                                              : ListView(
+                                                  padding: EdgeInsets.zero,
+                                                  children: const [
+                                                    KokeSkeletonRows(count: 3, kind: KokeSkeletonKind.library),
+                                                  ],
                                                 )
                                         : history.isEmpty
                                         ? cachedHistoryLoading &&
                                                   !session.historySynchronized
-                                              ? const Padding(
-                                                  padding: EdgeInsets.all(16),
-                                                  child: KokeSkeletonRows(
-                                                    count: 3,
-                                                    kind: KokeSkeletonKind
-                                                        .library,
-                                                  ),
+                                              ? ListView(
+                                                  padding: EdgeInsets.zero,
+                                                  children: const [
+                                                    KokeSkeletonRows(count: 3, kind: KokeSkeletonKind.library),
+                                                  ],
                                                 )
                                               : Center(
                                                   child: Column(
@@ -1294,7 +1296,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                     ],
                                                   ),
                                                 )
-                                        : GestureDetector(
+                                        : KokeContentFade(child: GestureDetector(
                                             behavior:
                                                 HitTestBehavior.translucent,
                                             onTap: () =>
@@ -1329,6 +1331,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                       maxLines: 2,
                                                       overflow:
                                                           TextOverflow.ellipsis,
+                                                      style: Theme.of(dialog).textTheme.titleMedium,
                                                     ),
                                                     subtitle: Text(
                                                       [
@@ -1343,6 +1346,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                             .toString()
                                                             .substring(0, 16),
                                                       ].join(' · '),
+                                                      style: Theme.of(dialog).textTheme.bodySmall,
                                                     ),
                                                     trailing: Row(
                                                       mainAxisSize:
@@ -1451,7 +1455,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                 );
                                               },
                                             ),
-                                          ),
+                                          )),
                                   ),
                                 ],
                               );
@@ -1958,10 +1962,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       : query.text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: KokeType.songTitle.copyWith(
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     color: query.text.isEmpty ? colors.muted : colors.text,
-                    fontWeight: FontWeight.w400,
-                  ),
+                    ),
                 ),
               ),
               IconButton(
@@ -2004,13 +2007,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   result.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: KokeType.songTitle,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Text(
                   result.channelTitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: KokeType.artist.copyWith(color: colors.muted),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.muted),
                 ),
               ],
             ),
@@ -2091,11 +2094,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 minimumSize: const Size(0, 48),
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
               ),
-              child: const Text(
+              child: Text(
                 'Add to queue',
                 maxLines: 2,
                 textAlign: TextAlign.center,
-                style: KokeType.button,
+                style: Theme.of(context).textTheme.labelLarge,
               ),
             ),
           ),
@@ -2228,24 +2231,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         : const SizedBox.shrink(),
                   ),
                   Expanded(
-                    child: KokeStateTransition(
-                      stateKey: results
-                          .map((result) => result.videoId)
-                          .join(','),
-                      child: ListView(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        children: [
-                          if (searching && results.isEmpty)
-                            const KokeSkeletonRows(
-                              count: 3,
-                              kind: KokeSkeletonKind.search,
+                    child: searching && results.isEmpty
+                        ? ListView(
+                            children: const [
+                              KokeSkeletonRows(
+                                count: 3,
+                                kind: KokeSkeletonKind.search,
+                              ),
+                            ],
+                          )
+                        : KokeContentFade(
+                            child: KokeStateTransition(
+                              stateKey: results.map((result) => result.videoId).join(','),
+                              child: ListView(
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                children: [
+                                  for (final result in results)
+                                    searchResultCard(result),
+                                ],
+                              ),
                             ),
-                          for (final result in results)
-                            searchResultCard(result),
-                        ],
-                      ),
-                    ),
+                          ),
                   ),
                 ],
               ),
@@ -2268,6 +2275,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final songbook =
         selectedSource[category.name] == RecommendationSource.songbook &&
         songs.isNotEmpty;
+    final loading = !online && !songbook &&
+        (category.isDynamic
+            ? !trendingLoaded || trendingLoading
+            : discoveryLoading && songs.isEmpty);
     const visibleDotLimit = 5;
     final dotCount = discoveryCategories.length < visibleDotLimit
         ? discoveryCategories.length
@@ -2285,7 +2296,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Expanded(
               child: Text(
                 'DISCOVER SONGS',
-                style: KokeType.section.copyWith(color: highlight),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(color: highlight),
               ),
             ),
             TextButton.icon(
@@ -2389,7 +2400,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           category.name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: KokeType.category.copyWith(color: highlight),
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(color: highlight),
                         ),
                         const SizedBox(height: KokeSpace.xs),
                         Text(
@@ -2398,101 +2409,107 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               : category.description,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: KokeType.categoryDescription.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: colors.muted,
                           ),
                         ),
                         const SizedBox(height: KokeSpace.sm),
-                        if (online)
-                          for (final song in onlineSongs)
-                            SongbookSongRow(
-                              entry: SongbookEntry(
-                                id: song.videoId,
-                                originalNumber: '',
-                                title: song.title,
-                                artist: song.artist,
-                                category: category.name,
-                                sourcePage: 0,
-                              ),
-                              badgeIcon: Icons.music_note_rounded,
-                              onSearch: () => chooseTrendingSong(song),
-                              isFavorite: isFavorite('video:${song.videoId}'),
-                              onFavorite: () => unawaited(
-                                toggleOnlineFavorite(song, category),
-                              ),
-                            )
-                        else if (songbook)
-                          for (final song in songs)
-                            SongbookSongRow(
-                              entry: song,
-                              badgeIcon: Icons.music_note_rounded,
-                              onSearch: () =>
-                                  unawaited(chooseSuggestedSong(song)),
-                              isFavorite: isFavorite('songbook:${song.id}'),
-                              onFavorite: () => unawaited(
-                                toggleFavorite(songbookFavorite(song)),
-                              ),
-                            )
-                        else if (category.isDynamic && trendingLoading)
+                        if (loading)
                           const KokeSkeletonRows(count: 5)
-                        else if (category.isDynamic)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: KokeSpace.md,
-                            ),
+                        else
+                          KokeContentFade(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  trendingUnavailable
-                                      ? 'Trending music is unavailable right now.'
-                                      : 'No identifiable chart songs available yet.',
-                                  style: TextStyle(color: colors.muted),
-                                ),
-                                if (trendingUnavailable)
-                                  TextButton(
-                                    onPressed: () =>
-                                        unawaited(loadTrendingSongs()),
-                                    child: const Text('Retry'),
-                                  ),
+                                  if (online)
+                                    for (final song in onlineSongs)
+                                      SongbookSongRow(
+                                        entry: SongbookEntry(
+                                          id: song.videoId,
+                                          originalNumber: '',
+                                          title: song.title,
+                                          artist: song.artist,
+                                          category: category.name,
+                                          sourcePage: 0,
+                                        ),
+                                        badgeIcon: Icons.music_note_rounded,
+                                        onSearch: () => chooseTrendingSong(song),
+                                        isFavorite: isFavorite('video:${song.videoId}'),
+                                        onFavorite: () => unawaited(
+                                          toggleOnlineFavorite(song, category),
+                                        ),
+                                      )
+                                  else if (songbook)
+                                    for (final song in songs)
+                                      SongbookSongRow(
+                                        entry: song,
+                                        badgeIcon: Icons.music_note_rounded,
+                                        onSearch: () =>
+                                            unawaited(chooseSuggestedSong(song)),
+                                        isFavorite: isFavorite('songbook:${song.id}'),
+                                        onFavorite: () => unawaited(
+                                          toggleFavorite(songbookFavorite(song)),
+                                        ),
+                                      )
+                                  else if (category.isDynamic)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: KokeSpace.md,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            trendingUnavailable
+                                                ? 'Trending music is unavailable right now.'
+                                                : 'No identifiable chart songs available yet.',
+                                            style: TextStyle(color: colors.muted),
+                                          ),
+                                          if (trendingUnavailable)
+                                            TextButton(
+                                              onPressed: () =>
+                                                  unawaited(loadTrendingSongs()),
+                                              child: const Text('Retry'),
+                                            ),
+                                        ],
+                                      ),
+                                    )
+                                  else if (discoveryError != null)
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(discoveryError!),
+                                        TextButton(
+                                          onPressed: () => unawaited(loadDiscovery()),
+                                          child: const Text('Retry'),
+                                        ),
+                                      ],
+                                    )
+                                  else if (songs.isEmpty)
+                                    Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: KokeSpace.md,
+                                      ),
+                                      child: Text(
+                                        'No reviewed picks in this category yet.',
+                                        style: TextStyle(color: colors.muted),
+                                      ),
+                                    )
+                                  else
+                                    for (final song in songs)
+                                      SongbookSongRow(
+                                        entry: song,
+                                        badgeIcon: Icons.music_note_rounded,
+                                        onSearch: () =>
+                                            unawaited(chooseSuggestedSong(song)),
+                                        isFavorite: isFavorite('songbook:${song.id}'),
+                                        onFavorite: () => unawaited(
+                                          toggleFavorite(songbookFavorite(song)),
+                                        ),
+                                      ),
                               ],
                             ),
-                          )
-                        else if (discoveryLoading)
-                          const KokeSkeletonRows(count: 5)
-                        else if (discoveryError != null)
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(discoveryError!),
-                              TextButton(
-                                onPressed: () => unawaited(loadDiscovery()),
-                                child: const Text('Retry'),
-                              ),
-                            ],
-                          )
-                        else if (songs.isEmpty)
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: KokeSpace.md,
-                            ),
-                            child: Text(
-                              'No reviewed picks in this category yet.',
-                              style: TextStyle(color: colors.muted),
-                            ),
-                          )
-                        else
-                          for (final song in songs)
-                            SongbookSongRow(
-                              entry: song,
-                              badgeIcon: Icons.music_note_rounded,
-                              onSearch: () =>
-                                  unawaited(chooseSuggestedSong(song)),
-                              isFavorite: isFavorite('songbook:${song.id}'),
-                              onFavorite: () => unawaited(
-                                toggleFavorite(songbookFavorite(song)),
-                              ),
-                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -2506,34 +2523,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             for (var index = firstDot; index < firstDot + dotCount; index++)
-              GestureDetector(
-                key: Key('discovery-dot-$index'),
-                onTap: () {
-                  if (index != discoveryPage) {
-                    setState(() {
-                      discoverySlideDirection = index > discoveryPage ? 1 : -1;
-                      discoveryPage = index;
-                    });
-                    onDiscoveryPageChanged();
-                  }
-                  restartDiscoveryTimer();
-                },
-                child: SizedBox(
-                  width: index == discoveryPage ? 24 : 13,
-                  height: 20,
-                  child: Center(
-                    child: AnimatedContainer(
-                      duration: KokeMotion.duration(
-                        context,
-                        KokeMotion.standard,
-                      ),
-                      width: index == discoveryPage ? 18 : 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: index == discoveryPage
-                            ? colors.active
-                            : colors.surfaceAlt,
-                        borderRadius: BorderRadius.circular(5),
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: Key('discovery-dot-$index'),
+                  borderRadius: BorderRadius.circular(5),
+                  onTap: () {
+                    if (index != discoveryPage) {
+                      setState(() {
+                        discoverySlideDirection = index > discoveryPage ? 1 : -1;
+                        discoveryPage = index;
+                      });
+                      onDiscoveryPageChanged();
+                    }
+                    restartDiscoveryTimer();
+                  },
+                  child: SizedBox(
+                    width: index == discoveryPage ? 24 : 13,
+                    height: 20,
+                    child: Center(
+                      child: AnimatedContainer(
+                        duration: KokeMotion.duration(
+                          context,
+                          KokeButtonFeedback.transition,
+                        ),
+                        width: index == discoveryPage ? 18 : 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: index == discoveryPage
+                              ? colors.active
+                              : colors.surfaceAlt,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
                       ),
                     ),
                   ),
@@ -2553,21 +2574,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   ) => KokePressScale(
     builder: (context, pressed) => Material(
       color: pressed ? colors.pressedSurface : panel,
-      animationDuration: KokeMotion.duration(context, KokeMotion.fast),
+      animationDuration: KokeMotion.duration(
+        context,
+        KokeButtonFeedback.transition,
+      ),
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
         key: Key('home-action-${label.toLowerCase()}'),
         onTap: onTap,
         borderRadius: BorderRadius.circular(15),
-        overlayColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.pressed) ||
-              states.contains(WidgetState.focused)) {
-            return colors.cyan.withValues(alpha: .15);
-          }
-          return null;
-        }),
         child: AnimatedContainer(
-          duration: KokeMotion.duration(context, KokeMotion.fast),
+          duration: KokeMotion.duration(context, KokeButtonFeedback.transition),
           curve: KokeMotion.enter,
           height: (MediaQuery.textScalerOf(context).scale(64) + 24)
               .clamp(88.0, double.infinity)
@@ -2606,7 +2623,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: Text(
                         label,
                         maxLines: 1,
-                        style: KokeType.actionTitle.copyWith(
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           color: colors.text,
                         ),
                       ),
@@ -2616,7 +2633,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: KokeType.actionSubtitle.copyWith(
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: colors.muted,
                       ),
                     ),
@@ -2680,7 +2697,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               child: Text(
                                 'K-OKE',
                                 maxLines: 1,
-                                style: KokeType.wordmark.copyWith(
+                                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                                   color: KokeColors.of(context).text,
                                 ),
                               ),

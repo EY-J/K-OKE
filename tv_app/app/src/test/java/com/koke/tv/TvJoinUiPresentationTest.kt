@@ -73,6 +73,19 @@ class TvJoinUiPresentationTest {
         assertNull(tvJoinQrMatrix(listenerUnavailable.qrPayload))
     }
 
+    @Test fun joinSkeletonIsLimitedToInitialOpenSessionWithoutInvitation() {
+        fun projection(qr: String, open: Boolean, initializing: Boolean) =
+            tvJoinUiPresentation(qr, "493821", open, emptyList(),
+                "no media", "idle", 0, 1_000_000L, initializing)
+
+        assertTrue(projection("", true, true).showSkeleton)
+        assertFalse(projection(invitation(1_600_000L), true, true).showSkeleton)
+        assertFalse(projection("", false, true).showSkeleton)
+        val failed = projection("", true, false)
+        assertFalse(failed.showSkeleton)
+        assertEquals("PIN unavailable", failed.pinLabel)
+        assertFalse(projection(invitation(1_600_000L), true, false).showSkeleton)
+    }
     @Test fun activeInvitationProducesVisibleDecodableQrWithQuietZone() {
         val live = view()
         val matrix = tvJoinQrMatrix(live.qrPayload)

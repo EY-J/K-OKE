@@ -12,6 +12,7 @@ import java.security.MessageDigest
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        registerInvitationSharing(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.koke.mobile/api_identity")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getIdentity") {

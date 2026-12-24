@@ -6,14 +6,31 @@ import 'package:koke_mobile/koke_ui_tokens.dart';
 import 'package:koke_mobile/main.dart';
 
 void main() {
-  test('brand and interface use their respective local font families', () {
-    expect(KokeType.wordmark.fontFamily, 'Sora');
-    expect(KokeType.wordmark.fontWeight, FontWeight.w700);
-    expect(KokeType.wordmark.fontSize, 26);
-    expect(KokeType.songTitle.fontFamily, 'Inter');
-    expect(KokeType.button.fontFamily, 'Inter');
-    expect(KokeThemes.dark.textTheme.bodyMedium!.fontFamily, 'Inter');
-    expect(KokeThemes.light.textTheme.titleLarge!.fontFamily, 'Inter');
+  test('brand and interface share the Phone text theme', () {
+    for (final theme in [KokeThemes.dark, KokeThemes.light]) {
+      final text = theme.textTheme;
+      for (final style in [
+        text.headlineMedium!,
+        text.headlineSmall!,
+        text.titleLarge!,
+        text.titleMedium!,
+        text.bodyMedium!,
+        text.bodySmall!,
+        text.labelLarge!,
+        text.labelMedium!,
+      ]) {
+        expect(style.fontFamily, KokeType.fontFamily);
+        expect(
+          style.fontWeight,
+          isIn([FontWeight.w400, FontWeight.w500, FontWeight.w600]),
+        );
+      }
+      expect(text.headlineMedium!.fontSize, inInclusiveRange(26, 28));
+      expect(text.titleLarge!.fontSize, inInclusiveRange(20, 22));
+      expect(text.titleMedium!.fontSize, inInclusiveRange(16, 18));
+      expect(text.bodyMedium!.fontSize, inInclusiveRange(15, 16));
+      expect(text.labelLarge!.fontSize, inInclusiveRange(14, 16));
+    }
   });
 
   testWidgets('brand header and rounded navigation icons fit both themes', (
@@ -53,7 +70,7 @@ void main() {
         expect(logo.width, 84);
         expect(logo.height, 84);
         final brand = tester.widget<Text>(find.text('K-OKE'));
-        expect(brand.style!.fontFamily, 'Sora');
+        expect(brand.style!.fontFamily, KokeType.fontFamily);
         expect(
           brand.style!.color,
           KokeColors.of(tester.element(find.text('K-OKE'))).text,

@@ -1,6 +1,6 @@
 # Phase 11F.3 — GitHub source publication and device-acceptance pre-release
 
-> Historical publication record. Phase 11G removed the two Phone screenshots and the local screenshot inventory from the current source tree. The pre-release APK assets and this report's original publication facts remain unchanged. See [the cleanup report](111-PHASE-11G-REPOSITORY-CLEANUP.md).
+> Historical publication record. Phase 11G removed the two Phone screenshots and the local screenshot inventory from the current source tree. The pre-release APK assets and this report's original publication facts remain unchanged. See [the cleanup report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/111-PHASE-11G-REPOSITORY-CLEANUP.md).
 
 **Date:** 2026-12-05<br>
 **Status:** Source and pre-release published; physical-device acceptance pending.

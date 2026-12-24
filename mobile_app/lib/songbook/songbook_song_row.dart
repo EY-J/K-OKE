@@ -63,7 +63,7 @@ class SongbookSongRow extends StatelessWidget {
                                 badgeLabel ?? entry.originalNumber,
                                 textAlign: TextAlign.center,
                                 maxLines: 1,
-                                style: KokeType.songNumber.copyWith(
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(
                                   color: colors.songNumber,
                                 ),
                               ),
@@ -79,7 +79,7 @@ class SongbookSongRow extends StatelessWidget {
                             entry.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: KokeType.songTitle.copyWith(
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               color: colors.text,
                             ),
                           ),
@@ -90,21 +90,21 @@ class SongbookSongRow extends StatelessWidget {
                                 : entry.artist,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: KokeType.artist.copyWith(
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: colors.muted,
                             ),
                           ),
                           if (extraNumbers.isNotEmpty && badgeIcon == null)
                             Text(
                               'Also #${extraNumbers.join(', #')}',
-                              style: KokeType.secondary.copyWith(
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 color: colors.muted,
                               ),
                             ),
                           if (supportingText != null)
                             Text(
                               supportingText!,
-                              style: KokeType.secondary.copyWith(
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 color: colors.muted,
                               ),
                             ),

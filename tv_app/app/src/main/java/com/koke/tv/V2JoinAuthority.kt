@@ -178,6 +178,14 @@ internal class V2JoinAuthority(
             .put("expires_at_ms", expiresAtMs)
     }
 
+    /** Share the current TV invitation and PIN as one consistent read. */
+    @Synchronized fun invitationForSharing(session: String): Pair<JSONObject, String>? {
+        if (session != sessionId || !isOpen()) return null
+        if (now() >= expiresAtMs) rotate()
+        if (issued >= 16 || failures >= 20) return null
+        return invitation() to sharedPin()
+    }
+
     @Synchronized fun manualCode(): String {
         return sharedPin()
     }

@@ -242,7 +242,10 @@ Widget _action({
   );
   final style = stopStyle
       ? baseStyle.copyWith(
-          animationDuration: KokeMotion.duration(context, KokeMotion.fast),
+          animationDuration: KokeMotion.duration(
+            context,
+            KokeButtonFeedback.transition,
+          ),
           backgroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
             if (states.contains(WidgetState.disabled)) {
               return colors.stopDisabledSurface;
@@ -263,9 +266,7 @@ Widget _action({
                   : colors.stopBorder,
             ),
           ),
-          overlayColor: WidgetStateProperty.all(
-            colors.stopForeground.withValues(alpha: 0.08),
-          ),
+          overlayColor: KokeButtonFeedback.overlay(colors.stopForeground),
         )
       : baseStyle;
   return KokePressScale(
@@ -283,7 +284,7 @@ Widget _action({
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.labelMedium,
           ),
         ],
       ),
@@ -359,15 +360,14 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
               children: [
                 Text(
                   message.title,
-                  style: TextStyle(
-                    color: colors.text,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(color: colors.text),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   message.description,
-                  style: TextStyle(color: colors.muted, fontSize: 12),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: colors.muted),
                 ),
                 if (message.progress) ...[
                   const SizedBox(height: 9),
@@ -459,10 +459,7 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
                       Expanded(
                         child: Text(
                           'TV Remote',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                          ),
+                          style: Theme.of(context).textTheme.headlineMedium,
                         ),
                       ),
                       Icon(
@@ -475,11 +472,10 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
                       const SizedBox(width: 5),
                       Text(
                         connected ? 'Connected' : 'Offline',
-                        style: TextStyle(
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: connected
                               ? KokeColors.of(context).cyan
                               : KokeColors.of(context).muted,
-                          fontSize: 12,
                         ),
                       ),
                     ],
@@ -530,11 +526,13 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
                                     children: [
                                       Text(
                                         'NOW PLAYING',
-                                        style: TextStyle(
-                                          color: KokeColors.of(context).muted,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                        ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: KokeColors.of(context)
+                                                  .muted,
+                                            ),
                                       ),
                                       const SizedBox(height: 3),
                                       Text(
@@ -543,11 +541,13 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
                                             : 'Nothing is playing',
                                         maxLines: 3,
                                         overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w700,
-                                          color: KokeColors.of(context).text,
-                                        ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium
+                                            ?.copyWith(
+                                              color: KokeColors.of(context)
+                                                  .text,
+                                            ),
                                       ),
                                       if (current &&
                                           (playback.artist.isNotEmpty ||
@@ -558,33 +558,43 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
                                               : playback.channel,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: KokeColors.of(context).muted,
-                                            fontSize: 13,
-                                          ),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                color: KokeColors.of(context)
+                                                    .muted,
+                                              ),
                                         ),
                                       if (authoritative &&
                                           !current &&
                                           session.upcoming.isNotEmpty)
                                         Text(
                                           '${session.upcoming.length} ${session.upcoming.length == 1 ? 'song' : 'songs'} in queue',
-                                          style: TextStyle(
-                                            color: KokeColors.of(context).muted,
-                                            fontSize: 12,
-                                          ),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                color: KokeColors.of(context)
+                                                    .muted,
+                                              ),
                                         ),
                                       if (current)
                                         KokeStateTransition(
                                           stateKey: playback.status,
                                           child: Text(
                                             _status(playback.status),
-                                            style: TextStyle(
-                                              color: playback.status == 'error'
-                                                  ? KokeColors.of(context)
-                                                        .errorText
-                                                  : KokeColors.of(context).cyan,
-                                              fontSize: 12,
-                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      playback.status == 'error'
+                                                      ? KokeColors.of(context)
+                                                            .errorText
+                                                      : KokeColors.of(context)
+                                                            .cyan,
+                                                ),
                                           ),
                                         ),
                                       if (current &&
@@ -625,7 +635,8 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
                       children: [
                         Text(
                           current ? remoteTime(playback.positionMs) : '0:00',
-                          style: TextStyle(color: KokeColors.of(context).muted),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: KokeColors.of(context).muted),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -651,7 +662,8 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
                         const SizedBox(width: 10),
                         Text(
                           current ? remoteTime(playback.durationMs) : '0:00',
-                          style: TextStyle(color: KokeColors.of(context).muted),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: KokeColors.of(context).muted),
                         ),
                       ],
                     ),
@@ -1171,10 +1183,7 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                         Expanded(
                           child: Text(
                             'Queue',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                            ),
+                            style: Theme.of(context).textTheme.headlineMedium,
                           ),
                         ),
                       ],
@@ -1222,16 +1231,20 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                               children: [
                                                 Text(
                                                   'NOW PLAYING',
-                                                  style: TextStyle(
-                                                    color:
-                                                        playback.title == null
-                                                        ? KokeColors.of(context)
-                                                              .muted
-                                                        : KokeColors.of(context)
-                                                              .cyan,
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        color:
+                                                            playback.title ==
+                                                                null
+                                                            ? KokeColors.of(
+                                                                context,
+                                                              ).muted
+                                                            : KokeColors.of(
+                                                                context,
+                                                              ).cyan,
+                                                      ),
                                                 ),
                                                 Text(
                                                   currentDisplay?.title ??
@@ -1239,19 +1252,20 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                                   maxLines: 2,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize:
-                                                        playback.title == null
-                                                        ? 14
-                                                        : 16,
-                                                    fontWeight: FontWeight.w700,
-                                                    color:
-                                                        playback.title == null
-                                                        ? KokeColors.of(context)
-                                                              .muted
-                                                        : KokeColors.of(context)
-                                                              .text,
-                                                  ),
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleMedium
+                                                      ?.copyWith(
+                                                        color:
+                                                            playback.title ==
+                                                                null
+                                                            ? KokeColors.of(
+                                                                context,
+                                                              ).muted
+                                                            : KokeColors.of(
+                                                                context,
+                                                              ).text,
+                                                      ),
                                                 ),
                                                 if (currentArtist.isNotEmpty)
                                                   Text(
@@ -1259,11 +1273,14 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                                     maxLines: 2,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: KokeColors.of(
-                                                        context,
-                                                      ).muted,
-                                                    ),
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                          color: KokeColors.of(
+                                                            context,
+                                                          ).muted,
+                                                        ),
                                                   ),
                                               ],
                                             ),
@@ -1272,10 +1289,14 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                             const SizedBox(width: 8),
                                             Text(
                                               remoteTime(playback.positionMs),
-                                              style: TextStyle(
-                                                color: KokeColors.of(context)
-                                                    .muted,
-                                              ),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                    color: KokeColors.of(
+                                                      context,
+                                                    ).muted,
+                                                  ),
                                             ),
                                           ],
                                         ],
@@ -1291,16 +1312,15 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                         Expanded(
                                           child: Row(
                                             children: [
-                                              const Flexible(
+                                              Flexible(
                                                 child: Text(
                                                   'UP NEXT',
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleLarge,
                                                 ),
                                               ),
                                               if (session
@@ -1335,13 +1355,15 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                                     ),
                                                     child: Text(
                                                       '${session.upcoming.length}',
-                                                      style: TextStyle(
-                                                        color: KokeColors.of(
-                                                          context,
-                                                        ).cyan,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                      ),
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color:
+                                                                KokeColors.of(
+                                                                  context,
+                                                                ).cyan,
+                                                          ),
                                                     ),
                                                   ),
                                                 ),
@@ -1385,9 +1407,9 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                                       child: Text(
                                                         'Clear all',
                                                         maxLines: 1,
-                                                        style: TextStyle(
-                                                          fontSize: 13,
-                                                        ),
+                                                        style: Theme.of(context)
+                                                            .textTheme
+                                                            .labelLarge,
                                                       ),
                                                     ),
                                                   ),
@@ -1417,10 +1439,14 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                             ),
                                             child: Text(
                                               'No upcoming songs',
-                                              style: TextStyle(
-                                                color: KokeColors.of(context)
-                                                    .muted,
-                                              ),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                    color: KokeColors.of(
+                                                      context,
+                                                    ).muted,
+                                                  ),
                                             ),
                                           )
                                         : const SizedBox.shrink(),
@@ -1471,11 +1497,13 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                       ),
                                       child: Text(
                                         '${index + 1}',
-                                        style: TextStyle(
-                                          color: KokeColors.of(context)
-                                              .highlight,
-                                          fontWeight: FontWeight.w800,
-                                        ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: KokeColors.of(context)
+                                                  .highlight,
+                                            ),
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -1498,9 +1526,9 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                                   maxLines: 3,
                                                   overflow:
                                                       TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleMedium,
                                                 ),
                                               ),
                                               if (own)
@@ -1533,14 +1561,15 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                                     ),
                                                     child: Text(
                                                       'YOU',
-                                                      style: TextStyle(
-                                                        color: KokeColors.of(
-                                                          context,
-                                                        ).connected,
-                                                        fontSize: 9,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                      ),
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color:
+                                                                KokeColors.of(
+                                                                  context,
+                                                                ).connected,
+                                                          ),
                                                     ),
                                                   ),
                                                 ),
@@ -1552,11 +1581,14 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                               display.metadata,
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: KokeColors.of(context)
-                                                    .muted,
-                                                fontSize: 12,
-                                              ),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                    color: KokeColors.of(
+                                                      context,
+                                                    ).muted,
+                                                  ),
                                             ),
                                           ],
                                           if (own) ...[
@@ -1584,12 +1616,14 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                                     maxLines: 2,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: KokeColors.of(
-                                                        context,
-                                                      ).muted,
-                                                      fontSize: 11,
-                                                    ),
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                          color: KokeColors.of(
+                                                            context,
+                                                          ).muted,
+                                                        ),
                                                   ),
                                                 ),
                                               ],

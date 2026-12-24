@@ -1,4 +1,4 @@
-param()
+param([switch]$RegenerateOriginalBranding)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -64,35 +64,31 @@ public static class KokeBrandCutout {
 '@
 
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$masterPath = Join-Path $repository 'mobile_app\assets\branding\K-OKE.png'
+$masterPath = Join-Path $repository 'mobile_app\assets\branding\K-OKE-launcher-symbol.png'
 if (-not (Test-Path -LiteralPath $masterPath -PathType Leaf)) {
-    throw 'The authoritative K-OKE logo is missing.'
+    throw 'The transparent K-OKE launcher symbol is missing.'
 }
 
-$original = [System.Drawing.Image]::FromFile($masterPath)
-$source = $null
+$source = [System.Drawing.Image]::FromFile($masterPath)
+$original = $null
+$originalCutout = $null
 try {
-    if ($original.Width -ne $original.Height) {
-        throw 'The official launcher source must be square.'
+    if ($source.Width -ne $source.Height) {
+        throw 'The transparent launcher master must be square.'
     }
-    $source = [KokeBrandCutout]::Create($original)
 
-    function Save-Icon([string]$path, [int]$size, [double]$logoFraction, [bool]$transparent) {
+    function Save-Icon([System.Drawing.Image]$artwork, [string]$path, [int]$size, [double]$logoFraction) {
         $bitmap = [System.Drawing.Bitmap]::new($size, $size,
             [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
         $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
         try {
-            $graphics.Clear($(if ($transparent) {
-                [System.Drawing.Color]::Transparent
-            } else {
-                [System.Drawing.Color]::FromArgb(8, 15, 37)
-            }))
+            $graphics.Clear([System.Drawing.Color]::Transparent)
             $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
             $graphics.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
             $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
             $side = [int][Math]::Round($size * $logoFraction)
             $offset = [int][Math]::Floor(($size - $side) / 2)
-            $graphics.DrawImage($source, $offset, $offset, $side, $side)
+            $graphics.DrawImage($artwork, $offset, $offset, $side, $side)
             $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
         } finally {
             $graphics.Dispose()
@@ -112,41 +108,50 @@ try {
         foreach ($density in $densities) {
             $folder = Join-Path $res ("mipmap-" + $density.Name)
             New-Item -ItemType Directory -Path $folder -Force | Out-Null
-            # Visible art stays inside a circular legacy mask, with navy around the rounded logo.
-            Save-Icon (Join-Path $folder 'ic_launcher.png') $density.Legacy 0.76 $false
-            # The visible square fits inside the adaptive icon's central safe circle.
-            Save-Icon (Join-Path $folder 'ic_launcher_foreground.png') $density.Foreground 0.46 $true
+            # The master already has a small transparent margin; use the full legacy canvas.
+            Save-Icon $source (Join-Path $folder 'ic_launcher.png') $density.Legacy 1.0
+            # Keep the diagonal symbol within the adaptive 66dp safe circle of the 108dp layer.
+            Save-Icon $source (Join-Path $folder 'ic_launcher_foreground.png') $density.Foreground 0.54
         }
     }
+    Write-Output 'Generated transparent mobile and TV launcher icon resources.'
 
-    # Reuse the transparent Android cutout in Flutter's cross-platform header.
-    Copy-Item -LiteralPath (Join-Path $repository 'mobile_app\android\app\src\main\res\mipmap-xxxhdpi\ic_launcher_foreground.png') `
-        -Destination (Join-Path $repository 'mobile_app\assets\branding\K-OKE-header.png') -Force
+    if ($RegenerateOriginalBranding) {
+        # Header and TV banner retain their original artwork. Regenerate them only on request.
+        $originalPath = Join-Path $repository 'mobile_app\assets\branding\K-OKE.png'
+        $original = [System.Drawing.Image]::FromFile($originalPath)
+        if ($original.Width -ne $original.Height) {
+            throw 'The official branding source must be square.'
+        }
+        $originalCutout = [KokeBrandCutout]::Create($original)
+        Save-Icon $originalCutout (Join-Path $repository 'mobile_app\assets\branding\K-OKE-header.png') 432 0.46
 
-    $bannerPath = Join-Path $repository 'tv_app\app\src\main\res\drawable-nodpi\tv_banner.png'
-    $banner = [System.Drawing.Bitmap]::new(640, 360,
-        [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-    $graphics = [System.Drawing.Graphics]::FromImage($banner)
-    $font = [System.Drawing.Font]::new('Segoe UI', 76,
-        [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
-    $brush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
-    try {
-        $graphics.Clear([System.Drawing.Color]::FromArgb(8, 15, 37))
-        $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-        $graphics.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
-        $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        $graphics.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
-        $graphics.DrawImage($source, 40, 40, 280, 280)
-        $graphics.DrawString('K-OKE', $font, $brush, 336, 127)
-        $banner.Save($bannerPath, [System.Drawing.Imaging.ImageFormat]::Png)
-    } finally {
-        $brush.Dispose()
-        $font.Dispose()
-        $graphics.Dispose()
-        $banner.Dispose()
+        $bannerPath = Join-Path $repository 'tv_app\app\src\main\res\drawable-nodpi\tv_banner.png'
+        $banner = [System.Drawing.Bitmap]::new(640, 360,
+            [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $graphics = [System.Drawing.Graphics]::FromImage($banner)
+        $font = [System.Drawing.Font]::new('Segoe UI', 76,
+            [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+        $brush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::White)
+        try {
+            $graphics.Clear([System.Drawing.Color]::FromArgb(8, 15, 37))
+            $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $graphics.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+            $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            $graphics.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+            $graphics.DrawImage($originalCutout, 40, 40, 280, 280)
+            $graphics.DrawString('K-OKE', $font, $brush, 336, 127)
+            $banner.Save($bannerPath, [System.Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            $brush.Dispose()
+            $font.Dispose()
+            $graphics.Dispose()
+            $banner.Dispose()
+        }
+        Write-Output 'Regenerated original header artwork and TV banner.'
     }
-    Write-Output 'Generated mobile/TV launcher resources and the TV Leanback banner from the unchanged K-OKE master PNG.'
 } finally {
-    if ($null -ne $source) { $source.Dispose() }
-    $original.Dispose()
+    if ($null -ne $originalCutout) { $originalCutout.Dispose() }
+    if ($null -ne $original) { $original.Dispose() }
+    $source.Dispose()
 }

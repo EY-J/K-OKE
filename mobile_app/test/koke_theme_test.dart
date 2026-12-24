@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:koke_mobile/connection_modal.dart';
@@ -109,6 +111,67 @@ void main() {
     );
     expect(await store.read(), ThemeMode.dark);
     await store.close();
+  });
+
+  testWidgets('shared buttons use focus, hover and pressed feedback', (
+    tester,
+  ) async {
+    final states = WidgetStatesController();
+    final focus = FocusNode();
+    addTearDown(states.dispose);
+    addTearDown(focus.dispose);
+    final previousStrategy = FocusManager.instance.highlightStrategy;
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy = previousStrategy,
+    );
+    var activations = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KokeThemes.dark,
+        home: Scaffold(
+          body: Center(
+            child: IconButton(
+              tooltip: 'Test button',
+              statesController: states,
+              focusNode: focus,
+              onPressed: () => activations++,
+              icon: const Icon(Icons.check),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final button = find.byTooltip('Test button');
+    final style = KokeThemes.dark.iconButtonTheme.style!;
+    expect(style.animationDuration, const Duration(milliseconds: 150));
+    expect(style.splashFactory, InkRipple.splashFactory);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(0, 0));
+    await mouse.moveTo(tester.getCenter(button));
+    await tester.pump();
+    expect(states.value, contains(WidgetState.hovered));
+    expect(
+      style.overlayColor!.resolve(states.value),
+      isNot(Colors.transparent),
+    );
+    await mouse.down(tester.getCenter(button));
+    await tester.pump();
+    expect(states.value, contains(WidgetState.pressed));
+    await mouse.up();
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+    expect(activations, 1);
+
+    focus.requestFocus();
+    await tester.pump();
+    expect(states.value, contains(WidgetState.focused));
+    expect(style.overlayColor!.resolve(states.value), isNotNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(activations, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('header toggle changes theme without recreating Home', (

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'koke_motion.dart';
 import 'koke_theme.dart';
+import 'koke_ui_tokens.dart';
 
 /// Decorative pairing guide. The abstract matrix is deliberately not a QR
 /// code; the scannable invitation remains on the TV in the existing V2 flow.
@@ -85,12 +86,8 @@ class _ConnectionTutorialState extends State<ConnectionTutorial>
         children: [
           Text(
             'CONNECT TO TV',
-            style: TextStyle(
-              color: KokeColors.of(context).highlight,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              letterSpacing: .5,
-            ),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(color: KokeColors.of(context).highlight),
           ),
           const SizedBox(height: 6),
           LayoutBuilder(
@@ -134,11 +131,7 @@ class _ConnectionTutorialState extends State<ConnectionTutorial>
                     : 'Scan the QR code shown on your TV to connect.',
                 key: ValueKey(widget.joined),
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: KokeColors.of(context).text,
-                  fontSize: 14,
-                  height: 1.45,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
           ),
@@ -383,9 +376,9 @@ class _DeviceIllustration extends CustomPainter {
         text: text,
         style: TextStyle(
           color: color,
+          fontFamily: KokeType.fontFamily,
           fontSize: size,
           fontWeight: FontWeight.w600,
-          letterSpacing: .5,
         ),
       ),
       textDirection: TextDirection.ltr,

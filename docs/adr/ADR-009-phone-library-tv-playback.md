@@ -6,7 +6,7 @@
 
 ## Context
 
-The accepted online-provider architecture has not produced a reliable playable source: the two individually reviewed Commons files encountered HTTP 429 during TV Media3 preparation ([Phase 1B evidence](../23-PHASE-1B-SOURCE-VALIDATION.md)). The approved Phase 2A direction makes the phone the library, download, lyric, and queue authority; the TV is a playback and display device. This is a product decision, not evidence that any third-party track may be downloaded, relayed, or redistributed. The Phase 0.5C phone-hosted generated tone and paired Media3 route are reusable, while production storage, background hosting, and physical devices remain unverified.
+The accepted online-provider architecture has not produced a reliable playable source: the two individually reviewed Commons files encountered HTTP 429 during TV Media3 preparation ([Phase 1B evidence](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/23-PHASE-1B-SOURCE-VALIDATION.md)). The approved Phase 2A direction makes the phone the library, download, lyric, and queue authority; the TV is a playback and display device. This is a product decision, not evidence that any third-party track may be downloaded, relayed, or redistributed. The Phase 0.5C phone-hosted generated tone and paired Media3 route are reusable, while production storage, background hosting, and physical devices remain unverified.
 
 ## Decision
 
@@ -30,4 +30,4 @@ Phone storage, battery, Wi-Fi, foreground-service policy, and iOS suspension bec
 
 ## Consequences
 
-Implement in vertical slices only after the [Phase 2A audit and plan](../27-PHONE-LIBRARY-TV-PLAYBACK-PLAN.md). Update the phone schema and protocol specification before their implementations; version queue messages and design reconnect reconciliation. Prove an original or individually authorized small test song with timed cues, audible TV output, forward/back seek, current/next display, and no TV file persistence before expanding the catalog or download manager. Record Android and iOS lifecycle results separately. Prior ADRs and Commons evidence remain available for history and optional future provider routes.
+Implement in vertical slices only after the [Phase 2A audit and plan](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/27-PHONE-LIBRARY-TV-PLAYBACK-PLAN.md). Update the phone schema and protocol specification before their implementations; version queue messages and design reconnect reconciliation. Prove an original or individually authorized small test song with timed cues, audible TV output, forward/back seek, current/next display, and no TV file persistence before expanding the catalog or download manager. Record Android and iOS lifecycle results separately. Prior ADRs and Commons evidence remain available for history and optional future provider routes.

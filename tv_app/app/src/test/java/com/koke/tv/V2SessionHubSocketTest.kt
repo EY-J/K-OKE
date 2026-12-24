@@ -60,7 +60,8 @@ class V2SessionHubSocketTest {
                                playbackWritesEnabled: Boolean = false,
                                openVideoVerifier: TvKaraokeEligibility? = null,
                                authorityAllowsWrites: () -> Boolean = { true },
-                               onMeaningfulActivity: () -> Boolean = { true }) :
+                               onMeaningfulActivity: () -> Boolean = { true },
+                               shareInvitation: ((String) -> Pair<JSONObject, String>?)? = null) :
         WebSocketServer(InetSocketAddress("127.0.0.1", port)) {
         val started = CountDownLatch(1)
         val connections = CopyOnWriteArrayList<WebSocket>()
@@ -73,7 +74,7 @@ class V2SessionHubSocketTest {
             playback = playback, playbackWritesEnabled = playbackWritesEnabled,
             authorityAllowsWrites = authorityAllowsWrites,
             openVideoVerifier = openVideoVerifier,
-            onMeaningfulActivity = onMeaningfulActivity)
+            onMeaningfulActivity = onMeaningfulActivity, shareInvitation = shareInvitation)
         override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
             connections.add(conn)
             hub.opened(conn)
@@ -221,7 +222,9 @@ class V2SessionHubSocketTest {
         val queue: TvSharedQueue,
     )
 
-    private fun capacityFixture(openVideoVerifier: TvKaraokeEligibility? = null): CapacityFixture {
+    private fun capacityFixture(openVideoVerifier: TvKaraokeEligibility? = null,
+                                allowInvites: Boolean = false,
+                                driver: TvPlaybackDriver? = null): CapacityFixture {
         server.stop(1000)
         val members = CapacityMembers()
         val authority = V2JoinAuthority(tvId, members) { clock }
@@ -236,7 +239,9 @@ class V2SessionHubSocketTest {
             requireIndependentVerification = openVideoVerifier != null, now = { clock })
         val port = ServerSocket(0).use { it.localPort }
         server = Server(port, authority, authority, queue, true,
-            TvSharedPlayback(queue), true, openVideoVerifier)
+            if (driver == null) TvSharedPlayback(queue) else TvSharedPlayback(queue, driver),
+            true, openVideoVerifier,
+            shareInvitation = if (allowInvites) authority::invitationForSharing else null)
         server.start()
         assertTrue(server.started.await(5, TimeUnit.SECONDS))
         return CapacityFixture(authority, members, queue)
@@ -353,6 +358,67 @@ class V2SessionHubSocketTest {
                 fixture.queue.playbackRecord().playbackId)).toString())
         assertTrue(second.expect(V2MessageType.COMMAND_ACK)
             .getJSONObject("payload").getBoolean("accepted"))
+    }
+
+    @Test fun sharingAndRenewingAnInvitationDoesNotDispatchPlaybackCommands() {
+        val playerActions = mutableListOf<String>()
+        val fixture = capacityFixture(
+            openVideoVerifier = TvKaraokeEligibility { id ->
+                TvEligibleVideo(id, "Fixture Karaoke Song", "", "Fixture Channel")
+            },
+            allowInvites = true,
+            driver = TvPlaybackDriver { action, _, _, _ -> playerActions.add(action); Unit },
+        )
+        val (phones, ids) = joinCapacityPhones(fixture, 2)
+        val host = phones[0]
+        val hostId = ids[0]
+        val unauthorized = client()
+        unauthorized.command(V2MessageType.INVITATION_REQUEST, hostId, 2)
+        unauthorized.expect(V2MessageType.JOIN_REJECTED)
+        host.send(v2Message(V2MessageType.QUEUE_ADD, "invite-playback", session, hostId, 2, 0,
+            JSONObject().put("video_id", "AAAAAAAAAAA")).toString())
+        assertTrue(host.expect(V2MessageType.COMMAND_ACK).getJSONObject("payload").getBoolean("accepted"))
+        val playbackId = fixture.queue.playbackRecord().playbackId!!
+        assertTrue(server.hub.observePlayback(playbackId, "playing", 12_000L, 180_000L))
+        val second = phones[1]
+        second.send(v2Message(V2MessageType.QUEUE_ADD, "invite-upcoming", session, ids[1], 2,
+            fixture.queue.snapshot().revision, JSONObject().put("video_id", "BBBBBBBBBBB")).toString())
+        assertTrue(second.expect(V2MessageType.COMMAND_ACK).getJSONObject("payload").getBoolean("accepted"))
+        val playback = server.hub.playbackSnapshot()
+        val queue = server.hub.queueSnapshot()
+
+        host.command(V2MessageType.SNAPSHOT_REQUEST, hostId, 3)
+        assertTrue(host.expect(V2MessageType.SESSION_SNAPSHOT).getJSONObject("payload").getBoolean("can_invite"))
+        val request = host.command(V2MessageType.INVITATION_REQUEST, hostId, 4)
+        val first = host.expect(V2MessageType.INVITATION_OFFER)
+        assertEquals(hostId, first.getString("participant_id"))
+        val payload = first.getJSONObject("payload")
+        assertEquals(request, payload.getString("request_message_id"))
+        assertTrue(payload.getBoolean("accepted"))
+        val original = payload.getJSONObject("invitation")
+        assertEquals(fixture.authority.invitation().getString("invitation_id"), original.getString("invitation_id"))
+        assertFalse(phones[1].received.any { it.second.optString("type") == "INVITATION_OFFER" })
+
+        clock = original.getLong("expires_at_ms")
+        host.command(V2MessageType.INVITATION_REQUEST, hostId, 5)
+        val renewed = host.expect(V2MessageType.INVITATION_OFFER).getJSONObject("payload")
+        assertTrue(renewed.getBoolean("accepted"))
+        val invitation = renewed.getJSONObject("invitation")
+        assertNotEquals(original.getString("invitation_id"), invitation.getString("invitation_id"))
+        assertEquals(payload.getString("pin"), renewed.getString("pin"))
+        val guest = client()
+        val guestId = join(guest, "qr", invitation.getString("invitation_id"),
+            Base64.getUrlDecoder().decode(invitation.getString("token")), renewed.getString("pin"))
+        guest.command(V2MessageType.SNAPSHOT_REQUEST, guestId, 1)
+        val snapshot = guest.expect(V2MessageType.SESSION_SNAPSHOT).getJSONObject("payload")
+        assertEquals(playbackId, snapshot.getString("playback_id"))
+        assertEquals("playing", snapshot.getString("playback_state"))
+        assertEquals(12_000L, snapshot.getLong("position_ms"))
+        assertEquals("BBBBBBBBBBB", snapshot.getJSONArray("upcoming").getJSONObject(0).getString("video_id"))
+        assertEquals(3, server.hub.participantCount())
+        assertEquals(queue, server.hub.queueSnapshot())
+        assertEquals(playback, server.hub.playbackSnapshot())
+        assertEquals(listOf("load"), playerActions)
     }
 
     @Test fun pendingAddRetryKeepsOriginalRequestAndDoesNotBlockOtherPhoneSnapshot() {

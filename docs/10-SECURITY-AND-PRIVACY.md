@@ -1,22 +1,19 @@
-# 10 — Security and privacy
+# Security and privacy
 
-**Status:** Threat model and production controls remain proposed. Phase 0.5C implements short-lived one-use QR pairing, process-memory session credentials, a 15-minute bearer media grant, required authorization on media requests, bounded WebSocket messages, and explicit host shutdown on disconnect. Invalid and expired QR requests and unauthenticated HTTP requests were rejected on emulators. See [test evidence](20-EMULATOR-INTEGRATION-FEASIBILITY.md).
+## Session and authority
 
-The prototype uses plaintext `ws://` and `http://`, so a local-network observer can read or replay credentials, commands, and media. The TV identity is not cryptographically verified; there is no TLS bootstrap, secure persistent key storage, command rate limit, production grant renewal, or Android foreground service. These limits must be resolved and tested before calling the transport secure or suitable for a shared network.
+The supported runtime uses V2 certificate-pinned TLS WebSockets (WSS). A new TV session opens automatically after consent and readiness checks; persisted-state corruption fails closed. The QR invitation binds the TV/session identity, certificate fingerprint and expiration. Guests supply the separate six-digit PIN and receive individual credentials for authenticated resume. The Owner PIN feature is retired.
 
-[ADR-009](adr/ADR-009-phone-library-tv-playback.md) plans to serve authorized phone-private song files, so its [Phase 2A security gate](27-PHONE-LIBRARY-TV-PLAYBACK-PLAN.md#storage-cache-and-security) must resolve scoped per-asset/session grants, revocation and transport/identity before production file hosting. This is planned, not implemented.
+The TV owns queue and playback revisions, member state and history. Command IDs, expected revisions, authenticated participant identity and replay guards protect shared operations. Keep TV-side video verification, revocation and bounded network work. A Phone may pair to only one TV/session; confirmed expiration or revocation on the saved certificate pin permits the corresponding local pairing removal. Network failure alone must preserve credentials. TV-local Manage Phones supports individual revocation.
 
-## Assets and threats
+See [ADR-025](adr/ADR-025-v2-only-session-and-v1-retirement.md), [ADR-029](adr/ADR-029-single-tv-session-per-phone.md), [ADR-031](adr/ADR-031-session-inactivity-expiration.md) and [ADR-032](adr/ADR-032-tv-local-phone-revocation.md).
 
-Protect imported media, rights notes, pairing credentials, queue control, and local device identity from other devices on the same Wi-Fi. Threats include a forged QR, passive LAN observation, replayed control commands, guessed media URLs, path traversal, stale grants, and accidental exposure through logs. A trusted home LAN is still shared with guests and other devices.
+## Storage and operational safeguards
 
-## Proposed controls
+- Keep private pairing credentials in the existing Android Keystore-backed storage and use atomic TV state persistence.
+- Treat untrusted network identities, stale commands, invitation replay, queue races, secret leakage and storage corruption as threats. Validate identity and authorization independently.
+- Release signing material stays outside Git in the protected local signing directory. Restrict the separate Phone and TV YouTube API keys to intended Android identities and API use. Never log full invitation payloads, PINs, passwords, keyed URLs or private keys.
+- Development-only ADB bridges forward raw TLS traffic to an existing emulator; physical devices use the local network directly.
+- Preserve the YouTube metadata retention lifecycle and independent user activity history. Keep legal consent and existing Made for Kids and player-surface safeguards intact.
 
-- Pair with a short-lived QR nonce and user confirmation of TV identity; bind credentials to a device/session and allow revocation.
-- Use short-lived scoped media grants, opaque asset IDs, and strict path resolution. Restrict a grant to the paired TV, asset, and session where feasible.
-- Authenticate WebSocket commands, cap message size/rate, deduplicate IDs, and reject invalid revisions.
-- Decide and test LAN transport encryption during Phase 1. Plain HTTP/WebSocket would expose media and commands to LAN observers; if used for prototype only, label the risk and never imply confidentiality.
-- Store secrets in platform secure storage, exclude them from backups/logs where appropriate, and clear tokens/cache on unpair. Do not log full media URLs or file paths.
-- Ask only for required media and local-network permissions with clear purpose text. Keep the baseline local; no account, analytics, or cloud sync is assumed.
-
-Security details are not frozen: certificate bootstrap, identity persistence, credential rotation, and iOS/Android network permission flows need a prototype and review. Avoid claiming encryption before it exists. See [communication](05-API-AND-COMMUNICATION.md).
+The current [Privacy Policy](KOKE-PRIVACY-POLICY.md) and [Terms of Use](KOKE-TERMS-OF-USE.md) are bundled with both apps. Complete TV-side deletion, timely deletion request fulfillment, Phone YouTube attribution and device/Cloud acceptance remain open. See the [current handoff](105-CHATGPT-PROJECT-CONTEXT.md) and [project status](../PROJECT_STATUS.md) for actual validation. The [original threat model](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/10-SECURITY-AND-PRIVACY.md) remains in Git history.

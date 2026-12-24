@@ -4,10 +4,10 @@
 
 - **Search:** Enter a song title or artist on Home. K-OKE shows karaoke-oriented YouTube results.
 - **Discover Songs:** Swipe through rotating suggestions. Tapping a suggestion opens karaoke search.
-- **Songbook:** Open the offline numbered index. Browse categories, filter by letter, or search by title, artist, or number. Tapping a song opens karaoke search.
-- **My Library:** Save favorites on your phone and see recently played songs reported by the TV.
+- **Songbook:** Open the offline Platinum Volume 59 numbered index. Browse categories, filter by letter, or search by title, artist, or number. Tapping a song opens karaoke search.
+- **My Library:** Save favorites on your phone and see recently played songs reported by the TV. Swipe a Recently Played row left to reveal Delete.
 
-A suggestion or Songbook entry does not add a song by itself. First choose an available karaoke result from Search.
+Choose Dark or Light Mode from the Home appearance control. A suggestion or Songbook entry does not add a song by itself. First choose an available karaoke result from Search.
 
 ## Add songs and manage the queue
 
@@ -19,6 +19,10 @@ A suggestion or Songbook entry does not add a song by itself. First choose an av
 The TV begins the first eligible queued song and advances to the next when a song ends. Other connected phones see the updated queue.
 
 A shared session expires after 24 hours without karaoke activity. Searching, browsing and using the queue or Remote from any connected phone keep the shared session active. Playback also keeps it active while a song is actually playing. On expiration, the TV clears the old queue and displays a new QR and shared PIN. Connected phones are unpaired automatically; an offline phone is unpaired when it next receives confirmation from its original TV. Scan the new QR to reconnect. Favorites and local listening history remain on the phone.
+
+## Invite another singer
+
+On a phone connected to a compatible TV, open **Connection** and tap **Invite a Singer**. Let the new singer scan the QR from your screen, or use **Share Invitation** to send the image and have them open **Upload QR Code** in K-OKE. Give the shared PIN separately. Their phone must be on the same reachable local network as the TV. If the QR expires, tap **Renew Invitation**. The new singer joins the current session while the song keeps playing.
 
 ## Control playback
 

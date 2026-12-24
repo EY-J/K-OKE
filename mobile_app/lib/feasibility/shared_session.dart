@@ -111,6 +111,20 @@ class SharedInvitation {
   }
 }
 
+class SingerInvitation {
+  const SingerInvitation(
+    this.qr,
+    this.pin,
+    this.expiresAt,
+    this.connectionGeneration,
+  );
+
+  final String qr;
+  final String pin;
+  final DateTime expiresAt;
+  final int connectionGeneration;
+}
+
 class SharedTvEndpoint {
   SharedTvEndpoint(this.tvId, this.sessionId, this.endpoint, this.name);
   final String tvId;
@@ -506,6 +520,7 @@ class SharedSessionProjection {
     0,
   );
   String mode = 'foundation_read_only';
+  bool inviteSupported = false;
   Map<String, String> participantNames = const {};
 
   void reset() {
@@ -514,6 +529,7 @@ class SharedSessionProjection {
     upcoming = const [];
     playback = const SharedPlaybackView(0, null, null, 'idle', 0, 0);
     mode = 'foundation_read_only';
+    inviteSupported = false;
     participantNames = const {};
   }
 
@@ -536,6 +552,9 @@ class SharedSessionProjection {
     }
     if (!acceptTvSequence(sequence)) return false;
     mode = receivedMode as String;
+    if (payload.containsKey('can_invite')) {
+      inviteSupported = payload['can_invite'] == true;
+    }
     if (payload['participant_profiles'] is List) {
       participantNames = parseParticipantNames(payload['participant_profiles']);
     }
@@ -610,6 +629,7 @@ class SharedSessionProjection {
     upcoming = List.unmodifiable(items);
     playback = latestPlayback;
     mode = receivedMode;
+    inviteSupported = payload['can_invite'] == true;
     participantNames = parseParticipantNames(payload['participant_profiles']);
   }
 }
@@ -644,6 +664,7 @@ class SharedSessionConnection extends ChangeNotifier {
   String? _waitingMessageId;
   final _pendingCommands = <String, Completer<SharedCommandResult>>{};
   final _pendingSnapshots = <String, Completer<bool>>{};
+  ({String id, Completer<Map<String, dynamic>> result})? _pendingInvitation;
   Future<void> _mutationTail = Future<void>.value();
   bool _hasSnapshot = false;
   List<SharedPlayedSong> _history = const [];
@@ -714,6 +735,13 @@ class SharedSessionConnection extends ChangeNotifier {
   String get mode => projection.mode;
   bool get canWrite =>
       state == 'joined' && _hasSnapshot && mode == 'tv_authoritative';
+  bool get canInvite => canWrite && projection.inviteSupported;
+
+  bool canShareInvitation(SingerInvitation invitation) =>
+      canInvite &&
+      invitation.connectionGeneration == _connectionGeneration &&
+      DateTime.now().isBefore(invitation.expiresAt);
+
   String? get participantId => credential?.participantId;
   String? get nickname => projection.participantNames[participantId];
   String? requesterName(SharedQueueItem item) {
@@ -1039,6 +1067,18 @@ class SharedSessionConnection extends ChangeNotifier {
           _waiting != null &&
           !_waiting!.isCompleted) {
         _waiting!.complete(data);
+      }
+      if (data['type'] == 'INVITATION_OFFER') {
+        final pending = _pendingInvitation;
+        if (pending != null &&
+            !pending.result.isCompleted &&
+            requestId == pending.id &&
+            data['session_id'] == credential?.sessionId &&
+            data['participant_id'] == credential?.participantId) {
+          final payload = data['payload'];
+          if (payload is Map<String, dynamic>) pending.result.complete(payload);
+        }
+        return;
       }
       if (data['type'] == 'COMMAND_ACK' &&
           data['session_id'] == credential?.sessionId &&
@@ -1670,7 +1710,61 @@ class SharedSessionConnection extends ChangeNotifier {
     );
   }
 
+  Future<SingerInvitation> requestSingerInvitation() async {
+    final saved = credential;
+    final socket = _socket;
+    if (!canInvite ||
+        saved == null ||
+        socket == null ||
+        socket.readyState != WebSocket.open ||
+        _pendingInvitation != null) {
+      throw StateError('Invitation unavailable');
+    }
+    final id = _b64(_randomBytes(16));
+    final result = Completer<Map<String, dynamic>>();
+    final generation = _connectionGeneration;
+    _pendingInvitation = (id: id, result: result);
+    try {
+      socket.add(
+        jsonEncode({
+          'protocol_version': 2,
+          'type': 'INVITATION_REQUEST',
+          'message_id': id,
+          'session_id': saved.sessionId,
+          'participant_id': saved.participantId,
+          'sequence': _nextSequence(),
+          'payload': <String, dynamic>{},
+        }),
+      );
+      final offer = await result.future.timeout(const Duration(seconds: 8));
+      if (!canInvite ||
+          !identical(socket, _socket) ||
+          offer['accepted'] != true ||
+          offer['invitation'] is! Map<String, dynamic> ||
+          offer['pin'] is! String) {
+        throw StateError('Invitation unavailable');
+      }
+      final qr = jsonEncode(offer['invitation']);
+      final pin = offer['pin'] as String;
+      final parsed = SharedInvitation.parse(qr);
+      if (parsed.tvId != saved.tvId ||
+          parsed.sessionId != saved.sessionId ||
+          parsed.certSha256 != saved.certSha256 ||
+          !RegExp(r'^[0-9]{6}$').hasMatch(pin)) {
+        throw const FormatException('Invalid TV invitation');
+      }
+      return SingerInvitation(qr, pin, parsed.expiresAt, generation);
+    } finally {
+      if (_pendingInvitation?.id == id) _pendingInvitation = null;
+    }
+  }
+
   void _failPending(String reason) {
+    final invitation = _pendingInvitation;
+    _pendingInvitation = null;
+    if (invitation != null && !invitation.result.isCompleted) {
+      invitation.result.completeError(StateError(reason));
+    }
     for (final pending in _pendingCommands.values) {
       if (!pending.isCompleted) pending.completeError(StateError(reason));
     }

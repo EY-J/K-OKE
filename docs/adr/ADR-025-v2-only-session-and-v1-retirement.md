@@ -23,7 +23,7 @@ Keeping V1 available indefinitely would retain duplicate authorities and a plain
 
 Existing V1-only phones must rejoin with the TV's current V2 QR and shared PIN. No application data is deleted. A TV owner PIN is required once for production activation and for session administration. Physical Android TV behavior remains unverified until a separate device test. Phase 8J.14 reports focused regression evidence and any remaining source or runtime gaps.
 
-**Implementation evidence:** The Phase 8J.14 source passes 63 TV JVM tests, 30 focused Flutter tests, Flutter analysis and both key-safe debug builds. The new APKs were not installed, so live two-phone joining, owner activation and retired-port behavior remain acceptance checks; see [the report](../70-V2-ONLY-ARCHITECTURE-AND-V1-RETIREMENT.md).
+**Implementation evidence:** The Phase 8J.14 source passes 63 TV JVM tests, 30 focused Flutter tests, Flutter analysis and both key-safe debug builds. The new APKs were not installed, so live two-phone joining, owner activation and retired-port behavior remain acceptance checks; see [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/70-V2-ONLY-ARCHITECTURE-AND-V1-RETIREMENT.md).
 
 **Current implementation note (2026-12-03):** The optional TV Owner Review/preview UI described above was retired in later work, but the production activation code still requires a previously approved eligible-video record. On a fresh TV install that record cannot be created through the current UI, so shared-write activation remains blocked. This note records the discrepancy; it does not amend the historical decision or authorize bypassing its security checks. See [current status](../../PROJECT_STATUS.md).
 

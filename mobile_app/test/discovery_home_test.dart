@@ -67,10 +67,12 @@ class _Trending implements TrendingSongsAccess {
   _Trending({this.updatedAt});
 
   final DateTime? updatedAt;
+  Completer<TrendingSnapshot>? pending;
   int loads = 0;
   @override
   Future<TrendingSnapshot> load() async {
     loads++;
+    if (pending != null) return pending!.future;
     return TrendingSnapshot([
       for (var i = 0; i < 6; i++)
         TrendingSong(
@@ -201,6 +203,34 @@ void main() {
     expect(find.text('Totoy Bibo'), findsOneWidget);
   });
 
+  testWidgets('Trending skeleton only appears during the pending first load', (
+    tester,
+  ) async {
+    final trending = _Trending()..pending = Completer<TrendingSnapshot>();
+    final session = SharedSessionConnection();
+    addTearDown(session.dispose);
+    await tester.pumpWidget(MaterialApp(home: HomeScreen(
+      initialDiscoveryPage: 0,
+      sharedSession: session,
+      discoveryAccess: _Discovery(),
+      trendingSongsAccess: trending,
+      dynamicDiscoveryAccess: _OfflineDynamic(),
+      searchAccess: _Search(),
+      openLibraryStore: () async => _MemoryLibrary(),
+    )));
+    await tester.pump();
+    expect(find.byKey(const Key('koke_skeleton_song_row')), findsNWidgets(5));
+    expect(find.text('No identifiable chart songs available yet.'), findsNothing);
+
+    trending.pending!.complete(TrendingSnapshot(
+      const [TrendingSong('abc12345678', 'Cached trending song', 'Artist')],
+      DateTime.now(),
+    ));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('koke_skeleton_song_row')), findsNothing);
+    expect(find.text('Cached trending song'), findsOneWidget);
+  });
   testWidgets('Home hierarchy fits target phone width and height pairs', (
     tester,
   ) async {
@@ -226,6 +256,7 @@ void main() {
         MaterialApp(
           theme: KokeThemes.dark,
           home: HomeScreen(
+            key: ValueKey((width, height)),
             initialDiscoveryPage: 1,
             sharedSession: session,
             discoveryAccess: _Discovery(),
@@ -268,10 +299,10 @@ void main() {
         greaterThanOrEqualTo(48));
       expect(tester.getSize(find.byKey(const Key('discover-favorite-real-source-id'))).width,
         greaterThanOrEqualTo(48));
-      expect(tester.widget<Text>(find.text('Totoy Bibo')).style?.fontSize, 15);
+      expect(tester.widget<Text>(find.text('Totoy Bibo')).style?.fontSize, 16);
       expect(
         tester.widget<Text>(find.text('Vhong Navarro')).style?.fontSize,
-        12.5,
+        13,
       );
     }
   });
@@ -1025,16 +1056,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('discovery_carousel')));
-    await tester.tap(find.byKey(const Key('discovery-dot-2')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('discovery-dot-1')));
-    await tester.pumpAndSettle();
+    Future<void> tapDot(int index) async {
+      final dot = find.byKey(Key('discovery-dot-$index'));
+      await tester.ensureVisible(dot);
+      await tester.pumpAndSettle();
+      expect(dot.hitTestable(), findsOneWidget);
+      await tester.tap(dot);
+      await tester.pumpAndSettle();
+    }
+
+    await tapDot(2);
+    await tapDot(1);
     expect(online.loadsByCategory['OPM Favorites'], 1);
-    await tester.tap(find.byKey(const Key('discovery-dot-2')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('discovery-dot-1')));
-    await tester.pumpAndSettle();
+    await tapDot(2);
+    await tapDot(1);
     expect(online.loadsByCategory['OPM Favorites'], 1);
   });
 

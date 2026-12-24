@@ -1,5 +1,7 @@
 # Developer setup (Windows)
 
+**Verified owner environment (2026-12-18).** The single project checkout is `D:\KOKE_DEV\Projects\K-OKE`. Flutter 3.50.0 / Dart 3.14.0 and JDK 21 are on C:. The verified build SDK is `%LOCALAPPDATA%\Android\Sdk` (API 37, Build Tools 36.0.0, NDK 28.2.13676358). Set `ANDROID_HOME` and `ANDROID_SDK_ROOT` to this SDK, `GRADLE_USER_HOME` to `%LOCALAPPDATA%\KOKE\Gradle`, and `PUB_CACHE` to `%LOCALAPPDATA%\KOKE\Pub`. The emulator runtime and existing AVDs are separate on D:. Use the existing ignored local.properties and IDE environment settings; do not create a duplicate checkout. See the [handoff](105-CHATGPT-PROJECT-CONTEXT.md) for build recovery and the latest emulator results.
+
 K-OKE has a Flutter Android phone app and a Kotlin/Compose Android TV app. This repository does not pin a Flutter SDK version; `mobile_app/pubspec.yaml` requires Dart `^3.14.0`. The checked Android configuration uses Gradle **9.5.0**, Android Gradle Plugin **9.3.1**, Kotlin **2.4.20** for TV, compile SDK **37**, and Java/Kotlin target **17**. Use a JDK compatible with the installed Android Gradle Plugin, then verify with the wrapper rather than guessing from a system default.
 
 ## Install tools
@@ -24,7 +26,7 @@ Push-Location tv_app
 Pop-Location
 ```
 
-Choose tests for the changed component; do not treat one focused test as a full regression run. Source is under `mobile_app/lib/` and `tv_app/app/src/main/java/com/koke/tv/`. Historical reports and accepted ADRs are under `docs/` and `docs/adr/`; check [AGENTS.md](../AGENTS.md) before editing.
+Choose tests for the changed component; do not treat one focused test as a full regression run. Source is under `mobile_app/lib/` and `tv_app/app/src/main/java/com/koke/tv/`. Active guides and accepted ADRs are under `docs/` and `docs/adr/`; older reports are available from the documentation history link in [the index](README.md); check [AGENTS.md](../AGENTS.md) before editing.
 
 ## Local API configuration and debug builds
 

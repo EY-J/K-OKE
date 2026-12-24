@@ -155,12 +155,14 @@ void main() {
         tester.getTopLeft(card).dy,
         greaterThan(tester.getTopLeft(status).dy),
       );
-      expect(
-        tester.getBottomLeft(status).dy,
-        lessThan(
-          tester.getTopLeft(find.byKey(const Key('connection_actions'))).dy,
-        ),
+      final actions = find.byKey(const Key('connection_actions'));
+      await tester.scrollUntilVisible(
+        actions,
+        100,
+        scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(status).dy, lessThan(tester.getTopLeft(actions).dy));
       final edit = tester.getRect(
         find.byKey(const Key('connection_edit_nickname')),
       );
@@ -209,9 +211,12 @@ void main() {
           )
           .first,
     );
-    await tester.tap(find.text('Paste Invitation JSON'));
+    final paste = find.text('Paste Invitation JSON');
+    await tester.ensureVisible(paste);
     await tester.pumpAndSettle();
-    expect(find.text('Paste Invitation JSON'), findsNWidgets(2));
+    await tester.tap(paste.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AlertDialog, 'Paste Invitation JSON'), findsOneWidget);
     final qrField = tester.widget<TextField>(
       find.descendant(
         of: find.byType(AlertDialog),
@@ -317,7 +322,7 @@ void main() {
       tester.view.physicalSize = Size(width, 640);
       await tester.pumpAndSettle();
 
-      final scan = find.widgetWithText(FilledButton, 'Scan TV QR');
+      final scan = find.widgetWithText(OutlinedButton, 'Scan TV QR');
       final leave = find.widgetWithText(OutlinedButton, 'Unpair');
       final scanRect = tester.getRect(scan);
       final leaveRect = tester.getRect(leave);
@@ -356,7 +361,7 @@ void main() {
   });
 
   testWidgets(
-    'connection actions remain reachable at 150% text on short phone',
+    'connection actions remain reachable at 200% text on short phone',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
@@ -367,7 +372,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: MediaQuery(
-            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
             child: ConnectionModal(
               session: session,
               onScanQr: () {},
@@ -390,7 +395,7 @@ void main() {
   );
 
   testWidgets(
-    'unpaired actions align; only Scan is enabled and visibly primary',
+    'unpaired actions align; only Scan is enabled and uses muted blue',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -423,15 +428,29 @@ void main() {
       expect(tester.getSize(unpair).height, 48);
       expect(tester.getTopLeft(scan).dy, tester.getTopLeft(unpair).dy);
       expect(button.onPressed, isNotNull);
-      expect(tester.widget<OutlinedButton>(unpair).onPressed, isNull);
+      final unpairButton = tester.widget<OutlinedButton>(unpair);
+      expect(unpairButton.onPressed, isNull);
+      final unpairStyle = unpairButton.style!;
+      expect(unpairStyle.backgroundColor!.resolve({}), Colors.transparent);
+      expect(
+        unpairStyle.side!.resolve({})!.color,
+        isNot(unpairStyle.side!.resolve({WidgetState.disabled})!.color),
+      );
+      expect(
+        unpairStyle.overlayColor!.resolve({
+          WidgetState.disabled,
+          WidgetState.pressed,
+        }),
+        Colors.transparent,
+      );
       final style = button.style!;
       final background = style.backgroundColor!.resolve({})!;
       final foreground = style.foregroundColor!.resolve({})!;
       final contrast =
           (foreground.computeLuminance() + .05) /
           (background.computeLuminance() + .05);
-      expect(background, KokeColors.dark.primaryAction);
-      expect(foreground, KokeColors.dark.onAccent);
+      expect(background, KokeColors.dark.navigationTile);
+      expect(foreground, KokeColors.dark.cyan);
       expect(contrast < 1 ? 1 / contrast : contrast, greaterThanOrEqualTo(4.5));
       expect(
         style.backgroundColor!.resolve({WidgetState.disabled}),
@@ -558,7 +577,7 @@ void main() {
     expect(tester.widget<FilledButton>(scan).onPressed, isNotNull);
     expect(
       tester.getTopLeft(find.text('Unpair')).dy,
-      tester.getTopLeft(find.text('Scan TV QR')).dy,
+      closeTo(tester.getTopLeft(find.text('Scan TV QR')).dy, 1),
     );
     expect(find.text('Reconnecting to your TV...'), findsOneWidget);
     session.state = 'not joined';
@@ -599,8 +618,8 @@ void main() {
     await tester.ensureVisible(find.text('Unpair'));
     await tester.pumpAndSettle();
     expect(
-      tester.getTopLeft(find.text('Scan TV QR')).dy,
-      tester.getTopLeft(find.text('Unpair')).dy,
+      tester.getTopLeft(find.widgetWithText(OutlinedButton, 'Scan TV QR')).dy,
+      tester.getTopLeft(find.widgetWithText(OutlinedButton, 'Unpair')).dy,
     );
     await tester.tap(find.text('Unpair'));
     expect(leaves, 2);

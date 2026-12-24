@@ -6,7 +6,7 @@
 
 ## Context
 
-The current TV server has one active authenticated socket and one saved pairing secret. The phone writes the queue, handles natural song endings, and sends revisioned snapshots to the TV. Several phones would race to mutate that state, and one phone exiting could interrupt advancement. Phase 8A audited these paths in the [multi-device plan](../45-MULTI-DEVICE-ARCHITECTURE-AND-PROTOCOL-PLAN.md).
+The current TV server has one active authenticated socket and one saved pairing secret. The phone writes the queue, handles natural song endings, and sends revisioned snapshots to the TV. Several phones would race to mutate that state, and one phone exiting could interrupt advancement. Phase 8A audited these paths in the [multi-device plan](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/45-MULTI-DEVICE-ARCHITECTURE-AND-PROTOCOL-PLAN.md).
 
 ## Decision
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'feasibility/shared_session.dart';
 import 'connection_tutorial.dart';
+import 'invite_singer_sheet.dart';
 import 'koke_motion.dart';
 import 'koke_theme.dart';
 
@@ -194,11 +195,7 @@ class ConnectionModal extends StatelessWidget {
           ),
           child: Text(
             _initials(name ?? ''),
-            style: TextStyle(
-              color: colors.cyan,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
+            style: TextStyle(color: colors.cyan, fontWeight: FontWeight.w600),
           ),
         ),
         const SizedBox(width: 11),
@@ -209,23 +206,15 @@ class ConnectionModal extends StatelessWidget {
             children: [
               Text(
                 'YOUR SINGER NICKNAME',
-                style: TextStyle(
-                  color: colors.muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: .5,
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: colors.muted),
               ),
               const SizedBox(height: 2),
               Text(
                 name == null || name.isEmpty ? 'Choose nickname' : name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.text,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(context).textTheme.titleMedium,
               ),
             ],
           ),
@@ -246,43 +235,89 @@ class ConnectionModal extends StatelessWidget {
     );
   }
 
-  Widget _scanButton(BuildContext context) => SizedBox(
-    height: 48,
-    child: FilledButton.icon(
-      onPressed: onScanQr,
-      icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
-      label: const Text('Scan TV QR', maxLines: 1, softWrap: false),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        backgroundColor: KokeColors.of(context).primaryAction,
-        foregroundColor: KokeColors.of(context).onAccent,
-        disabledBackgroundColor: KokeColors.of(context).surfaceAlt,
-        disabledForegroundColor: KokeColors.of(context).muted,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      ),
+  ButtonStyle _connectionActionStyle(BuildContext context) => ButtonStyle(
+    minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+    visualDensity: VisualDensity.compact,
+    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+    textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.labelLarge),
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
   );
 
-  Widget _leaveButton(BuildContext context, bool hasPairing) => SizedBox(
-    height: 48,
-    child: OutlinedButton.icon(
-      onPressed: hasPairing ? onLeave : null,
-      icon: const Icon(Icons.link_off_rounded, size: 16),
-      label: const Text('Unpair', maxLines: 1, softWrap: false),
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        foregroundColor: KokeColors.of(context).cyan,
-        side: BorderSide(color: KokeColors.of(context).border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+  Widget _scanButton(BuildContext context, {required bool outlined}) {
+    const icon = Icon(Icons.qr_code_scanner_rounded, size: 16);
+    const label = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text('Scan TV QR', maxLines: 1, softWrap: false),
+    );
+    final colors = KokeColors.of(context);
+    final style = KokeButtonFeedback.style(
+      _connectionActionStyle(context).merge(
+        OutlinedButton.styleFrom(
+          foregroundColor: colors.cyan,
+          backgroundColor: colors.navigationTile,
+          disabledBackgroundColor: colors.surface,
+          disabledForegroundColor: colors.muted,
+          side: outlined ? BorderSide(color: colors.border) : null,
+        ),
       ),
-    ),
-  );
+      colors.cyan,
+    );
+    return SizedBox(
+      height: 48,
+      child: outlined
+          ? OutlinedButton.icon(
+              onPressed: onScanQr,
+              icon: icon,
+              label: label,
+              style: style,
+            )
+          : FilledButton.icon(
+              onPressed: onScanQr,
+              icon: icon,
+              label: label,
+              style: style,
+            ),
+    );
+  }
+
+  Widget _leaveButton(BuildContext context, bool hasPairing) {
+    final colors = KokeColors.of(context);
+    final mutedRed = Color.lerp(colors.errorText, colors.muted, .12)!;
+    final borderRed = Color.lerp(colors.border, mutedRed, .55)!;
+    return SizedBox(
+      height: 48,
+      child: OutlinedButton.icon(
+        onPressed: hasPairing ? onLeave : null,
+        icon: const Icon(Icons.link_off_rounded, size: 16),
+        label: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('Unpair', maxLines: 1, softWrap: false),
+        ),
+        style: KokeButtonFeedback.style(
+          _connectionActionStyle(context)
+              .merge(
+                OutlinedButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  foregroundColor: mutedRed,
+                  disabledForegroundColor: colors.muted,
+                ),
+              )
+              .copyWith(
+                side: WidgetStateProperty.resolveWith(
+                  (states) => BorderSide(
+                    color: states.contains(WidgetState.disabled)
+                        ? colors.border
+                        : borderRed,
+                  ),
+                ),
+              ),
+          mutedRed,
+        ),
+      ),
+    );
+  }
 
   Widget _statusCard(BuildContext context, _ConnectionStatus status) {
     final colors = KokeColors.of(context);
@@ -315,13 +350,13 @@ class ConnectionModal extends StatelessWidget {
                       status.heading,
                       style: TextStyle(
                         color: colors.text,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       status.message,
-                      style: TextStyle(color: colors.muted, fontSize: 12),
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                 ),
@@ -406,13 +441,10 @@ class ConnectionModal extends StatelessWidget {
                         icon: const Icon(Icons.close_rounded),
                       ),
                       const SizedBox(width: 6),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Connection',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                          ),
+                          style: Theme.of(context).textTheme.headlineMedium,
                         ),
                       ),
                     ],
@@ -427,17 +459,36 @@ class ConnectionModal extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       notice,
-                      style: TextStyle(
-                        color: KokeColors.of(context).errorText,
-                        fontSize: 13,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: KokeColors.of(context).errorText),
                     ),
                   ],
                   const SizedBox(height: 18),
+                  if (session.canInvite) ...[
+                    FilledButton.icon(
+                      key: const Key('invite_a_singer'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      onPressed: () => showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        showDragHandle: true,
+                        builder: (_) => InviteSingerSheet(session: session),
+                      ),
+                      icon: const Icon(Icons.person_add_alt_1_rounded),
+                      label: const Text('Invite a Singer'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   Row(
                     key: const Key('connection_actions'),
                     children: [
-                      Expanded(child: _scanButton(context)),
+                      Expanded(child: _scanButton(context, outlined: joined)),
                       const SizedBox(width: 10),
                       Expanded(child: _leaveButton(context, hasPairing)),
                     ],
@@ -452,7 +503,7 @@ class ConnectionModal extends StatelessWidget {
                         label: const Text('Paste Invitation JSON'),
                         style: TextButton.styleFrom(
                           minimumSize: const Size(0, 48),
-                          textStyle: const TextStyle(fontSize: 12),
+                          textStyle: Theme.of(context).textTheme.labelSmall,
                         ),
                       ),
                     ),

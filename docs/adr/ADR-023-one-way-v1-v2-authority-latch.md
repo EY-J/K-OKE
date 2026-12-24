@@ -22,4 +22,4 @@ The latch and closed gates prevent a premature split authority. V1 continues to 
 
 ## Validation
 
-Three focused JVM authority tests and a socket test for the additional V2 gate passed with the selected queue, playback, joining and hub tests. TV debug build passed. No APK was installed and no production cutover was attempted. See [Phase 8I report](../56-V1-TO-V2-AUTHORITY-MIGRATION.md).
+Three focused JVM authority tests and a socket test for the additional V2 gate passed with the selected queue, playback, joining and hub tests. TV debug build passed. No APK was installed and no production cutover was attempted. See [Phase 8I report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/56-V1-TO-V2-AUTHORITY-MIGRATION.md).

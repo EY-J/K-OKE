@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'koke_ui_tokens.dart';
+
 /// Semantic colors shared by every phone screen.
 @immutable
 class KokeColors extends ThemeExtension<KokeColors> {
@@ -216,6 +218,35 @@ class KokeColors extends ThemeExtension<KokeColors> {
   }
 }
 
+/// Interaction colors for Material buttons and custom InkWell actions.
+abstract final class KokeButtonFeedback {
+  static const transition = Duration(milliseconds: 150);
+  static const _pressedOpacity = .12;
+  static const _hoverOpacity = .08;
+  static const _focusOpacity = .24;
+
+  static WidgetStateProperty<Color?> overlay(Color color) =>
+      WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) return Colors.transparent;
+        if (states.contains(WidgetState.pressed)) {
+          return color.withValues(alpha: _pressedOpacity);
+        }
+        if (states.contains(WidgetState.focused)) {
+          return color.withValues(alpha: _focusOpacity);
+        }
+        if (states.contains(WidgetState.hovered)) {
+          return color.withValues(alpha: _hoverOpacity);
+        }
+        return null;
+      });
+
+  static ButtonStyle style(ButtonStyle base, Color accent) => base.copyWith(
+    animationDuration: transition,
+    splashFactory: InkRipple.splashFactory,
+    overlayColor: overlay(accent),
+  );
+}
+
 abstract final class KokeThemes {
   static final dark = _create(KokeColors.dark, Brightness.dark);
   static final light = _create(KokeColors.light, Brightness.light);
@@ -250,12 +281,30 @@ abstract final class KokeThemes {
             outlineVariant: colors.border,
           )
         : generatedScheme;
+    final typography = KokeType.textTheme.apply(
+      fontFamily: KokeType.fontFamily,
+      bodyColor: colors.text,
+      displayColor: colors.text,
+    );
     return ThemeData(
       useMaterial3: true,
-      fontFamily: 'Inter',
+      fontFamily: KokeType.fontFamily,
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: colors.background,
+      splashFactory: InkRipple.splashFactory,
+      splashColor: colors.cyan.withValues(
+        alpha: KokeButtonFeedback._pressedOpacity,
+      ),
+      highlightColor: colors.cyan.withValues(
+        alpha: KokeButtonFeedback._hoverOpacity,
+      ),
+      hoverColor: colors.cyan.withValues(
+        alpha: KokeButtonFeedback._hoverOpacity,
+      ),
+      focusColor: colors.cyan.withValues(
+        alpha: KokeButtonFeedback._focusOpacity,
+      ),
       extensions: [colors],
       bottomSheetTheme: brightness == Brightness.light
           ? BottomSheetThemeData(
@@ -269,55 +318,26 @@ abstract final class KokeThemes {
               linearTrackColor: colors.surfaceAlt,
             )
           : null,
-      textTheme: TextTheme(
-        bodySmall: TextStyle(color: colors.muted, fontSize: 12, height: 1.35),
-        bodyMedium: TextStyle(color: colors.text, fontSize: 14, height: 1.35),
-        bodyLarge: TextStyle(color: colors.text, fontSize: 16, height: 1.35),
-        titleSmall: TextStyle(
-          color: colors.text,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-          height: 1.25,
-        ),
-        titleMedium: TextStyle(
-          color: colors.text,
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-          height: 1.25,
-        ),
-        titleLarge: TextStyle(
-          color: colors.text,
-          fontSize: 21,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-        ),
-        labelLarge: TextStyle(
-          color: colors.text,
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-        ),
+      textTheme: typography.copyWith(
+        bodySmall: typography.bodySmall?.copyWith(color: colors.muted),
+      ),
+      appBarTheme: AppBarTheme(titleTextStyle: typography.headlineMedium),
+      tabBarTheme: TabBarThemeData(
+        labelStyle: typography.labelMedium,
+        unselectedLabelStyle: typography.labelMedium,
       ),
       iconTheme: IconThemeData(color: colors.text),
       iconButtonTheme: IconButtonThemeData(
-        style: IconButton.styleFrom(
-          minimumSize: const Size(48, 48),
+        style: KokeButtonFeedback.style(
+          IconButton.styleFrom(minimumSize: const Size(48, 48)),
+          colors.cyan,
         ),
       ),
       dividerColor: colors.border,
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surface,
-        titleTextStyle: TextStyle(
-          fontFamily: 'Inter',
-          color: colors.text,
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
-        ),
-        contentTextStyle: TextStyle(
-          fontFamily: 'Inter',
-          color: colors.muted,
-          fontSize: 14,
-        ),
+        titleTextStyle: typography.headlineSmall,
+        contentTextStyle: typography.bodyMedium?.copyWith(color: colors.muted),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -331,25 +351,34 @@ abstract final class KokeThemes {
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: colors.primaryAction,
-          foregroundColor: colors.onAccent,
-          disabledBackgroundColor: brightness == Brightness.light
-              ? colors.surfaceAlt
-              : null,
-          disabledForegroundColor: brightness == Brightness.light
-              ? colors.muted
-              : null,
+        style: KokeButtonFeedback.style(
+          FilledButton.styleFrom(
+            backgroundColor: colors.primaryAction,
+            foregroundColor: colors.onAccent,
+            disabledBackgroundColor: brightness == Brightness.light
+                ? colors.surfaceAlt
+                : null,
+            disabledForegroundColor: brightness == Brightness.light
+                ? colors.muted
+                : null,
+          ),
+          colors.onAccent,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: colors.cyan,
-          side: BorderSide(color: colors.border),
+        style: KokeButtonFeedback.style(
+          OutlinedButton.styleFrom(
+            foregroundColor: colors.cyan,
+            side: BorderSide(color: colors.border),
+          ),
+          colors.cyan,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: colors.cyan),
+        style: KokeButtonFeedback.style(
+          TextButton.styleFrom(foregroundColor: colors.cyan),
+          colors.cyan,
+        ),
       ),
     );
   }

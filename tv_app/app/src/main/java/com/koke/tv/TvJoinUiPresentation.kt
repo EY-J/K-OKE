@@ -37,6 +37,7 @@ internal data class TvJoinUiPresentation(
     val connectedCount: Int,
     val playbackLabel: String,
     val upNextCount: Int,
+    val showSkeleton: Boolean,
 )
 
 internal fun tvJoinUiPresentation(
@@ -48,6 +49,7 @@ internal fun tvJoinUiPresentation(
     playbackState: String,
     upNextCount: Int,
     nowMs: Long,
+    initializing: Boolean = false,
 ): TvJoinUiPresentation {
     val qr = if (sessionOpen) invitation else ""
     val expiry = if (qr.isEmpty()) 0L else
@@ -68,7 +70,8 @@ internal fun tvJoinUiPresentation(
     }
     val playbackLabel = "${activeSource.uppercase(Locale.US)} · ${playbackState.uppercase(Locale.US)}"
     return TvJoinUiPresentation(qr, pinLabel, expiryLabel,
-        connectedIds.distinct().size, playbackLabel, upNextCount.coerceAtLeast(0))
+        connectedIds.distinct().size, playbackLabel, upNextCount.coerceAtLeast(0),
+        initializing && sessionOpen && qr.isEmpty())
 }
 
 internal data class TvManagedPhone(val id: String, val name: String, val connected: Boolean)

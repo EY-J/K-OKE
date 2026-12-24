@@ -127,11 +127,8 @@ class _RecentlyPlayedSwipeRowState extends State<RecentlyPlayedSwipeRow> {
                           const SizedBox(height: 2),
                           Text(
                             'Delete',
-                            style: TextStyle(
-                              color: colors.error,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(color: colors.error),
                           ),
                         ],
                       ),

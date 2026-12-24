@@ -1,6 +1,6 @@
 # YT-01.2 — Physical Android TV verification
 
-**Status (2026-11-18, Asia/Shanghai): BLOCKED — no physical TV or Android phone is available through ADB.** This report does not establish Xiaomi Mi TV Stick compatibility. The [YT-01.1 report](30-YOUTUBE-WEBVIEW-RENDERING-DIAGNOSIS.md) contains emulator-only picture and user-confirmed sound evidence.
+**Status (2026-11-18, Asia/Shanghai): BLOCKED — no physical TV or Android phone is available through ADB.** This report does not establish Xiaomi Mi TV Stick compatibility. The [YT-01.1 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/30-YOUTUBE-WEBVIEW-RENDERING-DIAGNOSIS.md) contains emulator-only picture and user-confirmed sound evidence.
 
 ## Device and package inventory
 

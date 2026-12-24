@@ -609,6 +609,12 @@ void main() {
             ),
           ),
         );
+        await tester.scrollUntilVisible(
+          find.text('Unable to connect'),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         expect(find.text('Unable to connect'), findsOneWidget);
         expect(find.textContaining('TimeoutException'), findsNothing);
         expect(find.text('Open Connection'), findsOneWidget);

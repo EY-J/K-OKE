@@ -6,7 +6,7 @@
 
 ## Context
 
-[ADR-015](ADR-015-tv-coordinated-multi-device-session.md) establishes individual V2 participants. The [Phase 8A plan](../45-MULTI-DEVICE-ARCHITECTURE-AND-PROTOCOL-PLAN.md) proposed a short human code with a reviewed PAKE or equivalent authenticated exchange. A short code must not be used as a raw HMAC key because intercepted challenges would permit offline guessing. The existing local socket is plaintext.
+[ADR-015](ADR-015-tv-coordinated-multi-device-session.md) establishes individual V2 participants. The [Phase 8A plan](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/45-MULTI-DEVICE-ARCHITECTURE-AND-PROTOCOL-PLAN.md) proposed a short human code with a reviewed PAKE or equivalent authenticated exchange. A short code must not be used as a raw HMAC key because intercepted challenges would permit offline guessing. The existing local socket is plaintext.
 
 ## Decision
 

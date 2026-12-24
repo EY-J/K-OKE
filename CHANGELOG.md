@@ -1,5 +1,47 @@
 # Changelog
 
+## Phone 1.0.10 and TV 0.5.8 - Device acceptance pre-release (2026-12-25)
+
+- Invite a Singer lets a connected phone show or share the TV's current QR invitation, display the separate Shared PIN and expiry, and renew an expired QR. Guests use the existing Scan TV QR or Upload QR Code flow.
+- Updated the Phone Connection actions, added shared press/hover/keyboard-focus feedback and subtle ripples, and standardized Phone typography on Inter with system text scaling.
+- Simplified the Phone consent welcome dialog and preserved access to both complete policies and existing agreements.
+- Updated TV consent, added paginated Privacy Policy and Terms of Use readers with D-pad navigation, and moved external links and deletion information to the support screen. Simplified the Join guide and footer.
+- Refined loading placeholders and transparent launcher icons in both apps.
+- Automated TV session tests confirmed that a guest joining via a renewed invitation receives the current queue during simulated playback without sending a playback command. Live multi-device playback and TV reader navigation still require acceptance testing.
+
+## Phone and TV loading skeletons (2026-12-19)
+
+- Refined the existing Phone shimmer for startup, Discover/Trending, search and local library rows, with dark/light theme colors, matching sizes and reduced-motion behavior.
+- Keep displayed cached content available during refreshes. Replace placeholders immediately when content arrives, and scroll library placeholders on short screens.
+- Add TV Join skeletons for initial session-listener startup, preserving the normal closed or unavailable state after completion or failure. Stage playback remains outside this presentation.
+- Eleven focused Phone tests, targeted analysis, and ten TV Join/retry JVM tests passed.
+
+## Phone and TV launcher icons (2026-12-19)
+
+- Added a high-resolution transparent K-OKE microphone, equalizer and gold-orbit symbol for both apps' legacy and adaptive launcher icons.
+- Generated all five density variants with transparent backgrounds and adaptive mask-safe placement. Preserved the original logo, Phone header artwork and TV launcher banner.
+- Validated PNG dimensions, transparency, identical Phone/TV resources, adaptive resource references and generator syntax. Launcher acceptance on devices remains pending.
+
+## Phone consent modal (2026-12-18, local preview)
+
+- Present first-use and renewed consent in a compact, scrollable dialog with the existing policy readers and versioned agreement.
+- Add Not now with a restricted startup screen and re-prompt on reopening; maintain the currently accepted version and legal settings entry.
+- Six focused tests and targeted analysis passed. The signed Phone preview was installed in place and visually checked; the previous public release is unchanged.
+
+## Documentation cleanup (2026-12-18)
+
+- Retained the current user/developer guides, protocol and database specifications, legal documents, source provenance, essential evidence and ADRs.
+- Removed 98 superseded or duplicate reports from the active documentation tree. Redirected historical links to the published immutable Git revision and refreshed current build and security guidance.
+- No application functionality changed.
+
+## Device installation and emulator recovery (2026-12-18)
+
+- Installed the published TV Release 0.5.7 on the physical Xiaomi Android TV and verified launch.
+- Diagnosed zero-byte writable userdata overlays from earlier disk damage. Rebuilt the owner-approved Television_1080p and Test_Phone_1 overlays from their intact base images without creating new AVDs.
+- Installed and launched TV 0.5.7 and Phone 1.0.9 on the recovered AVDs, with no immediate crash entries, and restored the emulator bridge. Older emulator user data was unavailable; Test_Phone_2 remains unrepaired.
+- Device pairing, playback and audio acceptance remain pending for the latest release.
+
+
 ## Recovered device acceptance candidate (2026-12-18)
 
 - Published Phone 1.0.9 and TV 0.5.7 with original Release keys; both APK signatures, legal assets and GitHub upload checksums verified.
@@ -198,7 +240,7 @@
 
 - Removed 237 documentation screenshot PNGs from the local working tree, including the two images previously tracked in Git, plus the screenshot-only inventory and gallery files. The current source tree retains the 23 official Phone/TV branding and launcher images needed for builds. Git history and the existing device-acceptance APK release were left intact.
 - Replaced the README image gallery with written documentation navigation and Xiaomi Mi TV Stick installation guidance. Removed dead image links, filename inventories, stale screenshot placeholders and a screenshot-only historical audit section while preserving substantive tutorial and test observations. Scoped `.gitignore` to documentation captures and emulator data without ignoring application PNG assets.
-- Audited all 28 Phone and 17 TV test files. No exact duplicate, unused fixture, or demonstrably obsolete test was found, so all 45 files remain. No production code, test infrastructure, signing or APK content changed. See [Phase 11G report](docs/111-PHASE-11G-REPOSITORY-CLEANUP.md).
+- Audited all 28 Phone and 17 TV test files. No exact duplicate, unused fixture, or demonstrably obsolete test was found, so all 45 files remain. No production code, test infrastructure, signing or APK content changed. See [Phase 11G report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/111-PHASE-11G-REPOSITORY-CLEANUP.md).
 
 ## Phase 11F.3 GitHub source and device-acceptance pre-release, 2026-12-05
 
@@ -220,19 +262,19 @@
 
 - Restored the emulator-only ADB bridge to the TV's real V2 listener (`18766 -> 8766`), enabled the existing current-user bridge autostart monitor, and verified a fresh QR against the TV certificate through pinned WSS. Both phone emulators joined; one resumed from its saved credential after restart. No production transport, authentication, PIN, or TV authority behavior changed.
 - Disabled autocorrection, suggestions and smart punctuation in the debug-only QR paste field so emulator test input preserves invitation JSON. The normal camera scan path is unchanged.
-- Focused phone tests (42) and TV join/socket tests (33 passed, 1 skipped) passed; Flutter analysis passed. Built and installed the mobile debug APK on both emulators. Built the signed mobile release APK and verified both release APK signatures/package identities. Physical-device acceptance remains pending; see [Phase 11E.2](docs/108-PHASE-11E2-CONNECTIVITY-VERIFICATION.md).
+- Focused phone tests (42) and TV join/socket tests (33 passed, 1 skipped) passed; Flutter analysis passed. Built and installed the mobile debug APK on both emulators. Built the signed mobile release APK and verified both release APK signatures/package identities. Physical-device acceptance remains pending; see [Phase 11E.2](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/108-PHASE-11E2-CONNECTIVITY-VERIFICATION.md).
 
 ## Unreleased — Phase 11E automatic TV session readiness, 2026-12-04
 
 - A genuinely fresh TV now opens its V2 session, shared guest PIN and ten-minute QR automatically, then activates the persistent TV authority only when pinned WSS and TV validation infrastructure are ready. Corrupt or previously ended session state stays closed. The obsolete playback-activation action is removed; Owner PIN remains required for privileged reopening, session end and phone revocation.
 - Production open-karaoke queue adds now use independently fetched TV YouTube availability and snippet metadata, reject unknown/ambiguous/unavailable or revoked videos, and ignore phone-supplied descriptions for eligibility. Verification runs off the synchronized socket hub; existing authenticated revision, replay, queue and playback protections remain.
-- Forty-five focused TV JVM tests passed. The local TV API configuration and release signer validated; the key-safe signed TV production APK built and passed APK signature/package inspection. No APK was installed. Physical-device and live release-key acceptance remain pending; see [Phase 11E](docs/107-PHASE-11E-ACTIVATION-CORRECTION-REVIEW.md).
+- Forty-five focused TV JVM tests passed. The local TV API configuration and release signer validated; the key-safe signed TV production APK built and passed APK signature/package inspection. No APK was installed. Physical-device and live release-key acceptance remain pending; see [Phase 11E](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/107-PHASE-11E-ACTIVATION-CORRECTION-REVIEW.md).
 
 ## Unreleased — Final GitHub pre-publication audit, 2026-12-03
 
 - Traced the TV's PIN-protected session/activation workflow and documented the fresh-install production shared-write blocker left by the retired Owner Review UI. No application or security code changed.
 - Reviewed all 230 historical screenshot PNGs: two approved for the current Phone README, 25 needing recapture, 203 excluded; recorded seven exact duplicate pairs and visible historical QR invitations. Added a per-file inventory and Git-ignored unapproved captures plus seven older Phase 4 images without deleting them.
-- Updated current user/developer guides and ADR-025's implementation note; recorded selective staging, content-rights, license and historical-link publication limits in [the final audit](docs/106-FINAL-GITHUB-PREPUB-AUDIT.md). No tests, builds, staging, commit or push were performed.
+- Updated current user/developer guides and ADR-025's implementation note; recorded selective staging, content-rights, license and historical-link publication limits in [the final audit](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/106-FINAL-GITHUB-PREPUB-AUDIT.md). No tests, builds, staging, commit or push were performed.
 
 ## Unreleased — Phase 11D GitHub documentation preparation, 2026-12-03
 
@@ -491,19 +533,19 @@
 
 ## Unreleased - Automatic first-song playback, 2026-11-26
 
-- The TV now promotes the first eligible queued song when an authenticated V2 add succeeds in an idle session, using the existing durable queue-to-current handoff and IFrame driver. Later adds remain upcoming. Phone feedback waits for authoritative PLAYING before confirming playback. Twenty-nine focused TV tests, 69 focused Flutter tests, Flutter analysis, and both key-safe debug builds passed. APKs not installed; live video/audio acceptance pending. See [the report](docs/103-AUTOMATIC-FIRST-SONG-PLAYBACK.md).
+- The TV now promotes the first eligible queued song when an authenticated V2 add succeeds in an idle session, using the existing durable queue-to-current handoff and IFrame driver. Later adds remain upcoming. Phone feedback waits for authoritative PLAYING before confirming playback. Twenty-nine focused TV tests, 69 focused Flutter tests, Flutter analysis, and both key-safe debug builds passed. APKs not installed; live video/audio acceptance pending. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/103-AUTOMATIC-FIRST-SONG-PLAYBACK.md).
 
 ## Unreleased - Global mobile UI integration audit, 2026-11-26
 
-- Paused Discover carousel rotation while a full-screen Home modal or floating Search covers it, resuming when Home returns. Preserved theme, motion, search, V2, and queue behavior. Ninety-two affected tests and Flutter analysis passed. Key-safe mobile APK built, installed and relaunched on phone emulator-5556; TV unchanged. Dark/Light and Queue/Connection screenshots are in [the audit report](docs/102-GLOBAL-MOBILE-UI-INTEGRATION-AUDIT.md).
+- Paused Discover carousel rotation while a full-screen Home modal or floating Search covers it, resuming when Home returns. Preserved theme, motion, search, V2, and queue behavior. Ninety-two affected tests and Flutter analysis passed. Key-safe mobile APK built, installed and relaunched on phone emulator-5556; TV unchanged. Dark/Light and Queue/Connection screenshots are in [the audit report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/102-GLOBAL-MOBILE-UI-INTEGRATION-AUDIT.md).
 
 ## Unreleased â€” Global mobile color system, 2026-11-26
 
-- Replaced gold UI accents with centralized Soft Midnight Navy and Ice Blue palettes across mobile screens, dialogs, sheets, and notices. Added stronger blue Light Mode selection and contrast-checked error text while retaining green success and red error semantics. Preserved the official logo and theme preference. Focused Flutter tests, analysis, and the key-safe mobile debug build passed; APK not installed. See [the report](docs/101-GLOBAL-SOFT-MIDNIGHT-AND-ICE-BLUE.md).
+- Replaced gold UI accents with centralized Soft Midnight Navy and Ice Blue palettes across mobile screens, dialogs, sheets, and notices. Added stronger blue Light Mode selection and contrast-checked error text while retaining green success and red error semantics. Preserved the official logo and theme preference. Focused Flutter tests, analysis, and the key-safe mobile debug build passed; APK not installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/101-GLOBAL-SOFT-MIDNIGHT-AND-ICE-BLUE.md).
 
 ## Unreleased â€” Premium mobile TV Remote, 2026-11-26
 
-- Refined the Remote header, Now Playing card, progress, and playback controls around an 84 px Play/Pause centerpiece. Put -10 sec, Stop, and +10 sec in one balanced row; retained Open Queue with a live count. Removed the Remote Clear upcoming shortcut while keeping Queue's confirmation and TV command unchanged. Seventeen focused tests, Flutter analysis, and the key-safe mobile build passed. Installed and visually reviewed the new Remote on phone emulator `emulator-5556`; live playback was not retested. See [the report](docs/100-PREMIUM-TV-REMOTE-REDESIGN.md).
+- Refined the Remote header, Now Playing card, progress, and playback controls around an 84 px Play/Pause centerpiece. Put -10 sec, Stop, and +10 sec in one balanced row; retained Open Queue with a live count. Removed the Remote Clear upcoming shortcut while keeping Queue's confirmation and TV command unchanged. Seventeen focused tests, Flutter analysis, and the key-safe mobile build passed. Installed and visually reviewed the new Remote on phone emulator `emulator-5556`; live playback was not retested. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/100-PREMIUM-TV-REMOTE-REDESIGN.md).
 
 ## Unreleased â€” Queue header alignment, 2026-11-26
 
@@ -515,15 +557,15 @@
 
 ## Unreleased â€” Songbook alphabet sheet, 2026-11-26
 
-- Replaced the tall letter dropdown with a compact Aâ€“Z bottom sheet. Kept the existing closed filter, songbook query behavior, and Dark/Light theme integration. Five focused widget tests, Flutter analysis, and the key-safe mobile debug build passed. Installed and relaunched on phone emulator `emulator-5556` without clearing data; visually checked the sheet and Z results. See [the report](docs/99-SONGBOOK-ALPHABET-SHEET.md).
+- Replaced the tall letter dropdown with a compact Aâ€“Z bottom sheet. Kept the existing closed filter, songbook query behavior, and Dark/Light theme integration. Five focused widget tests, Flutter analysis, and the key-safe mobile debug build passed. Installed and relaunched on phone emulator `emulator-5556` without clearing data; visually checked the sheet and Z results. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/99-SONGBOOK-ALPHABET-SHEET.md).
 
 ## Unreleased â€” Mobile brand typography and rounded icons, 2026-11-26
 
-- Bundled Inter and Sora with their OFL notices. Applied Inter through the centralized mobile theme and shared text styles, and Sora Bold to the K-OKE wordmark. Reused the official logo's transparent generated cutout for the 42 px Home lockup. Standardized mobile icons on Flutter's rounded Material variants and assigned recognizable book, remote, queue, and connected-TV Home icons without changing actions. Updated the branding generator to refresh the header derivative from the unchanged master artwork. Sixty-two affected widget tests, Flutter analysis, the key-safe mobile debug build, and branding-generator syntax validation passed. The final APK was installed on the phone emulator without clearing data; Dark and Light Home screenshots were reviewed. See [the report](docs/98-MOBILE-BRAND-TYPOGRAPHY-ICONS.md).
+- Bundled Inter and Sora with their OFL notices. Applied Inter through the centralized mobile theme and shared text styles, and Sora Bold to the K-OKE wordmark. Reused the official logo's transparent generated cutout for the 42 px Home lockup. Standardized mobile icons on Flutter's rounded Material variants and assigned recognizable book, remote, queue, and connected-TV Home icons without changing actions. Updated the branding generator to refresh the header derivative from the unchanged master artwork. Sixty-two affected widget tests, Flutter analysis, the key-safe mobile debug build, and branding-generator syntax validation passed. The final APK was installed on the phone emulator without clearing data; Dark and Light Home screenshots were reviewed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/98-MOBILE-BRAND-TYPOGRAPHY-ICONS.md).
 
 ## Unreleased â€” Global mobile Dark and Light Mode, 2026-11-26
 
-- Added centralized semantic color tokens and a persisted theme choice, with Dark Mode as the default. The Home header toggle updates Home, Songbook, floating Search, Discover, Queue, Remote, Connection, notices and dialogs without changing V2 behavior. A Search overlay correction removed an inherited square input fill in Light Mode. Fifty focused Flutter tests, analysis, and the final key-safe mobile debug build passed. An earlier build was installed on the phone emulator without clearing data for visual review and a preference persistence check; the final build has not been installed. See [the report](docs/97-GLOBAL-MOBILE-THEMES.md).
+- Added centralized semantic color tokens and a persisted theme choice, with Dark Mode as the default. The Home header toggle updates Home, Songbook, floating Search, Discover, Queue, Remote, Connection, notices and dialogs without changing V2 behavior. A Search overlay correction removed an inherited square input fill in Light Mode. Fifty focused Flutter tests, analysis, and the final key-safe mobile debug build passed. An earlier build was installed on the phone emulator without clearing data for visual review and a preference persistence check; the final build has not been installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/97-GLOBAL-MOBILE-THEMES.md).
 
 ## Unreleased â€” Compact mobile Queue screen, 2026-11-25
 
@@ -531,7 +573,7 @@
 
 ## Unreleased â€” Mobile responsive audit, 2026-11-25
 
-- Let Home shortcut cards grow with system text scaling and constrained the search-result Add action to prevent narrow-screen overflow. Added targeted width, height, text-scale, keyboard, dialog, long-list, and landscape widget coverage. Sixty-two focused tests, Flutter analysis, and the key-safe mobile build passed; the updated APK was installed on the phone emulator without clearing data for limited visual review. See [the audit](docs/96-MOBILE-RESPONSIVE-AUDIT.md).
+- Let Home shortcut cards grow with system text scaling and constrained the search-result Add action to prevent narrow-screen overflow. Added targeted width, height, text-scale, keyboard, dialog, long-list, and landscape widget coverage. Sixty-two focused tests, Flutter analysis, and the key-safe mobile build passed; the updated APK was installed on the phone emulator without clearing data for limited visual review. See [the audit](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/96-MOBILE-RESPONSIVE-AUDIT.md).
 
 ## Unreleased â€” Compact floating mobile notices, 2026-11-25
 
@@ -543,15 +585,15 @@
 
 ## Unreleased â€” Discover Songs automatic rotation, 2026-11-25
 
-- Restored five-second automatic category rotation with horizontal sliding, continuous wraparound, manual-swipe and dot-tap timer reset, foreground lifecycle handling, and reduced-motion support. Fourteen focused widget tests, Flutter analysis, and the key-safe mobile debug build passed; APK not installed. Cleared a pre-existing missing-braces Songbook lint with no behavior change. See [the report](docs/95-DISCOVER-AUTOMATIC-CAROUSEL.md).
+- Restored five-second automatic category rotation with horizontal sliding, continuous wraparound, manual-swipe and dot-tap timer reset, foreground lifecycle handling, and reduced-motion support. Fourteen focused widget tests, Flutter analysis, and the key-safe mobile debug build passed; APK not installed. Cleared a pre-existing missing-braces Songbook lint with no behavior change. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/95-DISCOVER-AUTOMATIC-CAROUSEL.md).
 
 ## Unreleased â€” Global mobile performance optimization, 2026-11-25
 
-- Avoided loading the complete Songbook JSON on verified warm opens; switched Songbook and Queue to lazy sliver rendering while retaining entry IDs and existing actions. Local widget/host measurements show less initial work; final analysis, regression tests, profile timing and APK build remain blocked by automatic approval review usage limits. See [the report](docs/94-GLOBAL-MOBILE-PERFORMANCE.md).
+- Avoided loading the complete Songbook JSON on verified warm opens; switched Songbook and Queue to lazy sliver rendering while retaining entry IDs and existing actions. Local widget/host measurements show less initial work; final analysis, regression tests, profile timing and APK build remain blocked by automatic approval review usage limits. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/94-GLOBAL-MOBILE-PERFORMANCE.md).
 
 ## Unreleased â€” Global mobile motion system, 2026-11-25
 
-- Added shared animation timing, reduced-motion handling, navigation transitions, touch feedback, content-state transitions and consistent transient notices across the phone UI. Queue insertion, removal and reorder animate by unique queue-entry ID, preserving duplicate-song independence and TV authority. Flutter analysis, 41 focused widget tests and the key-safe mobile build passed; APK not installed. See [the report](docs/93-GLOBAL-MOBILE-MOTION-SYSTEM.md).
+- Added shared animation timing, reduced-motion handling, navigation transitions, touch feedback, content-state transitions and consistent transient notices across the phone UI. Queue insertion, removal and reorder animate by unique queue-entry ID, preserving duplicate-song independence and TV authority. Flutter analysis, 41 focused widget tests and the key-safe mobile build passed; APK not installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/93-GLOBAL-MOBILE-MOTION-SYSTEM.md).
 
 ## Unreleased â€” Discover sliding carousel and five picks, 2026-11-25
 
@@ -575,11 +617,11 @@
 
 ## Unreleased â€” Android icon mask and TV banner refinement, 2026-11-24
 
-- Removed the supplied PNG's connected black outer background only in generated Android icon and banner derivatives. Rescaled the mobile/TV legacy and adaptive foregrounds within launcher safe areas, and regenerated the navy TV banner without the black tile. The original master and app behavior are unchanged. Both key-safe debug builds and packaged resource checks passed; installed launcher appearance remains unverified. See [the report](docs/88-ICON-MASK-AND-TV-BANNER-REFINEMENT.md).
+- Removed the supplied PNG's connected black outer background only in generated Android icon and banner derivatives. Rescaled the mobile/TV legacy and adaptive foregrounds within launcher safe areas, and regenerated the navy TV banner without the black tile. The original master and app behavior are unchanged. Both key-safe debug builds and packaged resource checks passed; installed launcher appearance remains unverified. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/88-ICON-MASK-AND-TV-BANNER-REFINEMENT.md).
 
 ## Unreleased â€” Official K-OKE Android branding, 2026-11-24
 
-- Added the supplied logo as the mobile Home asset and replaced the phone and TV launcher icons with generated legacy/adaptive resources. Replaced the TV's gradient-only Leanback banner with a navy banner containing the unmodified logo and K-OKE wordmark. The Home header no longer shows join status. Four focused Flutter tests, analysis, both key-safe debug builds, and APK resource-reference checks passed; APKs not installed. See [the report](docs/87-OFFICIAL-BRANDING-INTEGRATION.md).
+- Added the supplied logo as the mobile Home asset and replaced the phone and TV launcher icons with generated legacy/adaptive resources. Replaced the TV's gradient-only Leanback banner with a navy banner containing the unmodified logo and K-OKE wordmark. The Home header no longer shows join status. Four focused Flutter tests, analysis, both key-safe debug builds, and APK resource-reference checks passed; APKs not installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/87-OFFICIAL-BRANDING-INTEGRATION.md).
 
 ## Unreleased â€” Premium mobile typography and spacing, 2026-11-24
 
@@ -587,7 +629,7 @@
 
 ## Unreleased â€” Queue confirmation and repeated songs, 2026-11-24
 
-- Allowed repeated YouTube video IDs in the TV-owned session queue while retaining unique queue-entry IDs, authenticated commands, revisions, and current/upcoming persistence. Added a floating phone notification after accepted Add to queue and a distinct error notification after rejection. See [the report](docs/86-QUEUE-CONFIRMATION-AND-REPEATS.md).
+- Allowed repeated YouTube video IDs in the TV-owned session queue while retaining unique queue-entry IDs, authenticated commands, revisions, and current/upcoming persistence. Added a floating phone notification after accepted Add to queue and a distinct error notification after rejection. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/86-QUEUE-CONFIRMATION-AND-REPEATS.md).
 
 ## Unreleased â€” Premium Connection tutorial refinement, 2026-11-24
 
@@ -599,43 +641,43 @@
 
 ## Unreleased â€” Phase 10.8 code-join security review, 2026-11-24
 
-- Traced QR invitation, session PIN, NSD discovery, certificate pinning and V2 join guards. Independent six-digit-code joining is blocked because NSD cannot authenticate the TV certificate, and the existing PIN is not invitation-scoped. Documented the required authenticated bootstrap in [the review](docs/85-DUAL-TV-CONNECTION-SECURITY-REVIEW.md). No application behavior or APK changed. Baseline 81 Flutter tests and analysis passed; TV JVM task passed as up-to-date.
+- Traced QR invitation, session PIN, NSD discovery, certificate pinning and V2 join guards. Independent six-digit-code joining is blocked because NSD cannot authenticate the TV certificate, and the existing PIN is not invitation-scoped. Documented the required authenticated bootstrap in [the review](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/85-DUAL-TV-CONNECTION-SECURITY-REVIEW.md). No application behavior or APK changed. Baseline 81 Flutter tests and analysis passed; TV JVM task passed as up-to-date.
 
 ## Unreleased â€” Phase 10.7 premium Songbook list, 2026-11-24
 
-- Replaced plain numbered Songbook result rows with rounded gold-number badges, flexible title/artist text, subtle separators and circular elevated cyan search buttons. Preserved the same catalog entries, filters, source references, pagination and karaoke search callback. Four focused widget tests, all 81 Flutter tests, analysis and the key-safe mobile debug build passed; APK not installed. See [the report](docs/84-PREMIUM-MINIMALIST-SONGBOOK-LIST.md).
+- Replaced plain numbered Songbook result rows with rounded gold-number badges, flexible title/artist text, subtle separators and circular elevated cyan search buttons. Preserved the same catalog entries, filters, source references, pagination and karaoke search callback. Four focused widget tests, all 81 Flutter tests, analysis and the key-safe mobile debug build passed; APK not installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/84-PREMIUM-MINIMALIST-SONGBOOK-LIST.md).
 
 ## Unreleased â€” Phase 10.6 complete discovery categories, 2026-11-24
 
-- Filled Love Songs, Duets, 80s & 90s Classics, Pop & Rock, Christmas Favorites, Worship Songs, and Kids & Family with reviewed real Platinum catalog IDs and documented category/recognition evidence. Added schema 13 anonymous exposure history and one-per-launch weighted random selection: four songs per category, 75% popular/curated, no duplicate catalog ID within a launch. Existing carousel, song search and V2 queue remain unchanged. Five focused tests, all 81 Flutter tests, analysis and the key-safe mobile debug build passed; APK not installed. See [the report](docs/83-COMPLETE-DISCOVERY-CATEGORIES.md).
+- Filled Love Songs, Duets, 80s & 90s Classics, Pop & Rock, Christmas Favorites, Worship Songs, and Kids & Family with reviewed real Platinum catalog IDs and documented category/recognition evidence. Added schema 13 anonymous exposure history and one-per-launch weighted random selection: four songs per category, 75% popular/curated, no duplicate catalog ID within a launch. Existing carousel, song search and V2 queue remain unchanged. Five focused tests, all 81 Flutter tests, analysis and the key-safe mobile debug build passed; APK not installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/83-COMPLETE-DISCOVERY-CATEGORIES.md).
 
 ## Unreleased â€” Phase 10.5 Song Discovery, 2026-11-24
 
-- Added a nine-category Home discovery carousel with nine-second rotation, swipe, pause/resume behavior and real offline Songbook metadata picks. OPM and International have reviewed source-ID pick lists; seven categories remain visibly pending classification. Suggested-song selection reuses karaoke search and never queues automatically. Added schema 12 anonymous local selection/accepted-add counters for deterministic on-device ranking. Four focused discovery tests, the full Flutter suite, analysis and key-safe mobile build passed; APK not installed. See [the report](docs/82-SMART-SONG-DISCOVERY.md).
+- Added a nine-category Home discovery carousel with nine-second rotation, swipe, pause/resume behavior and real offline Songbook metadata picks. OPM and International have reviewed source-ID pick lists; seven categories remain visibly pending classification. Suggested-song selection reuses karaoke search and never queues automatically. Added schema 12 anonymous local selection/accepted-add counters for deterministic on-device ranking. Four focused discovery tests, the full Flutter suite, analysis and key-safe mobile build passed; APK not installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/82-SMART-SONG-DISCOVERY.md).
 
 ## Unreleased â€” Phase 10.4 floating karaoke search, 2026-11-24
 
-- Replaced the expanded Home search section with one compact bar and moved real results, loading/errors and Add to queue into a focused overlay above a blurred Home screen. Search icon and keyboard Search reuse the existing handler; duplicate in-flight submissions are suppressed. Seven focused widget tests, all 76 Flutter tests, analysis and the key-safe mobile debug build passed. APK not installed. See [the report](docs/81-FLOATING-KARAOKE-SEARCH.md).
+- Replaced the expanded Home search section with one compact bar and moved real results, loading/errors and Add to queue into a focused overlay above a blurred Home screen. Search icon and keyboard Search reuse the existing handler; duplicate in-flight submissions are suppressed. Seven focused widget tests, all 76 Flutter tests, analysis and the key-safe mobile debug build passed. APK not installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/81-FLOATING-KARAOKE-SEARCH.md).
 
 ## Unreleased â€” Home search and Connection modal, 2026-11-24
 
-- Moved karaoke search and results to the top of Home, replaced the Search shortcut with Connection, and moved the existing V2 join controls into a full-screen modal. Songbook, Remote, Queue, pairing and TV-authoritative commands keep their existing handlers. Six focused widget tests, all 72 Flutter tests, analysis and the key-safe mobile debug build passed. APK not installed. See [the report](docs/80-HOME-SEARCH-AND-CONNECTION-MODAL.md).
+- Moved karaoke search and results to the top of Home, replaced the Search shortcut with Connection, and moved the existing V2 join controls into a full-screen modal. Songbook, Remote, Queue, pairing and TV-authoritative commands keep their existing handlers. Six focused widget tests, all 72 Flutter tests, analysis and the key-safe mobile debug build passed. APK not installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/80-HOME-SEARCH-AND-CONNECTION-MODAL.md).
 
 ## Unreleased â€” Phase 10.2 premium phone remote UI, 2026-11-24
 
-- Replaced the persistent phone queue/remote dashboard with Home shortcuts and separate full-screen Remote and Queue views. Added large V2 playback controls, actual current-song details and progress, connected/idle/error states, preserved queue Remove/Reorder and confirmed Clear Upcoming. The same authenticated TV-authoritative V2 session remains in control; Songbook and karaoke search are unchanged. Nine focused widget tests, all 68 Flutter tests, analysis and the key-safe mobile debug build passed. APK not installed. See [the report](docs/79-PREMIUM-PHONE-REMOTE-UI.md).
+- Replaced the persistent phone queue/remote dashboard with Home shortcuts and separate full-screen Remote and Queue views. Added large V2 playback controls, actual current-song details and progress, connected/idle/error states, preserved queue Remove/Reorder and confirmed Clear Upcoming. The same authenticated TV-authoritative V2 session remains in control; Songbook and karaoke search are unchanged. Nine focused widget tests, all 68 Flutter tests, analysis and the key-safe mobile debug build passed. APK not installed. See [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/79-PREMIUM-PHONE-REMOTE-UI.md).
 
 ## Unreleased â€” Phase 10.1.1 TV join correction, 2026-11-23
 
-- Diagnosed the absent QR: two TV activities in one task caused the foreground WSS listener to fail binding, while the saved PIN remained visible; the running APK also differed from the Phase 10.1 build. Made the launcher activity single-task, added a decodable live-QR regression test and clear QR-unavailable state, removed legacy join text, and compacted phone/footer presentation. Seventy TV JVM tests and the key-safe TV debug build passed. APK not installed; live UI and QR scanning remain pending. See [the updated report](docs/78-MINIMALIST-TV-JOIN-SHARED-SESSION.md).
+- Diagnosed the absent QR: two TV activities in one task caused the foreground WSS listener to fail binding, while the saved PIN remained visible; the running APK also differed from the Phase 10.1 build. Made the launcher activity single-task, added a decodable live-QR regression test and clear QR-unavailable state, removed legacy join text, and compacted phone/footer presentation. Seventy TV JVM tests and the key-safe TV debug build passed. APK not installed; live UI and QR scanning remain pending. See [the updated report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/78-MINIMALIST-TV-JOIN-SHARED-SESSION.md).
 
 ## Unreleased â€” Phase 10.1 minimalist TV join screen, 2026-11-23
 
-- Replaced the idle TV home presentation with a dark-navy 16:9 V2 join screen showing the actual QR/PIN/countdown, authenticated connected phones, owner and phone-management actions, and TV-owned playback/queue footer. Kept existing V2 authentication, invitation rotation, owner PIN, and YouTube player behavior. See [the implementation report](docs/78-MINIMALIST-TV-JOIN-SHARED-SESSION.md). No APK installed.
+- Replaced the idle TV home presentation with a dark-navy 16:9 V2 join screen showing the actual QR/PIN/countdown, authenticated connected phones, owner and phone-management actions, and TV-owned playback/queue footer. Kept existing V2 authentication, invitation rotation, owner PIN, and YouTube player behavior. See [the implementation report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/78-MINIMALIST-TV-JOIN-SHARED-SESSION.md). No APK installed.
 
 ## Unreleased â€” Songbook reference-image UI, 2026-11-23
 
-- Refined the phone Songbook modal to follow the supplied dark-navy reference: compact heading, three equal All/OPM/International buttons, full-width local search, a single Aâ€“Z dropdown, divider and aligned numbered song rows. Kept the complete catalog in All, combined filters, pagination, per-song YouTube search and modal close/Back behavior. Four focused widget tests, all 61 Flutter tests, analysis and the key-safe phone debug build passed. No TV or V2 changes; APK not installed. See [the UI report](docs/77-SONGBOOK-REFERENCE-UI.md).
+- Refined the phone Songbook modal to follow the supplied dark-navy reference: compact heading, three equal All/OPM/International buttons, full-width local search, a single Aâ€“Z dropdown, divider and aligned numbered song rows. Kept the complete catalog in All, combined filters, pagination, per-song YouTube search and modal close/Back behavior. Four focused widget tests, all 61 Flutter tests, analysis and the key-safe phone debug build passed. No TV or V2 changes; APK not installed. See [the UI report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/77-SONGBOOK-REFERENCE-UI.md).
 
 ## Unreleased â€” Phase 9.1 complete PDF songbook import, 2026-11-23
 
@@ -651,150 +693,150 @@
 
 ## Unreleased â€” Phase 9 offline digital songbook, 2026-11-23
 
-- Extracted all 78 pages of the supplied Platinum Volume 59 index into a metadata-only asset; recorded 7,646 numbered rows, source pages, source-number collisions and conservative category/exclusion status. Added SQLite migration 10, an offline indexed/paged repository and a phone Songbook section feeding the existing karaoke YouTube search and V2 queue. Direct search, TV player, owner controls and V2 authentication remain intact. See [Phase 9 report](docs/74-PHASE-9-DIGITAL-SONGBOOK.md) and [ADR-026](docs/adr/ADR-026-offline-songbook-metadata.md).
+- Extracted all 78 pages of the supplied Platinum Volume 59 index into a metadata-only asset; recorded 7,646 numbered rows, source pages, source-number collisions and conservative category/exclusion status. Added SQLite migration 10, an offline indexed/paged repository and a phone Songbook section feeding the existing karaoke YouTube search and V2 queue. Direct search, TV player, owner controls and V2 authentication remain intact. See [Phase 9 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/74-PHASE-9-DIGITAL-SONGBOOK.md) and [ADR-026](docs/adr/ADR-026-offline-songbook-metadata.md).
 
 ## Unreleased â€” Phase 8J.15 owner activation synchronization, 2026-11-23
 
-- Fixed the missing TV-to-phone authority update after PIN-protected V2 activation. The TV now sends an ordered `SESSION_UPDATE` to authenticated participants; phones validate the mode and event sequence, update their cached authority and refresh their controls. Existing TV snapshots still restore authority after reconnect. Sixty-four TV tests, 21 focused Flutter tests, Flutter analysis and both key-safe debug builds passed. APKs were not installed; two-phone live acceptance remains pending. See [report](docs/71-V2-OWNER-ACTIVATION-SYNCHRONIZATION.md).
+- Fixed the missing TV-to-phone authority update after PIN-protected V2 activation. The TV now sends an ordered `SESSION_UPDATE` to authenticated participants; phones validate the mode and event sequence, update their cached authority and refresh their controls. Existing TV snapshots still restore authority after reconnect. Sixty-four TV tests, 21 focused Flutter tests, Flutter analysis and both key-safe debug builds passed. APKs were not installed; two-phone live acceptance remains pending. See [report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/71-V2-OWNER-ACTIVATION-SYNCHRONIZATION.md).
 
 ## Unreleased â€” Phase 8J.14 V2-only consolidation, 2026-11-23
 
-- Replaced normal phone V1 screens with one V2 search, shared queue and remote; retired V1 phone transport, queue-controller source and unused iOS V1 Keychain channel while retaining saved data. The TV now starts pinned WSS only, displays V2 QR/PIN and queue, and exposes PIN-protected owner activation, review and participant management. Kept strict TV API and independent eligibility prerequisites. Sixty-three TV tests, 30 focused Flutter tests, analysis and both key-safe Android debug builds passed; live and iOS limits are in [the report](docs/70-V2-ONLY-ARCHITECTURE-AND-V1-RETIREMENT.md). No APK was installed.
+- Replaced normal phone V1 screens with one V2 search, shared queue and remote; retired V1 phone transport, queue-controller source and unused iOS V1 Keychain channel while retaining saved data. The TV now starts pinned WSS only, displays V2 QR/PIN and queue, and exposes PIN-protected owner activation, review and participant management. Kept strict TV API and independent eligibility prerequisites. Sixty-three TV tests, 30 focused Flutter tests, analysis and both key-safe Android debug builds passed; live and iOS limits are in [the report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/70-V2-ONLY-ARCHITECTURE-AND-V1-RETIREMENT.md). No APK was installed.
 
 ## Unreleased â€” Phase 8J.13.1 playback revision hotfix, 2026-11-23
 
-- Fixed queue-only edits resetting the durable TV playback record, revision and command history, which caused live `PLAY` requests from both phones to fail the storage revision check. Extended debug-only correlation fields and added focused restart, queue-add and Next/ENDED tests. Twenty-seven TV tests, 16 Flutter tests, Flutter analysis and both key-safe debug builds passed. Installed the updated APKs without clearing data. Zombie, NARDA and BUKO advanced on actual IFrame `ENDED` events; video frames were observed and the owner confirmed audible backing for each. Both phones synchronized and the TV returned to idle. Post-completion Add and Play passed with phone, TV memory and TV storage all at playback revision 33 before the command. Seek commands occurred during playback, so the run was not uninterrupted full length. See [report](docs/69-PLAYBACK-REVISION-SYNCHRONIZATION-HOTFIX.md).
+- Fixed queue-only edits resetting the durable TV playback record, revision and command history, which caused live `PLAY` requests from both phones to fail the storage revision check. Extended debug-only correlation fields and added focused restart, queue-add and Next/ENDED tests. Twenty-seven TV tests, 16 Flutter tests, Flutter analysis and both key-safe debug builds passed. Installed the updated APKs without clearing data. Zombie, NARDA and BUKO advanced on actual IFrame `ENDED` events; video frames were observed and the owner confirmed audible backing for each. Both phones synchronized and the TV returned to idle. Post-completion Add and Play passed with phone, TV memory and TV storage all at playback revision 33 before the command. Seek commands occurred during playback, so the run was not uninterrupted full length. See [report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/69-PLAYBACK-REVISION-SYNCHRONIZATION-HOTFIX.md).
 
 ## Unreleased â€” Phase 8J.13 continuous karaoke queue, 2026-11-23
 
-- Unified TV-owned natural completion and manual Next through the durable queue handoff; added fresh Replay identity, idle on empty queue, and bounded skip only for explicit permanent video errors. Kept authenticated V2 authority and V1 unchanged. Twenty focused TV tests, 44 focused Flutter tests, Flutter analysis and both key-safe debug builds passed. No APK installation or live audio/video claim. See [Phase 8J.13 report](docs/68-CONTINUOUS-KARAOKE-QUEUE.md).
+- Unified TV-owned natural completion and manual Next through the durable queue handoff; added fresh Replay identity, idle on empty queue, and bounded skip only for explicit permanent video errors. Kept authenticated V2 authority and V1 unchanged. Twenty focused TV tests, 44 focused Flutter tests, Flutter analysis and both key-safe debug builds passed. No APK installation or live audio/video claim. See [Phase 8J.13 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/68-CONTINUOUS-KARAOKE-QUEUE.md).
 
 ## Unreleased â€” Phase 8J.12 open karaoke playback, 2026-11-23
 
-- Superseded mandatory reviewer approval for V2 search-result queueing with authenticated karaoke-metadata screening; retained TV queue authority, atomic handoff, review history, revocation and revision checks. Updated phone shared-search message and queue payload. TV JVM suite (57), Flutter analysis, 16 focused phone tests, and both key-safe debug builds passed. No live playback claim. See [Phase 8J.12 report](docs/67-OPEN-KARAOKE-PLAYBACK-AND-HANDOFF.md).
+- Superseded mandatory reviewer approval for V2 search-result queueing with authenticated karaoke-metadata screening; retained TV queue authority, atomic handoff, review history, revocation and revision checks. Updated phone shared-search message and queue payload. TV JVM suite (57), Flutter analysis, 16 focused phone tests, and both key-safe debug builds passed. No live playback claim. See [Phase 8J.12 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/67-OPEN-KARAOKE-PLAYBACK-AND-HANDOFF.md).
 
 ## Unreleased â€” Phase 8J.6 YouTube error-state recovery, 2026-11-23
 
-- Explicit V2 PLAY from a retained `error` state now commits `loading` and reloads the same approved video through the existing IFrame driver. Revision, eligibility, idempotency, and queue safeguards remain. TV JVM suite (55), focused phone tests (15), Flutter analysis, and both key-safe debug builds passed; no APK installed or live audio/video claim. See [Phase 8J.6 report](docs/66-YOUTUBE-ERROR-STATE-PLAY-RECOVERY.md).
+- Explicit V2 PLAY from a retained `error` state now commits `loading` and reloads the same approved video through the existing IFrame driver. Revision, eligibility, idempotency, and queue safeguards remain. TV JVM suite (55), focused phone tests (15), Flutter analysis, and both key-safe debug builds passed; no APK installed or live audio/video claim. See [Phase 8J.6 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/66-YOUTUBE-ERROR-STATE-PLAY-RECOVERY.md).
 
 ## Unreleased â€” Phase 8J.5 PLAY error-state investigation, 2026-11-23
 
-- Confirmed that the reported PLAY matched the TV revision but was rejected because the retained current video had timed out into `error`. Renamed later non-revision diagnostic rejections to `command_validation`; playback behavior is unchanged. The recovery design remains a proposal. See [Phase 8J.5 report](docs/65-INVALID-PLAYBACK-STATE-INVESTIGATION.md).
+- Confirmed that the reported PLAY matched the TV revision but was rejected because the retained current video had timed out into `error`. Renamed later non-revision diagnostic rejections to `command_validation`; playback behavior is unchanged. The recovery design remains a proposal. See [Phase 8J.5 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/65-INVALID-PLAYBACK-STATE-INVESTIGATION.md).
 
 ## Unreleased â€” Phase 8J.4 V2 revision diagnostics, 2026-11-23
 
-- Added debug-only, credential-free `KOKE_V2_DIAG` events at phone command/snapshot handling and TV revision validation/snapshot publishing. No playback behavior changed. Flutter analysis, 15 focused Flutter tests, 18 focused TV tests, and key-safe debug builds passed. APKs were not installed; live cause remains unverified. See [Phase 8J.4 report](docs/64-V2-PLAYBACK-REVISION-DIAGNOSTICS.md).
+- Added debug-only, credential-free `KOKE_V2_DIAG` events at phone command/snapshot handling and TV revision validation/snapshot publishing. No playback behavior changed. Flutter analysis, 15 focused Flutter tests, 18 focused TV tests, and key-safe debug builds passed. APKs were not installed; live cause remains unverified. See [Phase 8J.4 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/64-V2-PLAYBACK-REVISION-DIAGNOSTICS.md).
 
 ## Unreleased â€” Phase 8J.3 V2 playback revision ordering, 2026-11-22
 
-- Correlated phone snapshot replies with pending requests and ordered TV snapshots and broadcasts by server event sequence. Reconnect still accepts a lower authoritative TV revision; stale commands remain rejected. Focused Flutter and TV tests, Flutter analysis, and key-safe mobile debug build passed. Live two-phone verification remains open. See [Phase 8J.3 report](docs/63-V2-PLAYBACK-REVISION-RECONNECTION.md).
+- Correlated phone snapshot replies with pending requests and ordered TV snapshots and broadcasts by server event sequence. Reconnect still accepts a lower authoritative TV revision; stale commands remain rejected. Focused Flutter and TV tests, Flutter analysis, and key-safe mobile debug build passed. Live two-phone verification remains open. See [Phase 8J.3 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/63-V2-PLAYBACK-REVISION-RECONNECTION.md).
 
 ## Unreleased â€” Phase 8J TV restart and V2 revision recovery, 2026-11-22
 
-- Diagnosed a restored TV queue at revision 7 with idle playback revision 0; the TV's `UP NEXT` count read V1 state, while the phone could retain an older higher V2 playback revision across reconnect. The phone now replaces its cache from a complete authoritative TV snapshot and resets it before reauthentication; the TV label reads its V2 queue when the debug gate is active. Flutter analysis, 13 focused Flutter tests, 5 focused TV tests and one key-safe flagged TV debug build passed. No updated APK install or live post-fix playback claim. See [Phase 8J report](docs/62-TV-RESTART-RECOVERY-AND-PLAYBACK-REVISION.md).
+- Diagnosed a restored TV queue at revision 7 with idle playback revision 0; the TV's `UP NEXT` count read V1 state, while the phone could retain an older higher V2 playback revision across reconnect. The phone now replaces its cache from a complete authoritative TV snapshot and resets it before reauthentication; the TV label reads its V2 queue when the debug gate is active. Flutter analysis, 13 focused Flutter tests, 5 focused TV tests and one key-safe flagged TV debug build passed. No updated APK install or live post-fix playback claim. See [Phase 8J report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/62-TV-RESTART-RECOVERY-AND-PLAYBACK-REVISION.md).
 
 ## Unreleased â€” Phase 8I.5 controlled V2 development gate, 2026-11-22
 
-- Added an explicit debug-only TV build flag for V2 shared queue/playback tests, gated by TLS identity, owner enrollment, TV eligibility and API configuration. The flagged build isolates V1 playback mutations; release builds and normal debug builds remain read-only for V2. Eight focused tests and one key-safe TV debug build passed. No APK was installed or live V2 playback claimed. See [Phase 8I.5 report](docs/61-CONTROLLED-V2-SHARED-WRITE-ACTIVATION.md).
+- Added an explicit debug-only TV build flag for V2 shared queue/playback tests, gated by TLS identity, owner enrollment, TV eligibility and API configuration. The flagged build isolates V1 playback mutations; release builds and normal debug builds remain read-only for V2. Eight focused tests and one key-safe TV debug build passed. No APK was installed or live V2 playback claimed. See [Phase 8I.5 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/61-CONTROLLED-V2-SHARED-WRITE-ACTIVATION.md).
 
 ## Unreleased â€” Phase 8I.4 Flutter V2 integration, 2026-11-22
 
-- Added a separate phone V2 command/ack path and authoritative TV snapshot cache for shared queue and playback controls. Search candidates can be submitted by ID, but only the TV can approve eligibility. The shared controls remain disabled while the TV reports read-only mode; V1 handlers and data are unchanged. Flutter analysis, 11 focused tests and one key-safe mobile debug build passed. No APK install, TV rebuild or live V2 mutation test. See [Phase 8I.4 report](docs/60-PHONE-V2-INTEGRATION.md).
+- Added a separate phone V2 command/ack path and authoritative TV snapshot cache for shared queue and playback controls. Search candidates can be submitted by ID, but only the TV can approve eligibility. The shared controls remain disabled while the TV reports read-only mode; V1 handlers and data are unchanged. Flutter analysis, 11 focused tests and one key-safe mobile debug build passed. No APK install, TV rebuild or live V2 mutation test. See [Phase 8I.4 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/60-PHONE-V2-INTEGRATION.md).
 
 ## Unreleased â€” Phase 8I.3 TV YouTube player bridge, 2026-11-22
 
-- Wired the gated V2 playback state machine to the existing TV IFrame player, added cue-without-autoplay recovery, and routed measured player state, errors and natural completion to V2. V1 remains authoritative; no production V2 writes or cutover were enabled. Final verification after the Replay edit passed 19 focused JVM tests and the key-safe TV debug build. No APK install or live V2 picture/audio check. See [Phase 8I.3 report](docs/59-REAL-YOUTUBE-PLAYER-INTEGRATION.md).
+- Wired the gated V2 playback state machine to the existing TV IFrame player, added cue-without-autoplay recovery, and routed measured player state, errors and natural completion to V2. V1 remains authoritative; no production V2 writes or cutover were enabled. Final verification after the Replay edit passed 19 focused JVM tests and the key-safe TV debug build. No APK install or live V2 picture/audio check. See [Phase 8I.3 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/59-REAL-YOUTUBE-PLAYER-INTEGRATION.md).
 
 ## Unreleased â€” Phase 8I.2 durable TV handoff, 2026-11-22
 
-- Stored V2 current playback and upcoming queue in one session-scoped atomic snapshot; added command-history persistence, schema 1 migration, interrupted restart recovery, and duplicate completion protection. Final 21 focused TV JVM tests and TV debug build passed. No APK install, player bridge, phone change, or production cutover. See [Phase 8I.2 report](docs/58-DURABLE-QUEUE-TO-CURRENT-HANDOFF.md).
+- Stored V2 current playback and upcoming queue in one session-scoped atomic snapshot; added command-history persistence, schema 1 migration, interrupted restart recovery, and duplicate completion protection. Final 21 focused TV JVM tests and TV debug build passed. No APK install, player bridge, phone change, or production cutover. See [Phase 8I.2 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/58-DURABLE-QUEUE-TO-CURRENT-HANDOFF.md).
 
 ## Unreleased â€” Phase 8I.1 integration gate, 2026-11-22
 
-- Confirmed one TV-owned approval and one phone's pinned-WSS V2 reconnection. Documented the unsafe dequeue/current-song recovery gap, no-op V2 player driver, read-only phone V2 client, and missing owner cutover action in [the Phase 8I.1 report](docs/57-LIVE-V2-SHARED-PLAYBACK-INTEGRATION.md). Production V2 writes and cutover remain disabled. No application source, APK, or app data changed.
+- Confirmed one TV-owned approval and one phone's pinned-WSS V2 reconnection. Documented the unsafe dequeue/current-song recovery gap, no-op V2 player driver, read-only phone V2 client, and missing owner cutover action in [the Phase 8I.1 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/57-LIVE-V2-SHARED-PLAYBACK-INTEGRATION.md). Production V2 writes and cutover remain disabled. No application source, APK, or app data changed.
 
 ## Unreleased â€” Phase 8I gated authority migration, 2026-11-21
 
 - Added a TV-private one-way V1/V2 authority latch, V1 and V2 mutation guards, and session-scoped TV queue files. V1 remains active; production V2 writes and cutover remain disabled because the TV key, TV-approved content and live V2 player/phone routing are missing.
-- Added [ADR-023](docs/adr/ADR-023-one-way-v1-v2-authority-latch.md) and the [Phase 8I report](docs/56-V1-TO-V2-AUTHORITY-MIGRATION.md). Seventeen focused TV JVM tests and TV debug build passed; no mobile build or APK install.
+- Added [ADR-023](docs/adr/ADR-023-one-way-v1-v2-authority-latch.md) and the [Phase 8I report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/56-V1-TO-V2-AUTHORITY-MIGRATION.md). Seventeen focused TV JVM tests and TV debug build passed; no mobile build or APK install.
 
 ## Unreleased â€” Phase 8H.2 shared session PIN joining, 2026-11-21
 
 - Added TV-owner-opened V2 session lifecycle, one shared six-digit join PIN, persistent encrypted verifier/lockout/member state, individual session credentials, and owner-ended revocation. QR-pinned WSS remains mandatory; manual PIN-only first join stays paused.
-- Added phone PIN entry after secure QR scan/paste and handling for `SESSION_ENDED`; fixed a PIN-dialog controller disposal assertion found during live testing. V1, TV review authority, TV eligibility registry and closed V2 mutation gates remain intact. Focused TV/Flutter tests and both debug builds passed. One phone joined by exact QR + PIN on pinned WSS and resumed after phone/TV app restarts; one TV and two phone APK installs preserved data. See [Phase 8H.2 report](docs/55-SHARED-SESSION-PIN-JOINING.md) and [ADR-022](docs/adr/ADR-022-owner-opened-shared-pin-session.md).
+- Added phone PIN entry after secure QR scan/paste and handling for `SESSION_ENDED`; fixed a PIN-dialog controller disposal assertion found during live testing. V1, TV review authority, TV eligibility registry and closed V2 mutation gates remain intact. Focused TV/Flutter tests and both debug builds passed. One phone joined by exact QR + PIN on pinned WSS and resumed after phone/TV app restarts; one TV and two phone APK installs preserved data. See [Phase 8H.2 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/55-SHARED-SESSION-PIN-JOINING.md) and [ADR-022](docs/adr/ADR-022-owner-opened-shared-pin-session.md).
 
 ## Unreleased â€” Phase 8H.1 TV owner PIN and TV API key setup, 2026-11-21
 
 - Added TV-local D-pad PIN enrollment and review actions, encrypted salted verifier, persisted attempt limits/lockouts, and PIN-gated approval/revocation through the existing TV registry. No V1/V2 protocol or production shared-write gate changed.
-- Added a key-safe TV build helper and documented the debug signing SHA-1 verified from the built APK; release SHA-1 remains unknown. [Phase 8H.1 report](docs/54-TV-OWNER-ENROLLMENT-AND-API-KEY-SETUP.md) and [ADR-021](docs/adr/ADR-021-tv-local-owner-pin-review.md) record the design. Thirteen focused JVM tests and the TV debug build passed. One data-preserving TV emulator install let the owner enroll a private PIN; enrolled review controls survived TV-app restart. Live YouTube API verification remains open.
+- Added a key-safe TV build helper and documented the debug signing SHA-1 verified from the built APK; release SHA-1 remains unknown. [Phase 8H.1 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/54-TV-OWNER-ENROLLMENT-AND-API-KEY-SETUP.md) and [ADR-021](docs/adr/ADR-021-tv-local-owner-pin-review.md) record the design. Thirteen focused JVM tests and the TV debug build passed. One data-preserving TV emulator install let the owner enroll a private PIN; enrolled review controls survived TV-app restart. Live YouTube API verification remains open.
 
 ## Unreleased â€” Phase 8H TV availability and reviewer gate, 2026-11-21
 
 - Added independent TV `videos.list` screening, Android application identity headers, 30-minute persisted refresh, and keyless fail-closed behavior. A TV-restricted build key is optional through `YOUTUBE_TV_API_KEY`; no key is committed or logged.
-- Trusted reviewer enrollment remains blocked on the emulator because it exposes no secure local owner-auth mechanism; approval/revocation and production V2 shared writes stay disabled. See [Phase 8H report](docs/53-TRUSTED-REVIEWER-AND-YOUTUBE-VERIFICATION.md). Focused TV JVM tests and TV debug build passed; no mobile code or APK installation changed.
+- Trusted reviewer enrollment remains blocked on the emulator because it exposes no secure local owner-auth mechanism; approval/revocation and production V2 shared writes stay disabled. See [Phase 8H report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/53-TRUSTED-REVIEWER-AND-YOUTUBE-VERIFICATION.md). Focused TV JVM tests and TV debug build passed; no mobile code or APK installation changed.
 
 ## Unreleased â€” Phase 8G TV karaoke eligibility foundation, 2026-11-21
 
 - Added a TV-private Keystore-protected review registry with approval/revocation history, atomic persistence, and rechecks for V2 queue insertion and playback start/reconciliation. Production reviewer/checker capability and V2 shared writes remain closed; V1 and phone SQLite records are unchanged.
-- Added [ADR-020](docs/adr/ADR-020-tv-owned-karaoke-review-registry.md) and the [Phase 8G report](docs/52-TV-OWNED-KARAOKE-ELIGIBILITY.md). Twenty-one focused TV JVM tests and the TV debug build passed; no emulator installation or mobile build was run.
+- Added [ADR-020](docs/adr/ADR-020-tv-owned-karaoke-review-registry.md) and the [Phase 8G report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/52-TV-OWNED-KARAOKE-ELIGIBILITY.md). Twenty-one focused TV JVM tests and the TV debug build passed; no emulator installation or mobile build was run.
 
 ## Unreleased â€” Phase 8F.1 emulator V2 QR join, 2026-11-21
 
-- Decoded a fresh TV QR and joined one phone emulator through the existing pinned WSS flow. Both apps displayed one V2 participant. The prior reconstructed QR was invalid or expired; its exact defect was not recoverable. No application source or APK changed. Five focused Flutter tests passed. See the [Phase 8F.1 report](docs/51-V2-EMULATOR-QR-JOIN-FIX.md).
+- Decoded a fresh TV QR and joined one phone emulator through the existing pinned WSS flow. Both apps displayed one V2 participant. The prior reconstructed QR was invalid or expired; its exact defect was not recoverable. No application source or APK changed. Five focused Flutter tests passed. See the [Phase 8F.1 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/51-V2-EMULATOR-QR-JOIN-FIX.md).
 
 ## Unreleased â€” Phase 8F secure V2 transport, 2026-11-21
 
 - Added a separate WSS listener for V2, persistent Keystore EC TV identity, certificate pin in QR, strict phone pin validation on join/reconnect, and plaintext V2 rejection on the V1 listener. Manual code joining is paused; production V2 queue/playback writes remain closed.
-- Added [ADR-019](docs/adr/ADR-019-pinned-local-v2-tls.md) and the [Phase 8F report](docs/50-SECURE-V2-WEBSOCKET-TRANSPORT.md). Targeted tests and both debug builds passed. A live local QR-pinned WSS handshake, mismatch rejection, TV process restart identity and plaintext V2 rejection passed; live phone-app QR joining and physical TV were not tested.
+- Added [ADR-019](docs/adr/ADR-019-pinned-local-v2-tls.md) and the [Phase 8F report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/50-SECURE-V2-WEBSOCKET-TRANSPORT.md). Targeted tests and both debug builds passed. A live local QR-pinned WSS handshake, mismatch rejection, TV process restart identity and plaintext V2 rejection passed; live phone-app QR joining and physical TV were not tested.
 
 ## Unreleased â€” Phase 8E shared-control foundation, 2026-11-21
 
 - Added a test-gated TV V2 playback state machine with explicit Play/Pause, signed relative Seek, Replay, Next and Stop, playback revisions, target-ID checks, dedupe, broadcasts and reconnect snapshots. The phone displays read-only V2 playback state. Production shared controls remain closed; V1 and the official IFrame player were not changed.
-- Added [ADR-018](docs/adr/ADR-018-test-gated-v2-playback-revisions.md) and the [Phase 8E report](docs/49-MULTI-DEVICE-SHARED-REMOTE-CONTROLS.md). Seventeen TV JVM tests, the TV debug build, Flutter analysis, four focused Flutter tests and the key-safe mobile debug build passed. Live V2 playback/audio and physical multi-phone behavior were not tested.
+- Added [ADR-018](docs/adr/ADR-018-test-gated-v2-playback-revisions.md) and the [Phase 8E report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/49-MULTI-DEVICE-SHARED-REMOTE-CONTROLS.md). Seventeen TV JVM tests, the TV debug build, Flutter analysis, four focused Flutter tests and the key-safe mobile debug build passed. Live V2 playback/audio and physical multi-phone behavior were not tested.
 
 ## Unreleased â€” Phase 8D TV shared-queue foundation, 2026-11-21
 
 - Added a TV-owned metadata queue snapshot with atomic persistence, serialized revisioned add/remove/reorder/clear, replay state, and read-only V2 snapshot projection. Test-gated socket mutations broadcast `QUEUE_UPDATED`; production queue writes remain closed because V2 transport is plaintext and the TV lacks an independent karaoke eligibility source. The phone caches TV queue snapshots read-only; V1 queue and playback authority remain intact.
-- Added [ADR-017](docs/adr/ADR-017-atomic-tv-queue-foundation.md) and the [Phase 8D report](docs/48-TV-AUTHORITATIVE-SHARED-QUEUE.md). Thirteen TV JVM tests, the TV debug build, Flutter analysis, three affected Flutter tests and the key-safe mobile debug build passed. Both APKs installed with data preserved. Live emulator regression and actual nonempty-queue TV restart were not verified after repeated TV System UI/launcher ANRs; no full Flutter suite or three-phone session was run.
+- Added [ADR-017](docs/adr/ADR-017-atomic-tv-queue-foundation.md) and the [Phase 8D report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/48-TV-AUTHORITATIVE-SHARED-QUEUE.md). Thirteen TV JVM tests, the TV debug build, Flutter analysis, three affected Flutter tests and the key-safe mobile debug build passed. Both APKs installed with data preserved. Live emulator regression and actual nonempty-queue TV restart were not verified after repeated TV System UI/launcher ANRs; no full Flutter suite or three-phone session was run.
 
 ## Unreleased â€” Phase 8C secure QR and session-code joining, 2026-11-21
 
 - Added rotating short-lived TV QR/code invitations, V2 challenge/proof joining, individually encrypted and persisted participant credentials, member revocation and leave, Android NSD discovery with a local-address fallback, and minimal TV/phone join UI. V1 pairing, search, queue and IFrame playback code remain separate and authoritative; V2 participants remain read-only.
-- Added [ADR-016](docs/adr/ADR-016-high-entropy-shared-session-invitations.md) and the [Phase 8C report](docs/47-SECURE-QR-AND-SESSION-CODE-JOINING.md). One installed phone emulator joined by manual code. TV JVM tests covered three joined simulated participants, distinct credentials, individual leave/revocation, expiry and rate limits. TV tests/debug build, Flutter analysis, two new QR parser tests and key-safe mobile debug build passed; both APKs installed without clearing data.
+- Added [ADR-016](docs/adr/ADR-016-high-entropy-shared-session-invitations.md) and the [Phase 8C report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/47-SECURE-QR-AND-SESSION-CODE-JOINING.md). One installed phone emulator joined by manual code. TV JVM tests covered three joined simulated participants, distinct credentials, individual leave/revocation, expiry and rate limits. TV tests/debug build, Flutter analysis, two new QR parser tests and key-safe mobile debug build passed; both APKs installed without clearing data.
 - Live QR scan, three real phones, physical TV, V2 restart recovery and post-install audible playback remain unverified. The V2 WebSocket remains plaintext and needs transport protection and security review before production multi-user controls. A full Flutter-suite rerun after the last test-only change was skipped at the user's request.
 
 ## Unreleased â€” Phase 8B multi-client TV server foundation, 2026-11-21
 
 - Added a version-pinned TV WebSocket v2 route with typed envelopes, independent participant socket registry, per-participant credential lookup, one-use HMAC resume challenge, presence broadcasts, read-only snapshots, heartbeat timeout and bounded in-memory deduplication. Production v2 credential lookup fails closed; public joining and shared queue/playback mutations remain disabled. Version 1 pairing, phone queue authority and official YouTube player are unchanged.
-- Added [ADR-015](docs/adr/ADR-015-tv-coordinated-multi-device-session.md) and the [Phase 8B implementation report](docs/46-MULTI-CLIENT-TV-SERVER.md). Updated protocol/database status and relevant ADR references. No TV database or phone schema migration was introduced.
+- Added [ADR-015](docs/adr/ADR-015-tv-coordinated-multi-device-session.md) and the [Phase 8B implementation report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/46-MULTI-CLIENT-TV-SERVER.md). Updated protocol/database status and relevant ADR references. No TV database or phone schema migration was introduced.
 - Four JVM loopback WebSocket tests passed, including three authenticated test clients, disconnect/reconnect, invalid/expired/revoked credentials, unauthorized commands, duplicates and idle timeout. TV debug build, Flutter analysis and all 75 Flutter tests passed. A final v1 regression check found and fixed v2 idle tracking of v1 sockets. The TV APK installed with data preserved; the phone auto-reconnected without QR and stayed connected beyond the v2 timeout. Emulator checks exercised search, Play Now, Add/Remove/Clear, Play/Pause, Seek, Replay, Next, Stop, visible IFrame frames and a natural Totoy-to-Zombie transition. The owner confirmed audible Zombie backing in a final single-song run. New QR pairing and three-song audio continuity were not retested on this APK.
 
 ## Unreleased â€” Phase 8A multi-device architecture audit, 2026-11-21
 
-- Audited the one-phone WebSocket, secure pairing, phone-owned queue/checkpoint, YouTube eligibility, TV playback, current ADRs and Phase 4â€“7.1 evidence. Created [the Phase 8A architecture and protocol plan](docs/45-MULTI-DEVICE-ARCHITECTURE-AND-PROTOCOL-PLAN.md) for a future TV-authoritative shared session, version 2 messages, individual credentials, QR/code joining, TV persistence and conflict-safe advancement.
+- Audited the one-phone WebSocket, secure pairing, phone-owned queue/checkpoint, YouTube eligibility, TV playback, current ADRs and Phase 4â€“7.1 evidence. Created [the Phase 8A architecture and protocol plan](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/45-MULTI-DEVICE-ARCHITECTURE-AND-PROTOCOL-PLAN.md) for a future TV-authoritative shared session, version 2 messages, individual credentials, QR/code joining, TV persistence and conflict-safe advancement.
 - Linked the proposal from the existing protocol and database documents and updated project status. No application source, database, APK or pairing data changed. Phase 8B awaits architecture review; Phase 7.1 audio and timeout gaps remain open.
 
 ## Unreleased â€” Phase 7.1 acceptance evidence, 2026-11-21
 
 - Tested the installed Phase 7 APKs on paired TV and phone emulators. Totoy Bibo, Zombie, and Bahay Kubo advanced after real video endings and the TV returned to IDLE; the owner confirmed sound for the first two but reported Bahay Kubo silent, including on replay. Three-song audible acceptance therefore failed in this pass.
 - Verified saved pairing after a data-preserving AVD restart, a controlled link drop with one upcoming song, phone process restart with SQLite queue restoration, Play/Pause, seek, Replay, Next, Stop, Remove, Clear, and development-only IFrame error 150 propagation. The stalled-load timeout, physical TV, and a confirmed audio root cause remain open.
-- Flutter analysis and all 75 tests passed. No application source changed or APK was rebuilt. See [Phase 7.1 report](docs/44-PHASE-7-FINAL-ACCEPTANCE.md) for screenshots and the full pass/fail matrix.
+- Flutter analysis and all 75 tests passed. No application source changed or APK was rebuilt. See [Phase 7.1 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/44-PHASE-7-FINAL-ACCEPTANCE.md) for screenshots and the full pass/fail matrix.
 
 ## Unreleased â€” Phase 7 search and playback reliability, 2026-11-21
 
 - Let newer karaoke searches supersede slow results, ignore repeated in-flight query taps, and screen obvious lyric-video titles and reaction/live-performance/vlog channels. Human-approved results remain distinct from automatically filtered metadata.
 - Unified key-safe Data API error classification for Android key restrictions, quota, rate limits and network failures. Temporary eligibility recheck failures now preserve the current video and upcoming queue.
 - Show the last TV playback failure on the phone while retaining playback-ID deduplication and next-song advancement. Added a 45-second TV stalled-load error scoped to the active video; no IFrame audio or player HTML changes.
-- Flutter analysis, 75 tests, and both debug APK builds passed; installed on existing TV/phone emulators without clearing data. Live `Zombie` search, advancing TV video, Play/Pause, Â±10-second seek and replay passed. The owner reported silence just after installation, then confirmed audible Zombie backing after both emulators restarted and again during final-APK replay. The intermittent audio cause and physical TV behavior remain open. See [Phase 7 report](docs/43-SEARCH-AND-PLAYBACK-RELIABILITY.md).
+- Flutter analysis, 75 tests, and both debug APK builds passed; installed on existing TV/phone emulators without clearing data. Live `Zombie` search, advancing TV video, Play/Pause, Â±10-second seek and replay passed. The owner reported silence just after installation, then confirmed audible Zombie backing after both emulators restarted and again during final-APK replay. The intermittent audio cause and physical TV behavior remain open. See [Phase 7 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/43-SEARCH-AND-PLAYBACK-RELIABILITY.md).
 
 ## Unreleased â€” 2026-11-21 emulator audio follow-up
 
-- Rebooted the two existing emulators without clearing data, restored ADB forwarding, and observed secure automatic pairing recovery. The owner confirmed audible Narda after reboot, audible Zombie after phone Next, and audible Bahay Kubo after Zombie's natural ending. Captured frames and exact IDs in the [Phase 6.1 follow-up](docs/42-AUDIO-CONTINUITY-AND-PLAYBACK-RELIABILITY.md#follow-up-on-2026-11-21-emulator-restart-and-audible-transition).
+- Rebooted the two existing emulators without clearing data, restored ADB forwarding, and observed secure automatic pairing recovery. The owner confirmed audible Narda after reboot, audible Zombie after phone Next, and audible Bahay Kubo after Zombie's natural ending. Captured frames and exact IDs in the [Phase 6.1 follow-up](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/42-AUDIO-CONTINUITY-AND-PLAYBACK-RELIABILITY.md#follow-up-on-2026-11-21-emulator-restart-and-audible-transition).
 - Narda was silent before reboot despite an unmuted IFrame and Opus audio track. A temporary IFrame volume refresh did not help. No application source, APK, system volume, or pairing data changed; a permanent cause and fix remain unverified.
 
 ## Unreleased â€” Phase 6.1 audio continuity investigation, 2026-11-20
 
-- Reproduced intermittent silence across the approved Totoy Bibo, Zombie, and Bahay Kubo videos, the official YouTube IFrame sample, and, in one session, the independent native Media3 tone. Captured visible emulator frames and human listening results in [the Phase 6.1 report](docs/42-AUDIO-CONTINUITY-AND-PLAYBACK-RELIABILITY.md). Emulator reboot or TV app restart restored some cases but did not reliably restore audio.
+- Reproduced intermittent silence across the approved Totoy Bibo, Zombie, and Bahay Kubo videos, the official YouTube IFrame sample, and, in one session, the independent native Media3 tone. Captured visible emulator frames and human listening results in [the Phase 6.1 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/42-AUDIO-CONTINUITY-AND-PLAYBACK-RELIABILITY.md). Emulator reboot or TV app restart restored some cases but did not reliably restore audio.
 - Confirmed silent YouTube playback despite IFrame volume 100/unmuted, Android music volume 12/15, visible hardware-accelerated WebView, Chromium audio focus, and an active AudioFlinger track. The root cause and a permanent application fix remain unverified; player, pairing, and search source were not changed.
 - Corrected one queue persistence test to await completion of its asynchronous video send before disposing the controller. Flutter analysis, all 69 tests, TV and key-safe mobile debug builds, and data-preserving emulator installs passed. Both devices remained connected; audible post-install playback was not reconfirmed.
 
@@ -803,7 +845,7 @@
 - Added Android Keystore encrypted pairing storage for phone and TV, iOS Keychain storage implementation, 30-day expiry, explicit unpair/reset, and HMAC challenge-response resume without retransmitting the stored secret. Protocol version 1, QR initial pairing, search-only UI, official IFrame, and SQLite catalog/queue remain.
 - Replaced unbounded phone reconnect attempts with bounded backoff and manual Retry. Added TV listener recovery with `SO_REUSEADDR` after a fast emulator restart exposed a port-8765 bind race. Reconcile current/upcoming through the existing authenticated snapshot; a restarted TV can seek to the last matching position cached by the still-running phone.
 - Fixed online Unpair to wait for the TV's `session.revoked` acknowledgment before local deletion. Final APKs passed explicit Unpair, fresh QR pairing, phone restart, temporary link recovery, and TV restart without a subsequent QR scan.
-- Flutter analysis and 69 tests pass; TV and key-configured mobile debug APKs built and installed without clearing data. Phone and TV process restarts retained Totoy Bibo plus two upcoming songs; all three advanced on natural endings and returned to IDLE. Remote Pause, Â±10-second Seek, Replay, Next, Stop, Remove, and Clear were exercised on paired emulators. The owner heard Totoy after TV restart but reported Zombie and Bahay Kubo silent, so audible three-song playback did not pass. Physical TV/iOS remain unverified. See [Phase 6 report](docs/41-CONNECTION-RELIABILITY-AND-SESSION-RECOVERY.md).
+- Flutter analysis and 69 tests pass; TV and key-configured mobile debug APKs built and installed without clearing data. Phone and TV process restarts retained Totoy Bibo plus two upcoming songs; all three advanced on natural endings and returned to IDLE. Remote Pause, Â±10-second Seek, Replay, Next, Stop, Remove, and Clear were exercised on paired emulators. The owner heard Totoy after TV restart but reported Zombie and Bahay Kubo silent, so audible three-song playback did not pass. Physical TV/iOS remain unverified. See [Phase 6 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/41-CONNECTION-RELIABILITY-AND-SESSION-RECOVERY.md).
 
 All significant implemented features and documentation milestones are recorded here. This project has no released application version.
 
@@ -812,20 +854,20 @@ All significant implemented features and documentation milestones are recorded h
 - Added phone Play/Pause, Â±10-second Seek, Replay, Next, and Stop beside TV-reported playback status. Stop retains upcoming entries; existing Remove and Clear controls remain. A naturally completed song can be replayed from its optional SQLite queue checkpoint metadata without a schema migration.
 - Added playback-ID tagging for current-song commands and TV rejection of stale IDs, while retaining authenticated protocol v1 acknowledgment/idempotency, QR pairing, the official YouTube IFrame player, and Media3 test tone.
 - Removed permanent editorial song numbers from public search and queue rows, and replaced TV Songbook/Categories/Recently played placeholder tiles with search, queue, and phone-remote labels. Preserved historical SQLite approval and numbering records. [ADR-013](docs/adr/ADR-013-search-only-remote.md) records the search-only public direction.
-- Flutter analysis and all 65 tests pass. Both debug APKs built and installed without clearing data. Paired-emulator Play/Pause, seek, Replay, Next, Stop, Clear, and temporary control-link recovery passed with video frames captured. Audible output in this run, physical TV, and live loading-window races remain unverified. A full phone process exit needed QR re-pair. See [Phase 5 report](docs/40-REMOTE-CONTROL-FUNCTIONALITY.md).
+- Flutter analysis and all 65 tests pass. Both debug APKs built and installed without clearing data. Paired-emulator Play/Pause, seek, Replay, Next, Stop, Clear, and temporary control-link recovery passed with video frames captured. Audible output in this run, physical TV, and live loading-window races remain unverified. A full phone process exit needed QR re-pair. See [Phase 5 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/40-REMOTE-CONTROL-FUNCTIONALITY.md).
 
 ## Unreleased â€” Phase 4.1 queue persistence and three-song validation, 2026-11-20
 
 - Added schema migration 5 for an atomic, revisioned phone queue checkpoint. Migration 6 records the owner's original approval of Zombie `0002`; migration 7 marks its mistyped capital-O video ID unavailable after repeatable IFrame error `150`. Migration 8 records owner-approved Bahay Kubo `0003`; migration 9 records a separate approval of the corrected zero-containing Zombie ID for existing `0002`. Preserved `0001`, permanent numbering, private candidates, and all approval history.
 - Restored current/upcoming queue metadata and handled terminal IDs from SQLite on launch, rechecked eligibility before replay, and prevented stale revision writes. Added migration, on-disk reopen, malformed checkpoint and terminal deduplication tests.
 - Added `tools/build-mobile-with-youtube.ps1` and a Git-ignored local key file. The script validates the existing key, suppresses key-bearing build output, and built the mobile debug APK. No key was printed or committed.
-- Flutter analysis is clean and all 62 Flutter tests pass. The key-configured APK installed without clearing data; all three approved songs appeared in the public songbook. On paired emulators, `0001 â†’ 0002 â†’ 0003 â†’ IDLE` advanced on natural endings without Skip, with actual lyric frames and owner-confirmed audible backing for every song. Controlled socket reconnection retained the current video and one upcoming entry. After phone process death, the current and upcoming records survived in SQLite; TV replayed current from the beginning after TV restart and QR re-pair. Exact-position resume and physical TV behavior remain unverified. See [Phase 4.1 report](docs/39-THREE-SONG-QUEUE-VALIDATION.md).
+- Flutter analysis is clean and all 62 Flutter tests pass. The key-configured APK installed without clearing data; all three approved songs appeared in the public songbook. On paired emulators, `0001 â†’ 0002 â†’ 0003 â†’ IDLE` advanced on natural endings without Skip, with actual lyric frames and owner-confirmed audible backing for every song. Controlled socket reconnection retained the current video and one upcoming entry. After phone process death, the current and upcoming records survived in SQLite; TV replayed current from the beginning after TV restart and QR re-pair. Exact-position resume and physical TV behavior remain unverified. See [Phase 4.1 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/39-THREE-SONG-QUEUE-VALIDATION.md).
 
 ## Unreleased â€” Phase 4 phone queue and session management, 2026-11-19
 
 - Extended the phone session queue with separate current/upcoming entries, duplicate and 30-entry limits, Play Now, Remove, Clear, Skip, and single advancement on matching IFrame `ended` or terminal `error` events. Rechecked eligibility before loads and reconnect recovery.
 - Added tagged `youtube.load`/`playback.status`, authenticated revisioned `session.snapshot`, TV current/upcoming mirror, error/stop handling, and pending WebView load cancellation while preserving the official IFrame, QR pairing, Media3 tone and SQLite approval history.
-- Added focused tests and protocol documentation. Flutter analysis, all 59 tests, both debug builds, paired emulator `0001` queue mirror, actual lyric frames, owner-confirmed audio, controlled socket recovery, and Skip-to-idle results are detailed in [the Phase 4 report](docs/38-QUEUE-AND-SESSION-MANAGEMENT.md). Three consecutive real karaoke songs and physical TV behavior remain unverified.
+- Added focused tests and protocol documentation. Flutter analysis, all 59 tests, both debug builds, paired emulator `0001` queue mirror, actual lyric frames, owner-confirmed audio, controlled socket recovery, and Skip-to-idle results are detailed in [the Phase 4 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/38-QUEUE-AND-SESSION-MANAGEMENT.md). Three consecutive real karaoke songs and physical TV behavior remain unverified.
 
 ## Unreleased â€” Android TV YouTube audio investigation, 2026-11-19
 
@@ -838,13 +880,13 @@ All significant implemented features and documentation milestones are recorded h
 - Accepted [ADR-012](docs/adr/ADR-012-direct-filtered-youtube-search.md), partly superseding ADR-011's approved-only public search while retaining its SQLite approved song and review records.
 - Made a single search field the connected phone's main interface. Removed public category, suggestion, and song-number browsing; retained the queue and paired remote. Ordinary queries expand to karaoke-specific YouTube searches with an adaptive call limit. Strict title/query screening, ID deduplication, and current `videos.list` public/embed/region checks gate automatically filtered results, which are visibly distinguished from human-approved songs.
 - Recheck live eligibility before queue insertion and Play Now; only active-search result objects or eligible approved catalog records can enter the public queue. Existing song `0001`, SQLite migrations, private review flow, authenticated WebSocket, and TV IFrame source are unchanged.
-- Flutter analysis, all 48 tests, and mobile debug build passed. Final phone APK installed without clearing data; camera-free QR pairing, approved song search, queue insertion, TV command acceptance, and visible timed lyrics passed on emulators. The owner confirmed sound in the earlier run before the last metadata-guard rebuild. The APK has no Data API key, so real live search and automatically filtered result playback remain unverified. See [validation report](docs/36-DIRECT-YOUTUBE-KARAOKE-SEARCH.md).
+- Flutter analysis, all 48 tests, and mobile debug build passed. Final phone APK installed without clearing data; camera-free QR pairing, approved song search, queue insertion, TV command acceptance, and visible timed lyrics passed on emulators. The owner confirmed sound in the earlier run before the last metadata-guard rebuild. The APK has no Data API key, so real live search and automatically filtered result playback remain unverified. See [validation report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/36-DIRECT-YOUTUBE-KARAOKE-SEARCH.md).
 
 ## Unreleased â€” Phase 3 smart karaoke discovery, 2026-11-18
 
 - Public songbook search now reads only eligible approved SQLite entries by ordinary title, artist, or permanent number. Added approved-only suggestions and category entry points, with a clear verified-empty state.
 - Added debug-only karaoke query expansion, video-ID deduplication, obvious non-karaoke metadata screening, and a human review form with official TV IFrame preview. Approval/rejection records reviewer, reason, and date; new song creation and approval are transactional. No candidate is automatically approved.
-- Preserved song `0001`, the authenticated phone-to-TV path, TV player, SQLite schema, and API-key mechanism. Flutter analysis and all 39 tests passed; mobile and TV debug APKs built. Emulator QR pairing, public search, queue, and visible TV video frames passed. Live API discovery was not tested with the keyless APK; current-run audio and physical TV remain unverified. See [Phase 3 results](docs/35-SMART-KARAOKE-DISCOVERY.md).
+- Preserved song `0001`, the authenticated phone-to-TV path, TV player, SQLite schema, and API-key mechanism. Flutter analysis and all 39 tests passed; mobile and TV debug APKs built. Emulator QR pairing, public search, queue, and visible TV video frames passed. Live API discovery was not tested with the keyless APK; current-run audio and physical TV remain unverified. See [Phase 3 results](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/35-SMART-KARAOKE-DISCOVERY.md).
 
 ## Unreleased â€” Phase 2 first karaoke song review, 2026-11-18
 
@@ -862,12 +904,12 @@ All significant implemented features and documentation milestones are recorded h
 - Accepted [ADR-011](docs/adr/ADR-011-karaoke-only-catalog.md), partly superseding ADR-009's phone-owned public song-file route while retaining phone catalog/queue authority and TV playback/display responsibility.
 - Added phone SQLite schema version 1 for permanent immutable song numbers, eleven category labels, private discovery candidates, approved karaoke videos, and immutable approval/rejection/revocation events. The public catalog starts empty.
 - Gated search display, session queue insertion and playback by approved-catalog eligibility. Restricted the arbitrary YouTube ID diagnostic to debug builds. Preserved the existing paired WebSocket command and TV IFrame player.
-- Added SQLite constraint/migration, controller and widget tests. See the [Phase 1 report](docs/33-KARAOKE-CATALOG-FOUNDATION.md) for exact files, validation and limits.
+- Added SQLite constraint/migration, controller and widget tests. See the [Phase 1 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/33-KARAOKE-CATALOG-FOUNDATION.md) for exact files, validation and limits.
 
 ## Unreleased â€” YT-02 YouTube Songbook and initial phone queue, 2026-11-18
 
 - Added user-initiated YouTube Data API v3 search, original-result metadata display, Android app identity headers, safe error states and a session-memory phone queue with duplicate protection, removal, Play Now and queued Play through the existing acknowledged `youtube.load`. No TV source or protocol changes.
-- Flutter analysis, 17 tests, keyless mobile debug build and unchanged TV debug build passed. Updated phone APK paired with the TV emulator and preserved the manual YT-01 video path. The keyless Songbook displayed its configuration message; live search and result-to-TV playback remain blocked because no API key is configured. See the [YT-02 report](docs/32-YOUTUBE-SONGBOOK-IMPLEMENTATION.md).
+- Flutter analysis, 17 tests, keyless mobile debug build and unchanged TV debug build passed. Updated phone APK paired with the TV emulator and preserved the manual YT-01 video path. The keyless Songbook displayed its configuration message; live search and result-to-TV playback remain blocked because no API key is configured. See the [YT-02 report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/32-YOUTUBE-SONGBOOK-IMPLEMENTATION.md).
 
 ## Unreleased â€” YT-01.2 physical-device test preparation, 2026-11-18
 
@@ -879,23 +921,23 @@ All significant implemented features and documentation milestones are recorded h
 - Found that the Android TV WebView reported a 500 Ã— 281 CSS pixel viewport while its page and YouTube iframe computed to 0 px high. The bundled page now sizes them to the measured viewport height in pixels on ready and resize; actual video frames appeared in a visible software-rendered TV emulator.
 - Explicitly enabled hardware acceleration in the TV manifest and added bounded WebView console, resource-error, version and layout diagnostics. Runtime confirmed hardware acceleration, no software layer, official controls/branding, Pause/Seek and preservation of the Media3 phone tone.
 - Corrected the emulator pairing helper's status check so `DISCONNECTED` cannot produce a false pass.
-- Rebuilt the TV debug APK and ran the unchanged mobile debug build; Flutter analysis and seven tests passed. [YT-01.1 evidence](docs/30-YOUTUBE-WEBVIEW-RENDERING-DIAGNOSIS.md) includes visible emulator and TV captures. A user confirmed hearing sound from the emulator. Physical TV playback remains unverified.
+- Rebuilt the TV debug APK and ran the unchanged mobile debug build; Flutter analysis and seven tests passed. [YT-01.1 evidence](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/30-YOUTUBE-WEBVIEW-RENDERING-DIAGNOSIS.md) includes visible emulator and TV captures. A user confirmed hearing sound from the emulator. Physical TV playback remains unverified.
 
 ## Unreleased â€” YT-01 official YouTube IFrame proof, 2026-11-18
 
 - Accepted [ADR-010](docs/adr/ADR-010-official-youtube-iframe-tv.md) for the official IFrame playback route. Added the TV WebView/Compose player and bundled HTML, an authenticated protocol-v1 `youtube.load` command with existing acknowledgements and deduplication, and temporary phone URL/ID input through the existing socket.
-- Preserved QR pairing, phone-hosted Media3 test tone, Commons proofs, heartbeat and reconnection code. Added focused URL/ID tests and [YT-01 emulator evidence](docs/29-YOUTUBE-IFRAME-PROOF.md).
+- Preserved QR pairing, phone-hosted Media3 test tone, Commons proofs, heartbeat and reconnection code. Added focused URL/ID tests and [YT-01 emulator evidence](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/29-YOUTUBE-IFRAME-PROOF.md).
 - Final TV and mobile debug builds, Flutter analysis and seven tests passed. On paired emulators, the IFrame API reported player state, duration, time and seek changes; switching between YouTube and phone tone retained the original controls. ADB screenshots show a black video rectangle, so visible frames, audible sound and physical TV playback remain unverified.
 
 ## Unreleased â€” Phase 2A architecture plan, 2026-11-17
 
 - Accepted [ADR-009](docs/adr/ADR-009-phone-library-tv-playback.md), superseding ADR-008's primary media/storage and TV queue decisions while retaining karaoke-first and per-source rights safeguards. The phone now owns authorized files, metadata, lyrics and queue; TV is playback/display only.
-- Added the [Phase 2A repository audit and vertical-slice plan](docs/27-PHONE-LIBRARY-TV-PLAYBACK-PLAN.md), covering reuse of the tone host, QR/WebSocket and Media3 paths, proposed SQLite/queue/lyrics/cache designs, and explicit test gates. Marked older online-first and TV-owned queue proposals historical in related docs.
+- Added the [Phase 2A repository audit and vertical-slice plan](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/27-PHONE-LIBRARY-TV-PLAYBACK-PLAN.md), covering reuse of the tone host, QR/WebSocket and Media3 paths, proposed SQLite/queue/lyrics/cache designs, and explicit test gates. Marked older online-first and TV-owned queue proposals historical in related docs.
 - Documentation only: no app source, dependencies, schema, wire messages, song assets or runtime behavior changed; prior Phase 1B build/test results were not rerun.
 
 ## Unreleased â€” Phase 1B, 2026-11-17
 
-- Validated [Thoughtness.ogg](https://commons.wikimedia.org/wiki/File:Thoughtness.ogg) as a separately licensed CC0 instrumental candidate; its original URL returned HEAD 200 and bounded HTTP 206, but TV Media3 received HTTP 429 on a later range and could not prepare. [Phase 1B report](docs/23-PHASE-1B-SOURCE-VALIDATION.md) records the limits without claiming audible playback.
+- Validated [Thoughtness.ogg](https://commons.wikimedia.org/wiki/File:Thoughtness.ogg) as a separately licensed CC0 instrumental candidate; its original URL returned HEAD 200 and bounded HTTP 206, but TV Media3 received HTTP 429 on a later range and could not prepare. [Phase 1B report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/23-PHASE-1B-SOURCE-VALIDATION.md) records the limits without claiming audible playback.
 - Added a second fixed-source proof choice and file-specific metadata/attribution checks to the TV app. Preserved the original Commons choice and phone test tone; no catalog or mobile source changes.
 - Re-ran both debug builds, Flutter analysis and five tests. On current emulators, QR pairing, phone hosting, tone preparation, phone Play/Pause/seek, TV seek, and HTTP 200/206 regression passed. Updated the pairing helper to find the migrated Gradle cache.
 
@@ -903,13 +945,13 @@ All significant implemented features and documentation milestones are recorded h
 
 - Accepted [ADR-008](docs/adr/ADR-008-online-first-karaoke-providers.md) for online-first, karaoke-first, free source-provider playback with metadata-only SQLite; marked ADR-003/004 superseded and aligned current architecture/storage/rights/roadmap notes.
 - Added a one-file Commons TV Media3 proof: exact Commons `imageinfo` identity/license review, original Ogg source, bounded HTTP range data source, visible attribution, play/pause/seek controls, reported Media3 duration, and specific HTTP error display. The prior paired phone tone remains available.
-- Built and installed the TV APK on the API 36 TV emulator. A 4 KiB HTTP range test returned `206`; both the initial Media3 request and a bounded retry after Wikimedia's `429` / `Retry-After: 600` failed. Successful in-app playback, seeking, audible audio, and duration accuracy are not claimed. See [proof report](docs/22-COMMONS-MEDIA3-PROOF.md).
+- Built and installed the TV APK on the API 36 TV emulator. A 4 KiB HTTP range test returned `206`; both the initial Media3 request and a bounded retry after Wikimedia's `429` / `Retry-After: 600` failed. Successful in-app playback, seeking, audible audio, and duration accuracy are not claimed. See [proof report](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/22-COMMONS-MEDIA3-PROOF.md).
 - Re-ran unchanged mobile checks: Flutter analysis clean, five tests passed, debug APK built. No mobile source file changed.
 
 ## Unreleased â€” 2026-11-16
 
 - Implemented Phase 0.5C Android emulator prototype: short-lived QR pairing, WebSocket heartbeat and acknowledged play/pause/seek, bounded command deduplication, controlled session resume, original generated WAV hosting with authenticated HTTP `GET`/`HEAD` and byte ranges, and TV Media3 playback with status and error display.
-- Added emulator-only ADB bridge and pairing/test helpers, QR image-scan fallback for emulator testing, five Flutter tests, and [integration evidence](docs/20-EMULATOR-INTEGRATION-FEASIBILITY.md). Both debug APK builds, Flutter analysis/tests, emulator pairing, `200`/`206` playback, seeking, disconnect, and controlled recovery passed. Live camera, physical devices, Android background host, and iOS remain unverified.
+- Added emulator-only ADB bridge and pairing/test helpers, QR image-scan fallback for emulator testing, five Flutter tests, and [integration evidence](https://github.com/EY-J/K-OKE/blob/97b1c714be037f88b213f24064e665a7e4b1da64/docs/20-EMULATOR-INTEGRATION-FEASIBILITY.md). Both debug APK builds, Flutter analysis/tests, emulator pairing, `200`/`206` playback, seeking, disconnect, and controlled recovery passed. Live camera, physical devices, Android background host, and iOS remain unverified.
 - Initialized the Flutter Android/iOS project `koke_mobile` and native Kotlin/Compose Android TV project `com.koke.tv` with honest starter screens and planned-feature labels.
 - Added draft shared JSON contracts and TV emulator screenshots; verified TV APK build, install, launch, D-pad/OK/Back and injected Tab focus. Flutter analysis, widget test, and mobile debug APK build pass after the approved NDK 28.2.13676358 installation. Mobile phone runtime remains unverified.
 - Audited the newly installed Flutter, Dart, Android Studio, SDK, emulator, JDK, ADB, and VS Code extensions; recorded unresolved Command-line Tools, license, `PATH`, and TV image setup in `docs/18-DEVELOPMENT-ENVIRONMENT.md`.

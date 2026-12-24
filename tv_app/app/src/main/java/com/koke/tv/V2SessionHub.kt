@@ -55,6 +55,7 @@ internal class V2SessionHub(
     private val authorityAllowsWrites: () -> Boolean = { true },
     private val openVideoVerifier: TvKaraokeEligibility? = null,
     private val onMeaningfulActivity: () -> Boolean = { true },
+    private val shareInvitation: ((String) -> Pair<JSONObject, String>?)? = null,
 ) {
     private data class Peer(
         val connectionId: String = UUID.randomUUID().toString(),
@@ -90,6 +91,9 @@ internal class V2SessionHub(
     private fun sessionMode(): String = TvV2DebugWriteGate.mode(
         queueWritesEnabled && playbackWritesEnabled && authorityAllowsWrites() &&
             queue != null && playback != null)
+
+    private fun canInvite(): Boolean =
+        shareInvitation != null && joining?.isOpen() == true && sessionMode() == "tv_authoritative"
 
     @Synchronized
     fun opened(socket: WebSocket) {
@@ -385,6 +389,18 @@ internal class V2SessionHub(
             return
         }
         state.highWater = clientSequence
+        if (message.type == V2MessageType.INVITATION_REQUEST) {
+            val offer = if (canInvite()) shareInvitation?.invoke(session) else null
+            val payload = JSONObject().put("request_message_id", message.messageId)
+                .put("accepted", offer != null)
+            if (offer != null) {
+                payload.put("invitation", offer.first).put("pin", offer.second)
+            }
+            // Send only to the authenticated requester. Do not cache a reply containing join secrets.
+            send(socket, v2Message(V2MessageType.INVITATION_OFFER, UUID.randomUUID().toString(),
+                session, participant, ++eventSequence, 0, payload))
+            return
+        }
         val response = when (message.type) {
             V2MessageType.HEARTBEAT -> v2Message(V2MessageType.HEARTBEAT_ACK,
                 UUID.randomUUID().toString(), session, participant, ++eventSequence, 0,
@@ -616,7 +632,7 @@ internal class V2SessionHub(
     @Synchronized fun publishAuthorityState(session: String) {
         val event = v2Message(V2MessageType.SESSION_UPDATE, UUID.randomUUID().toString(),
             session, sequence = ++eventSequence, revision = 0,
-            payload = JSONObject().put("mode", sessionMode()))
+            payload = JSONObject().put("mode", sessionMode()).put("can_invite", canInvite()))
         online.filterKeys { it.first == session }.values.filter { it.isOpen }.forEach { socket ->
             runCatching { send(socket, event) }
                 .onFailure { Log.w("KokeV2SessionHub", "V2 authority update delivery failed") }
@@ -648,6 +664,7 @@ internal class V2SessionHub(
         val message = v2Message(V2MessageType.SESSION_SNAPSHOT, UUID.randomUUID().toString(),
             peer.sessionId, peer.participantId, ++eventSequence, queueSnapshot.revision, JSONObject()
                 .put("request_message_id", requestId).put("mode", sessionMode())
+                .put("can_invite", canInvite())
                 .put("participants", participants)
                 .put("participant_profiles", profilesJson())
                 .put("current", playbackJson.get("current"))

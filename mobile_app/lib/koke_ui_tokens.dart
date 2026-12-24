@@ -11,67 +11,81 @@ abstract final class KokeSpace {
 }
 
 abstract final class KokeType {
-  static const wordmark = TextStyle(
-    fontFamily: 'Sora',
-    fontSize: 26,
-    fontWeight: FontWeight.w700,
-    letterSpacing: .35,
-    height: 1.2,
+  static const fontFamily = 'Inter';
+
+  static const textTheme = TextTheme(
+    headlineLarge: TextStyle(
+      fontSize: 28,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+    ),
+    headlineMedium: TextStyle(
+      fontSize: 26,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+    ),
+    headlineSmall: TextStyle(
+      fontSize: 22,
+      fontWeight: FontWeight.w600,
+      height: 1.25,
+    ),
+    titleLarge: TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.w600,
+      height: 1.25,
+    ),
+    titleMedium: TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+    ),
+    titleSmall: TextStyle(
+      fontSize: 15,
+      fontWeight: FontWeight.w500,
+      height: 1.35,
+    ),
+    bodyLarge: TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w400,
+      height: 1.45,
+    ),
+    bodyMedium: TextStyle(
+      fontSize: 15,
+      fontWeight: FontWeight.w400,
+      height: 1.4,
+    ),
+    bodySmall: TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w400,
+      height: 1.4,
+    ),
+    labelLarge: TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      height: 1.25,
+      letterSpacing: 0,
+    ),
+    labelMedium: TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      height: 1.25,
+      letterSpacing: 0,
+    ),
+    labelSmall: TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+      height: 1.3,
+      letterSpacing: 0,
+    ),
   );
-  static const section = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 16,
-    fontWeight: FontWeight.w600,
-    height: 1.2,
-  );
-  static const category = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 18,
-    fontWeight: FontWeight.w600,
-    height: 1.2,
-  );
-  static const categoryDescription = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 12.5,
-    height: 1.35,
-  );
-  static const songTitle = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 15,
-    fontWeight: FontWeight.w600,
-    height: 1.25,
-  );
-  static const artist = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 12.5,
-    height: 1.35,
-  );
-  static const songNumber = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 11.5,
-    fontWeight: FontWeight.w600,
-    height: 1.2,
-  );
-  static const actionTitle = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 14,
-    fontWeight: FontWeight.w600,
-    height: 1.2,
-  );
-  static const actionSubtitle = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 11.5,
-    height: 1.3,
-  );
-  static const button = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 13.5,
-    fontWeight: FontWeight.w600,
-    height: 1.2,
-  );
-  static const secondary = TextStyle(
-    fontFamily: 'Inter',
-    fontSize: 11.5,
-    height: 1.35,
-  );
+
+  /// Keep the action bar readable with larger Android font settings.
+  static double toolbarHeight(BuildContext context) {
+    final title = Theme.of(context).textTheme.headlineMedium;
+    final scaled = MediaQuery.textScalerOf(context)
+        .scale(title?.fontSize ?? 26);
+    return (scaled * (title?.height ?? 1.2) + 16)
+        .clamp(kToolbarHeight, double.infinity)
+        .toDouble();
+  }
 }

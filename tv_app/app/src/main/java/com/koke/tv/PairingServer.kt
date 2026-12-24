@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.concurrent.Executors
@@ -88,7 +89,8 @@ internal class PairingServer(
             (debugV2Writes || sessionAuthority.allowsV2Mutation()) &&
             v2Authority.isOpen() && !v2Authority.shouldExpire(actualPlaying) &&
             v2WriteInfrastructureReady && secureV2Ready },
-        onMeaningfulActivity = { v2Authority.noteMeaningfulActivity(actualPlaying) })
+        onMeaningfulActivity = { v2Authority.noteMeaningfulActivity(actualPlaying) },
+        shareInvitation = ::invitationForSharing)
     @Volatile private var secureV2Ready = false
     private val secureV2 = tlsIdentity?.let { identity ->
         V2SecureServer(identity.sslContext, v2,
@@ -168,13 +170,22 @@ internal class PairingServer(
     fun v2Invitation(): String {
         if (!secureV2Ready || tlsIdentity == null || !v2Authority.isOpen() ||
             sessionTransitionBlocked) return ""
-        val endpoint = if (bridge) "wss://10.0.2.2:18766" else
-            "wss://${localIp() ?: return ""}:8766"
-        return v2Authority.invitation().apply {
-            put("endpoint", endpoint)
-            put("cert_sha256", tlsIdentity.fingerprint)
-            put("bridge", bridge)
-        }.toString()
+        val endpoint = invitationEndpoint() ?: return ""
+        return completeInvitation(v2Authority.invitation(), endpoint).toString()
+    }
+
+    private fun invitationEndpoint(): String? =
+        if (bridge) "wss://10.0.2.2:18766" else localIp()?.let { "wss://$it:8766" }
+
+    private fun completeInvitation(invitation: JSONObject, endpoint: String): JSONObject =
+        invitation.put("endpoint", endpoint).put("cert_sha256", checkNotNull(tlsIdentity).fingerprint)
+            .put("bridge", bridge)
+
+    private fun invitationForSharing(session: String): Pair<JSONObject, String>? {
+        if (!isV2PlaybackAuthority() || v2Authority.shouldExpire(actualPlaying)) return null
+        val endpoint = invitationEndpoint() ?: return null
+        val (invitation, pin) = v2Authority.invitationForSharing(session) ?: return null
+        return completeInvitation(invitation, endpoint) to pin
     }
 
     fun v2ManualCode(): String = v2Authority.sharedPin()

@@ -9,6 +9,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'feasibility/shared_session.dart';
 import 'koke_theme.dart';
+import 'koke_ui_tokens.dart';
 
 enum QrSelectionFailure { noQr, invalid, expired, multiple }
 
@@ -188,17 +189,19 @@ class _KokeQrScannerPageState extends State<KokeQrScannerPage> {
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
+        toolbarHeight: KokeType.toolbarHeight(context),
         backgroundColor: colors.background,
         foregroundColor: colors.text,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: Border(bottom: BorderSide(color: colors.border)),
         titleSpacing: 0,
-        title: const Text(
+        title: Text(
           'Scan TV session QR',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: Theme.of(context).textTheme.headlineMedium
+              ?.copyWith(color: colors.text),
         ),
         actions: [
           if (MediaQuery.sizeOf(context).width >= 350)
@@ -260,7 +263,8 @@ class _KokeQrScannerPageState extends State<KokeQrScannerPage> {
                     Text(
                       'Select a QR code image from your gallery.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: colors.muted, fontSize: 11),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: colors.muted),
                     ),
                   ],
                 ),
@@ -318,8 +322,12 @@ class _ScannerVisualOverlay extends StatelessWidget {
                 );
               },
             );
-            final instruction = _scanInstruction(colors);
-            final guide = _guidanceCard(colors, compact: compact);
+            final instruction = _scanInstruction(
+              context,
+              colors,
+              compact: compact,
+            );
+            final guide = _guidanceCard(context, colors, compact: compact);
 
             if (landscape) {
               return Padding(
@@ -360,7 +368,11 @@ class _ScannerVisualOverlay extends StatelessWidget {
     );
   }
 
-  Widget _scanInstruction(KokeColors colors) => Row(
+  Widget _scanInstruction(
+    BuildContext context,
+    KokeColors colors, {
+    required bool compact,
+  }) => Row(
     mainAxisAlignment: MainAxisAlignment.center,
     children: [
       Icon(Icons.center_focus_strong_rounded, color: colors.cyan, size: 20),
@@ -370,17 +382,21 @@ class _ScannerVisualOverlay extends StatelessWidget {
           'Align the TV QR inside the frame',
           maxLines: 2,
           textAlign: TextAlign.center,
-          style: TextStyle(
-            color: colors.text,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
+          style:
+              (compact
+                      ? Theme.of(context).textTheme.labelLarge
+                      : Theme.of(context).textTheme.titleMedium)
+                  ?.copyWith(color: colors.text),
         ),
       ),
     ],
   );
 
-  Widget _guidanceCard(KokeColors colors, {required bool compact}) => Container(
+  Widget _guidanceCard(
+    BuildContext context,
+    KokeColors colors, {
+    required bool compact,
+  }) => Container(
     key: const Key('scanner_guidance_card'),
     width: double.infinity,
     padding: EdgeInsets.all(compact ? 12 : 16),
@@ -401,22 +417,25 @@ class _ScannerVisualOverlay extends StatelessWidget {
             children: [
               Text(
                 'Point your camera at the QR shown on the TV.',
-                style: TextStyle(
-                  color: colors.text,
-                  fontSize: compact ? 13 : 15,
-                  fontWeight: FontWeight.w700,
-                ),
+                style:
+                    (compact
+                            ? Theme.of(context).textTheme.labelMedium
+                            : Theme.of(context).textTheme.titleSmall)
+                        ?.copyWith(color: colors.text),
               ),
               SizedBox(height: compact ? 5 : 9),
               Text(
                 compact
                     ? 'Keep the QR fully visible and your phone steady. Enter the Shared PIN when prompted.'
                     : 'Make sure the TV QR is fully visible. Keep your phone steady while scanning. Enter the Shared PIN when prompted.',
-                style: TextStyle(
-                  color: colors.muted,
-                  fontSize: compact ? 11 : 12,
-                  height: 1.35,
-                ),
+                style:
+                    (compact
+                            ? Theme.of(context).textTheme.labelSmall
+                            : Theme.of(context).textTheme.bodySmall)
+                        ?.copyWith(
+                          color: colors.muted,
+                          fontWeight: FontWeight.w400,
+                        ),
               ),
             ],
           ),

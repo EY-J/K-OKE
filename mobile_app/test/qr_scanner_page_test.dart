@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koke_mobile/koke_theme.dart';
 import 'package:koke_mobile/qr_scanner_page.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -30,10 +31,12 @@ BarcodeCapture qrCodes(Iterable<String> values) => BarcodeCapture(
 
 void main() {
   Widget page({
+    ThemeData? theme,
     Widget Function(ValueChanged<String>)? previewBuilder,
     Future<String?> Function()? pickImagePath,
     Future<BarcodeCapture?> Function(String)? analyzeImage,
   }) => MaterialApp(
+    theme: theme,
     home: KokeQrScannerPage(
       previewBuilder:
           previewBuilder ?? (_) => const ColoredBox(color: Color(0xFF30445D)),
@@ -60,6 +63,23 @@ void main() {
     expect(find.byType(ColoredBox), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'scanner text stays legible over the dark preview in Light Mode',
+    (tester) async {
+      await tester.pumpWidget(page(theme: KokeThemes.light));
+      for (final label in [
+        'Scan TV session QR',
+        'Align the TV QR inside the frame',
+        'Point your camera at the QR shown on the TV.',
+      ]) {
+        expect(
+          tester.widget<Text>(find.text(label)).style?.color,
+          KokeColors.dark.text,
+        );
+      }
+    },
+  );
 
   for (final size in [
     const Size(320, 480),

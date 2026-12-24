@@ -133,7 +133,7 @@ void main() {
       ); // All includes every category.
       expect(
         tester.widget<Text>(find.text('All')).style?.fontWeight,
-        FontWeight.w700,
+        FontWeight.w600,
       );
 
       await tester.tap(find.byKey(const Key('songbook-category-opm')));
@@ -143,7 +143,7 @@ void main() {
       expect(find.text('Regional Test Song'), findsNothing);
       expect(
         tester.widget<Text>(find.text('OPM')).style?.fontWeight,
-        FontWeight.w700,
+        FontWeight.w600,
       );
 
       await tester.tap(find.byKey(const Key('songbook-letter-filter')));

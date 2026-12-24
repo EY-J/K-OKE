@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'koke_theme.dart';
+import 'koke_ui_tokens.dart';
 
 const legalPolicyVersion = '2026-12-17';
 const youtubeTermsUrl = 'https://www.youtube.com/t/terms';
@@ -39,6 +40,99 @@ String readableLegalText(String markdown) => markdown
     .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
     .replaceAll('**', '');
 
+/// The inactive startup surface keeps all karaoke features outside the widget
+/// tree until the current agreement has been saved or read successfully.
+class LegalConsentGate extends StatefulWidget {
+  const LegalConsentGate({
+    super.key,
+    required this.onAccepted,
+    required this.onRetry,
+    required this.loadError,
+  });
+
+  final Future<void> Function() onAccepted;
+  final Future<bool?> Function() onRetry;
+  final bool loadError;
+
+  @override
+  State<LegalConsentGate> createState() => _LegalConsentGateState();
+}
+
+class _LegalConsentGateState extends State<LegalConsentGate>
+    with WidgetsBindingObserver {
+  bool promptOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => prompt());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) prompt();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> prompt() async {
+    if (!mounted || promptOpen) return;
+    promptOpen = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => PrivacyLegalPage(
+          consentRequired: true,
+          onAccepted: widget.onAccepted,
+          onRetry: widget.onRetry,
+          loadError: widget.loadError,
+        ),
+      );
+    } finally {
+      promptOpen = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KokeColors.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('K-OKE'),
+        toolbarHeight: KokeType.toolbarHeight(context),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Review our policies to continue.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.muted),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: prompt,
+                  child: const Text('Review policies'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PrivacyLegalPage extends StatefulWidget {
   const PrivacyLegalPage({
     super.key,
@@ -53,7 +147,7 @@ class PrivacyLegalPage extends StatefulWidget {
   final bool consentRequired;
   final Future<void> Function()? onAccepted;
   final VoidCallback? onClose;
-  final VoidCallback? onRetry;
+  final Future<bool?> Function()? onRetry;
   final Future<void> Function()? onDeleteLocal;
   final bool loadError;
 
@@ -62,20 +156,21 @@ class PrivacyLegalPage extends StatefulWidget {
 }
 
 class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
+  late final Future<String> privacyContent;
+  late final Future<String> termsContent;
+  late bool retryNeeded = widget.loadError;
   bool agreed = false;
   bool busy = false;
   bool documentsReady = false;
   bool documentsFailed = false;
   String? error;
-  String document = 'privacy.md';
 
   @override
   void initState() {
     super.initState();
-    Future.wait([
-          rootBundle.loadString('assets/privacy.md'),
-          rootBundle.loadString('assets/terms.md'),
-        ])
+    privacyContent = rootBundle.loadString('assets/privacy.md');
+    termsContent = rootBundle.loadString('assets/terms.md');
+    Future.wait([privacyContent, termsContent])
         .then((_) {
           if (mounted) setState(() => documentsReady = true);
         })
@@ -92,6 +187,7 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
     });
     try {
       await widget.onAccepted!();
+      if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -102,14 +198,22 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
     }
   }
 
-  Future<void> launch(String url) async {
-    try {
-      await openLegalLink(url);
-    } catch (_) {
-      if (mounted) {
-        setState(() => error = 'No app can open this link on this device.');
-      }
+  Future<void> retryAgreement() async {
+    if (busy || widget.onRetry == null) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    final accepted = await widget.onRetry!();
+    if (!mounted) return;
+    if (accepted == true) {
+      Navigator.of(context).pop();
+      return;
     }
+    setState(() {
+      busy = false;
+      retryNeeded = accepted == null;
+    });
   }
 
   Future<void> deleteLocalLibrary() async {
@@ -148,21 +252,164 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
     }
   }
 
+  void openDocument(bool isPrivacy) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _LegalDocumentPage(
+          isPrivacy: isPrivacy,
+          privacyContent: privacyContent,
+          termsContent: termsContent,
+        ),
+      ),
+    );
+  }
+
+  Widget policyLinks(BuildContext context, KokeColors colors) => Material(
+    color: colors.surface,
+    borderRadius: BorderRadius.circular(14),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          title: const Text('Privacy Policy'),
+          titleTextStyle: Theme.of(context).textTheme.titleMedium,
+          trailing: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
+            child: Icon(Icons.chevron_right, color: colors.cyan),
+          ),
+          onTap: busy ? null : () => openDocument(true),
+        ),
+        Divider(height: 1, color: colors.border, indent: 16, endIndent: 16),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          title: const Text('Terms of Use'),
+          titleTextStyle: Theme.of(context).textTheme.titleMedium,
+          trailing: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
+            child: Icon(Icons.chevron_right, color: colors.cyan),
+          ),
+          onTap: busy ? null : () => openDocument(false),
+        ),
+      ],
+    ),
+  );
+
+  Widget versionFooter(BuildContext context, KokeColors colors) => Center(
+    child: Text(
+      'K-OKE \u2022 Version $legalPolicyVersion',
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: colors.muted),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = KokeColors.of(context);
+    final theme = Theme.of(context);
+    if (widget.consentRequired) {
+      return PopScope(
+        canPop: false,
+        child: Dialog(
+          key: const Key('legal-consent-modal'),
+          backgroundColor: colors.background,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: colors.border),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Welcome to K-OKE',
+                    textAlign: TextAlign.start,
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Before you get started, please review our policies.',
+                    textAlign: TextAlign.start,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: colors.muted),
+                  ),
+                  const SizedBox(height: 20),
+                  policyLinks(context, colors),
+                  if (documentsFailed) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Policy text is unavailable. Agreement is blocked.',
+                      style: TextStyle(color: colors.error),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  CheckboxListTile(
+                    key: const Key('legal-agreement'),
+                    value: agreed,
+                    onChanged: busy
+                        ? null
+                        : (value) => setState(() => agreed = value ?? false),
+                    title: Text(
+                      'I have read and agree to the Privacy Policy and Terms of Use.',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    activeColor: colors.cyan,
+                    checkColor: colors.onAccent,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  const SizedBox(height: 14),
+                  if (retryNeeded)
+                    TextButton(
+                      onPressed: busy ? null : retryAgreement,
+                      child: const Text('Retry loading agreement'),
+                    ),
+                  if (error != null)
+                    Text(error!, style: TextStyle(color: colors.error)),
+                  FilledButton(
+                    key: const Key('legal-continue'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed:
+                        agreed &&
+                            documentsReady &&
+                            !busy &&
+                            widget.onAccepted != null
+                        ? accept
+                        : null,
+                    child: Text(busy ? 'Saving...' : 'Agree & Continue'),
+                  ),
+                  TextButton(
+                    onPressed: busy ? null : () => Navigator.of(context).pop(),
+                    child: const Text('Not now'),
+                  ),
+                  const SizedBox(height: 8),
+                  versionFooter(context, colors),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: KokeType.toolbarHeight(context),
         title: const Text('Privacy & Legal'),
-        automaticallyImplyLeading: !widget.consentRequired,
-        leading: widget.consentRequired
-            ? null
-            : IconButton(
-                tooltip: 'Close Privacy and Legal',
-                onPressed:
-                    widget.onClose ?? () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.close),
-              ),
+        leading: IconButton(
+          tooltip: 'Close Privacy and Legal',
+          onPressed: widget.onClose ?? () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.close),
+        ),
       ),
       body: SafeArea(
         child: Center(
@@ -172,133 +419,155 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
               key: const Key('legal-page-list'),
               padding: const EdgeInsets.all(20),
               children: [
-                if (!widget.consentRequired && widget.onDeleteLocal != null)
+                policyLinks(context, colors),
+                if (documentsFailed) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Policy text is unavailable. Agreement is blocked.',
+                    style: TextStyle(color: colors.error),
+                  ),
+                ],
+                if (widget.onDeleteLocal != null) ...[
+                  const SizedBox(height: 24),
                   TextButton.icon(
                     onPressed: deleteLocalLibrary,
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Delete local library data'),
                   ),
-                if (widget.consentRequired) ...[
-                  Text(
-                    'Before using K-OKE',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Read and agree to the Privacy Policy and Terms of Use. You may leave without agreeing; existing data stays on this device.',
-                  ),
-                  const SizedBox(height: 14),
                 ],
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'privacy.md',
-                      label: Text('Privacy Policy'),
-                    ),
-                    ButtonSegment(
-                      value: 'terms.md',
-                      label: Text('Terms of Use'),
-                    ),
-                  ],
-                  selected: {document},
-                  onSelectionChanged: (selected) =>
-                      setState(() => document = selected.first),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  height: 260,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    border: Border.all(color: colors.border),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: SingleChildScrollView(
-                    child: FutureBuilder<String>(
-                      future: rootBundle.loadString('assets/$document'),
-                      builder: (context, snapshot) => Text(
-                        snapshot.hasError
-                            ? 'Policy text is unavailable on this installation.'
-                            : snapshot.hasData
-                            ? readableLegalText(snapshot.data!)
-                            : 'Loading policy…',
-                        style: TextStyle(color: colors.text, height: 1.45),
+                if (error != null)
+                  Text(error!, style: TextStyle(color: colors.error)),
+                const SizedBox(height: 28),
+                versionFooter(context, colors),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LegalDocumentPage extends StatefulWidget {
+  const _LegalDocumentPage({
+    required this.isPrivacy,
+    required this.privacyContent,
+    required this.termsContent,
+  });
+
+  final bool isPrivacy;
+  final Future<String> privacyContent;
+  final Future<String> termsContent;
+
+  @override
+  State<_LegalDocumentPage> createState() => _LegalDocumentPageState();
+}
+
+class _LegalDocumentPageState extends State<_LegalDocumentPage> {
+  String? error;
+  Future<void> launch(String url) async {
+    try {
+      await openLegalLink(url);
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'No app can open this link on this device.');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KokeColors.of(context);
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: KokeType.toolbarHeight(context),
+        title: Text(widget.isPrivacy ? 'Privacy Policy' : 'Terms of Use'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: FutureBuilder<String>(
+              future: widget.isPrivacy
+                  ? widget.privacyContent
+                  : widget.termsContent,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Text(
+                        'Policy text is unavailable on this installation.',
                       ),
                     ),
+                  );
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                final paragraphs = snapshot.data!.split(
+                  RegExp(r'\r?\n\s*\r?\n'),
+                );
+                return Scrollbar(
+                  child: ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      for (final paragraph in paragraphs)
+                        if (paragraph.trim().isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Text(
+                              readableLegalText(paragraph).trim(),
+                              style: paragraph.startsWith('# ')
+                                  ? theme.textTheme.headlineSmall
+                                  : paragraph.startsWith('## ')
+                                  ? theme.textTheme.titleLarge?.copyWith(
+                                      color: colors.cyan,
+                                    )
+                                  : theme.textTheme.bodyMedium?.copyWith(
+                                      color: colors.text,
+                                      height: 1.5,
+                                    ),
+                            ),
+                          ),
+                      if (widget.isPrivacy)
+                        Text(
+                          'Data deletion: remove individual Favorites and Recently Played entries in My Library; use Connection > Unpair to remove this phone\'s pairing. TV membership, shared queue and playback history require TV-side handling. An offline TV cannot confirm deletion. Deleting K-OKE data does not delete data held by YouTube.',
+                          style: theme.textTheme.bodyMedium?.copyWith(color: colors.muted),
+                        ),
+                      TextButton(
+                        onPressed: () => launch(youtubeTermsUrl),
+                        child: const Text('YouTube Terms of Service'),
+                      ),
+                      TextButton(
+                        onPressed: () => launch(googlePrivacyUrl),
+                        child: const Text('Google Privacy Policy'),
+                      ),
+                      if (!widget.isPrivacy)
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => _LegalDocumentPage(
+                                isPrivacy: true,
+                                privacyContent: widget.privacyContent,
+                                termsContent: widget.termsContent,
+                              ),
+                            ),
+                          ),
+                          child: const Text('K-OKE Privacy Policy'),
+                        ),
+                      TextButton(
+                        onPressed: () => launch(legalContactUrl),
+                        child: const Text('Email K-OKE'),
+                      ),
+                      if (error != null)
+                        Text(error!, style: TextStyle(color: colors.error)),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: () => launch(youtubeTermsUrl),
-                      child: const Text('YouTube Terms of Service'),
-                    ),
-                    TextButton(
-                      onPressed: () => launch(googlePrivacyUrl),
-                      child: const Text('Google Privacy Policy'),
-                    ),
-                  ],
-                ),
-                Text(
-                  'Policy version $legalPolicyVersion',
-                  style: TextStyle(color: colors.muted),
-                ),
-                const SelectableText(
-                  legalContactEmail,
-                  semanticsLabel:
-                      'Contact for privacy, support and deletion: $legalContactEmail',
-                ),
-                TextButton(
-                  onPressed: () => launch(legalContactUrl),
-                  child: const Text('Email K-OKE'),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Data deletion: remove individual Favorites and Recently Played entries in My Library; use Connection > Unpair to remove this phone\'s pairing. TV membership, shared queue and playback history require TV-side handling. An offline TV cannot confirm deletion. Deleting K-OKE data does not delete data held by YouTube.',
-                  style: TextStyle(color: colors.muted, height: 1.4),
-                ),
-                const SizedBox(height: 12),
-                if (documentsFailed)
-                  Text(
-                    'Policy text is unavailable. Agreement is blocked.',
-                    style: TextStyle(color: colors.error),
-                  ),
-                if (widget.consentRequired) ...[
-                  CheckboxListTile(
-                    key: const Key('legal-agreement'),
-                    value: agreed,
-                    onChanged: busy
-                        ? null
-                        : (value) => setState(() => agreed = value ?? false),
-                    title: const Text(
-                      'I agree to the Privacy Policy and Terms of Use',
-                    ),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  if (widget.loadError)
-                    TextButton(
-                      onPressed: widget.onRetry,
-                      child: const Text('Retry loading agreement'),
-                    ),
-                  if (error != null)
-                    Text(error!, style: TextStyle(color: colors.error)),
-                  FilledButton(
-                    key: const Key('legal-continue'),
-                    onPressed: agreed && documentsReady && !busy
-                        ? accept
-                        : null,
-                    child: Text(busy ? 'Saving…' : 'Agree & Continue'),
-                  ),
-                  TextButton(
-                    onPressed: () => SystemNavigator.pop(),
-                    child: const Text('Decline and exit'),
-                  ),
-                ] else if (error != null)
-                  Text(error!, style: TextStyle(color: colors.error)),
-              ],
+                );
+              },
             ),
           ),
         ),
