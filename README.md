@@ -8,8 +8,8 @@ These are published device acceptance candidates. Physical-device testing is pen
 
 | Device | APK |
 | --- | --- |
-| Android phone | [K-OKE Phone 1.0.9](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.18-rc1/K-OKE-PHONE-1.0.9.apk) |
-| Android TV or Google TV | [K-OKE TV 0.5.7](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.18-rc1/K-OKE-TV-0.5.7.apk) |
+| Android phone | [K-OKE Phone 1.0.10](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc1/K-OKE-PHONE-1.0.10.apk) |
+| Android TV or Google TV | [K-OKE TV 0.5.8](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc1/K-OKE-TV-0.5.8.apk) |
 
 See the [Phone installation guide](docs/04-PHONE-INSTALLATION.md) and [TV installation guide](docs/05-TV-INSTALLATION.md), including Xiaomi Mi TV Stick transfer steps. K-OKE requires Android 7.0 or newer on phones and Android 6.0 or newer on TV devices. Both devices need internet and a local network that allows them to communicate.
 
@@ -20,7 +20,7 @@ See the [Phone installation guide](docs/04-PHONE-INSTALLATION.md) and [TV instal
 3. Browse the offline Songbook or search for a karaoke video. Add an available result to the shared queue.
 4. Use **Remote** on your phone to control playback. The TV advances when a song ends.
 
-Several phones can join the same session. If you’re already paired, use **Reconnect**. To switch TVs, choose **Unpair** first. See the [connection guide](docs/06-CONNECTION-GUIDE.md) and [user guide](docs/07-USER-GUIDE.md).
+Several phones can join the same session. Open **Connection > Invite a Singer** on a connected phone to show or share the TV invitation. Give the guest the Shared PIN separately. If you’re already paired, use **Reconnect**. To switch TVs, choose **Unpair** first. See the [connection guide](docs/06-CONNECTION-GUIDE.md) and [user guide](docs/07-USER-GUIDE.md).
 
 ## Support and privacy
 

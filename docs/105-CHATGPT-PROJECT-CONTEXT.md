@@ -1,5 +1,11 @@
 # K-OKE project context and ChatGPT handoff
 
+## Current device-acceptance pre-release (2026-12-25)
+
+[Phone 1.0.10 (code 11) and TV 0.5.8 (code 9)](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc1) were built and published from `1a0d5f66e81525c7921a9efb321f1196c54acf6d` with the original signatures. The upload digests match the verified local APKs, and both download endpoints returned HTTP 200. Flutter analysis, 195 Phone tests, TV Kotlin compilation and 101 TV JVM tests passed. The opt-in socket soak was skipped.
+
+The candidate includes Invite a Singer, Phone typography and consent updates, TV consent readers and Join refinements, loading placeholders, and launcher icons. Manual acceptance remains open for the Android share chooser, multi-phone joining during physical playback, TV remote navigation, and longer playback stability. No buffering fix or full physical-device acceptance is claimed.
+
 **Phone consent modal local preview (2026-12-18).** Fresh or outdated consent opens a centered dialog on an inactive K-OKE startup surface; Not now dismisses it and leaves karaoke features gated. The existing native version preference, complete document readers, legal settings, deletion confirmation and policy version 2026-12-17 are preserved. Six focused tests and targeted analysis passed. Signed Phone 1.0.9/code 10 preview mobile_app/build/local-preview/K-OKE-PHONE-1.0.9-consent-modal-preview.apk SHA-256 29A6180E04DB0857E3E017D7C1E33C1BFF58A4688CB52815EFFBA6C7C3BC7EA4 was installed in place on Test_Phone_1 (emulator-5556); actual modal appearance, both readers, checkbox activation, Not now and re-prompt after restart passed. Native agreement on this emulator is pending owner review; persistence and version invalidation passed widget fixtures. Public APKs remain unchanged.
 
 **Documentation cleanup (2026-12-18).** The active doc set is indexed in [docs/README.md](README.md). Superseded planning and implementation reports remain available in the [historical documentation snapshot](https://github.com/EY-J/K-OKE/tree/97b1c714be037f88b213f24064e665a7e4b1da64/docs). Current handoff, protocol, schema, rights, legal and accepted ADR evidence are retained.
@@ -16,7 +22,7 @@ K-OKE is an Android Phone + Android TV karaoke app maintained by one owner. The 
 - The original production signing keys and encrypted DPAPI credentials remain in the protected `%LOCALAPPDATA%\KOKE\Signing` directory outside Git. The helper checks each expected release signing certificate. The YouTube inputs remain in the two Git-ignored local configuration files. Never include their contents, signing secrets, complete invitations, PINs, or participant credentials in prompts or public artifacts.
 - Build only when requested, from D: using `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release-signing-local.ps1 -App Mobile -Action Build` or `-App TV -Action Build`. The helper uses the existing key-safe build scripts. Keep `kotlin.incremental=false` in Phone Android Gradle properties: it resolved cross-volume incremental cache failures. The Phone build wrapper handles native Windows stderr safely.
 
-### Latest published releases
+### Previous public release (2026-12-18)
 
 Both APKs were rebuilt successfully from D:, verified against the original release certificates, and published as the owner's authorized **device acceptance pre-release**. GitHub's uploaded SHA-256 digests matched the local artifacts and both public APK download endpoints returned HTTP 200.
 

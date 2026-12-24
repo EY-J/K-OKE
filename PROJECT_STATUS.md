@@ -1,6 +1,8 @@
 # K-OKE project status
 
-## Phone 1.0.10 and TV 0.5.8 device-acceptance candidate (2026-12-25)
+## Phone 1.0.10 and TV 0.5.8 device-acceptance pre-release (2026-12-25)
+
+Published as [koke-2026.12.25-rc1](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc1) from commit `1a0d5f66e81525c7921a9efb321f1196c54acf6d`. GitHub asset hashes and sizes match the verified APKs, and both public download links returned HTTP 200.
 
 Phone 1.0.10 (code 11) and TV 0.5.8 (code 9) include Invite a Singer, Phone Connection and typography refinements, both consent UIs, the TV Join guide and footer, loading placeholders, and launcher icons. The TV retains control of invitation expiry, PIN validation, and admission. A simulated guest join received the current playback state and queue while existing phones remained connected.
 

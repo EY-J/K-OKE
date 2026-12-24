@@ -2,6 +2,8 @@
 
 ## Phone 1.0.10 and TV 0.5.8 - Device acceptance pre-release (2026-12-25)
 
+[GitHub release and downloads](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc1).
+
 - Invite a Singer lets a connected phone show or share the TV's current QR invitation, display the separate Shared PIN and expiry, and renew an expired QR. Guests use the existing Scan TV QR or Upload QR Code flow.
 - Updated the Phone Connection actions, added shared press/hover/keyboard-focus feedback and subtle ripples, and standardized Phone typography on Inter with system text scaling.
 - Simplified the Phone consent welcome dialog and preserved access to both complete policies and existing agreements.
