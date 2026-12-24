@@ -1,5 +1,11 @@
 # K-OKE project status
 
+## Phone 1.0.11 onboarding device-acceptance pre-release
+
+[Published Phone 1.0.11 (code 12)](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc2) from commit `1320fd7d748c8ddf2f70d4b99d1c4c1b29d54b88`. The original signing certificate and in-place upgrade compatibility were verified. Flutter analysis and 33 focused tests passed. The GitHub APK hash matches the local build, and the public download returned HTTP 200. Fresh-install testing on physical Android phones is pending. The TV download stays at 0.5.8.
+
+- Phone APK: 73449294 bytes, SHA-256 `DD8B920576E3C3DA33E3FB4C635591A7BD39517EE1310138E41795145E808C48`.
+
 ## Phone onboarding (local preview)
 
 The three-page tour is available after consent during a fresh installation's first launch. Completion and Skip are permanently recorded in local preferences. Subsequent launches and upgrades open normally, including when the first launch ended before the tour finished. The existing Home controls and Privacy & Legal entry are preserved.

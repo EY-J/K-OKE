@@ -8,14 +8,14 @@ These are published device acceptance candidates. Physical-device testing is pen
 
 | Device | APK |
 | --- | --- |
-| Android phone | [K-OKE Phone 1.0.10](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc1/K-OKE-PHONE-1.0.10.apk) |
+| Android phone | [K-OKE Phone 1.0.11](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc2/K-OKE-PHONE-1.0.11.apk) |
 | Android TV or Google TV | [K-OKE TV 0.5.8](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc1/K-OKE-TV-0.5.8.apk) |
 
 See the [Phone installation guide](docs/04-PHONE-INSTALLATION.md) and [TV installation guide](docs/05-TV-INSTALLATION.md), including Xiaomi Mi TV Stick transfer steps. K-OKE requires Android 7.0 or newer on phones and Android 6.0 or newer on TV devices. Both devices need internet and a local network that allows them to communicate.
 
 ## Start singing
 
-The Phone development build includes a short first-launch introduction after legal consent.
+On a fresh Phone installation, you can follow or skip a short introduction after accepting the policies on the first launch.
 
 1. Open K-OKE on the TV and leave the QR code and six-digit PIN visible.
 2. Open **Connection** on your phone, scan the TV QR, and enter the displayed PIN. Give your phone a singer nickname if asked.

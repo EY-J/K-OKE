@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased - Phone onboarding
+## Phone 1.0.11 - First-launch onboarding
+
+[GitHub pre-release and download](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc2).
 
 - Added a three-page tour after legal consent on the first launch of a fresh installation. Swipe, tap Next, finish with Get Started, or tap Skip. Existing installations keep their usual startup flow.
 

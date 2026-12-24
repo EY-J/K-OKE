@@ -1,6 +1,6 @@
 # Use K-OKE
 
-In the Phone development build, on the first launch of a fresh installation, accept the legal agreement to open the three-page introduction. Swipe or tap **Next**, then choose **Get Started**, or tap **Skip**. A TV connection is optional for the introduction. The tour is available only during that first launch.
+On the first launch of a fresh Phone installation, accept the legal agreement to open the three-page introduction. Swipe or tap **Next**, then choose **Get Started**, or tap **Skip**. A TV connection is optional for the introduction. The tour is available only during that first launch.
 
 ## Find a song on your phone
 
