@@ -42,7 +42,7 @@ void main() {
   testWidgets('top search uses the existing karaoke search handler', (
     tester,
   ) async {
-    await tester.pumpWidget(const KokeApp(legalStore: AcceptedLegalStore()));
+    await tester.pumpWidget(const KokeApp(legalStore: AcceptedLegalStore(), onboardingStore: CompletedOnboardingStore()));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home_search_bar')), findsOneWidget);
     expect(find.text('Search song title or artist'), findsOneWidget);
@@ -118,7 +118,7 @@ void main() {
   });
 
   testWidgets('Home opens and closes the dedicated remote', (tester) async {
-    await tester.pumpWidget(const KokeApp(legalStore: AcceptedLegalStore()));
+    await tester.pumpWidget(const KokeApp(legalStore: AcceptedLegalStore(), onboardingStore: CompletedOnboardingStore()));
     await tester.pumpAndSettle();
     expect(find.text('NOT JOINED'), findsNothing);
     final officialLogo = tester.widget<Image>(
@@ -201,7 +201,7 @@ void main() {
   testWidgets(
     'debug invitation paste retains malformed input for correction',
     (tester) async {
-      await tester.pumpWidget(const KokeApp(legalStore: AcceptedLegalStore()));
+      await tester.pumpWidget(const KokeApp(legalStore: AcceptedLegalStore(), onboardingStore: CompletedOnboardingStore()));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Connection'));
       await tester.pumpAndSettle();

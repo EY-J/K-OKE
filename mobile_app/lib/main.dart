@@ -17,6 +17,7 @@ import 'koke_ui_tokens.dart';
 import 'koke_motion.dart';
 import 'koke_theme.dart';
 import 'koke_skeleton.dart';
+import 'onboarding.dart';
 import 'privacy_legal.dart';
 import 'remote_screens.dart';
 import 'queue_wait_estimate.dart';
@@ -54,12 +55,14 @@ class KokeApp extends StatefulWidget {
     this.initialMode = ThemeMode.dark,
     this.themeStore,
     this.legalStore,
+    this.onboardingStore,
     this.homeBuilder,
   });
 
   final ThemeMode initialMode;
   final KokeThemePreferenceStore? themeStore;
   final LegalConsentStore? legalStore;
+  final OnboardingStore? onboardingStore;
   @visibleForTesting
   final WidgetBuilder? homeBuilder;
 
@@ -70,6 +73,10 @@ class KokeApp extends StatefulWidget {
 class _KokeAppState extends State<KokeApp> {
   late ThemeMode mode = widget.initialMode;
   late final LegalConsentStore legalStore = widget.legalStore ?? AndroidLegalConsentStore();
+  late final OnboardingStore onboardingStore =
+      widget.onboardingStore ?? const AndroidOnboardingStore();
+  late final Future<bool> firstLaunchOnboarding;
+  bool onboardingPending = false;
   bool legalLoading = true;
   bool legalAccepted = false;
   bool legalLoadError = false;
@@ -78,6 +85,7 @@ class _KokeAppState extends State<KokeApp> {
   @override
   void initState() {
     super.initState();
+    firstLaunchOnboarding = claimOnboardingForLaunch();
     loadLegalAgreement();
   }
 
@@ -85,9 +93,11 @@ class _KokeAppState extends State<KokeApp> {
     try {
       final version = await legalStore.readVersion();
       final accepted = version == legalPolicyVersion;
+      final pending = await firstLaunchOnboarding;
       if (mounted) {
         setState(() {
           legalAccepted = accepted;
+          onboardingPending = pending;
           legalLoading = false;
           legalLoadError = false;
         });
@@ -97,6 +107,20 @@ class _KokeAppState extends State<KokeApp> {
       if (mounted) setState(() { legalLoading = false; legalLoadError = true; });
       return null;
     }
+  }
+
+  Future<bool> claimOnboardingForLaunch() async {
+    try {
+      return await onboardingStore.claimFirstLaunch();
+    } catch (_) {
+      // A local tutorial preference failure must not block legal consent.
+      return false;
+    }
+  }
+
+  Future<void> finishOnboarding(OnboardingOutcome outcome) async {
+    await onboardingStore.complete(outcome);
+    if (mounted) setState(() => onboardingPending = false);
   }
 
   Future<void> acceptLegalAgreement() async {
@@ -144,8 +168,10 @@ class _KokeAppState extends State<KokeApp> {
     home: legalLoading
         ? const KokeHomeSkeleton()
         : legalAccepted
-            ? (widget.homeBuilder?.call(context) ??
-                HomeScreen(onToggleTheme: toggleTheme))
+            ? onboardingPending
+                ? OnboardingScreen(onFinish: finishOnboarding)
+                : (widget.homeBuilder?.call(context) ??
+                    HomeScreen(onToggleTheme: toggleTheme))
             : LegalConsentGate(
                 onAccepted: acceptLegalAgreement,
                 onRetry: loadLegalAgreement,

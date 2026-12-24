@@ -1,5 +1,7 @@
 # Use K-OKE
 
+In the Phone development build, on the first launch of a fresh installation, accept the legal agreement to open the three-page introduction. Swipe or tap **Next**, then choose **Get Started**, or tap **Skip**. A TV connection is optional for the introduction. The tour is available only during that first launch.
+
 ## Find a song on your phone
 
 - **Search:** Enter a song title or artist on Home. K-OKE shows karaoke-oriented YouTube results.

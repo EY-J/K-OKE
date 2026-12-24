@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:koke_mobile/main.dart';
 import 'package:koke_mobile/privacy_legal.dart';
 
+import 'accepted_legal_store.dart';
+
 class MemoryLegalStore implements LegalConsentStore {
   MemoryLegalStore([this.version]);
   String? version;
@@ -37,6 +39,7 @@ void main() {
       await tester.pumpWidget(
         KokeApp(
           legalStore: store,
+          onboardingStore: const CompletedOnboardingStore(),
           homeBuilder: (_) => const Scaffold(body: Text('HOME READY')),
         ),
       );
@@ -88,6 +91,7 @@ void main() {
 
       Widget app() => KokeApp(
         legalStore: store,
+        onboardingStore: const CompletedOnboardingStore(),
         homeBuilder: (_) => const Scaffold(body: Text('HOME READY')),
       );
       final agreement = find.byKey(const Key('legal-agreement'));
@@ -200,7 +204,13 @@ void main() {
       tester.view.physicalSize = Size(width, height);
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       final store = MemoryLegalStore();
-      await tester.pumpWidget(KokeApp(key: ValueKey(width), legalStore: store));
+      await tester.pumpWidget(
+        KokeApp(
+          key: ValueKey(width),
+          legalStore: store,
+          onboardingStore: const CompletedOnboardingStore(),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Welcome to K-OKE'), findsOneWidget);
       expect(find.byIcon(Icons.shield_outlined), findsNothing);
@@ -255,6 +265,7 @@ void main() {
       var homeBuilds = 0;
       Widget app() => KokeApp(
         legalStore: store,
+        onboardingStore: const CompletedOnboardingStore(),
         homeBuilder: (_) {
           homeBuilds++;
           return const Scaffold(body: Text('HOME READY'));
@@ -324,6 +335,7 @@ void main() {
       await tester.pumpWidget(
         KokeApp(
           legalStore: store,
+          onboardingStore: const CompletedOnboardingStore(),
           homeBuilder: (_) {
             homeBuilds++;
             return const Scaffold(body: Text('HOME READY'));
@@ -346,6 +358,7 @@ void main() {
     await tester.pumpWidget(
       KokeApp(
         legalStore: store,
+        onboardingStore: const CompletedOnboardingStore(),
         homeBuilder: (_) => const Scaffold(body: Text('HOME READY')),
       ),
     );
@@ -363,6 +376,7 @@ void main() {
     await tester.pumpWidget(
       KokeApp(
         legalStore: store,
+        onboardingStore: const CompletedOnboardingStore(),
         homeBuilder: (_) => const Scaffold(body: Text('HOME READY')),
       ),
     );

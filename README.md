@@ -15,6 +15,8 @@ See the [Phone installation guide](docs/04-PHONE-INSTALLATION.md) and [TV instal
 
 ## Start singing
 
+The Phone development build includes a short first-launch introduction after legal consent.
+
 1. Open K-OKE on the TV and leave the QR code and six-digit PIN visible.
 2. Open **Connection** on your phone, scan the TV QR, and enter the displayed PIN. Give your phone a singer nickname if asked.
 3. Browse the offline Songbook or search for a karaoke video. Add an available result to the shared queue.

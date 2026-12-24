@@ -1,3 +1,4 @@
+import 'package:koke_mobile/onboarding.dart';
 import 'package:koke_mobile/privacy_legal.dart';
 
 class AcceptedLegalStore implements LegalConsentStore {
@@ -8,4 +9,14 @@ class AcceptedLegalStore implements LegalConsentStore {
 
   @override
   Future<void> acceptVersion(String version) async {}
+}
+
+class CompletedOnboardingStore implements OnboardingStore {
+  const CompletedOnboardingStore();
+
+  @override
+  Future<bool> claimFirstLaunch() async => false;
+
+  @override
+  Future<void> complete(OnboardingOutcome outcome) async {}
 }

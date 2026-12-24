@@ -13,6 +13,40 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         registerInvitationSharing(this, flutterEngine.dartExecutor.binaryMessenger)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.koke.mobile/onboarding")
+            .setMethodCallHandler { call, result ->
+                val preferences = getSharedPreferences("koke_onboarding", MODE_PRIVATE)
+                try {
+                    when (call.method) {
+                        "claimFirstLaunch" -> {
+                            if (preferences.contains("state") || preferences.contains("pending")) {
+                                result.success(false)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                val app = packageManager.getPackageInfo(packageName, 0)
+                                val hasPriorAgreement = getSharedPreferences("koke_legal", MODE_PRIVATE)
+                                    .contains("accepted_version")
+                                val fresh = app.firstInstallTime == app.lastUpdateTime && !hasPriorAgreement
+                                // Claim the launch before consent so a restart cannot reopen the tour.
+                                check(preferences.edit().putString("state", "launched").commit())
+                                result.success(fresh)
+                            }
+                        }
+                        "complete" -> {
+                            val outcome = call.arguments as? String
+                            if (outcome == "completed" || outcome == "skipped") {
+                                check(preferences.edit().putString("state", outcome).commit())
+                                result.success(null)
+                            } else {
+                                result.error("ONBOARDING_STORE", "Invalid tutorial result.", null)
+                            }
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: Exception) {
+                    result.error("ONBOARDING_STORE", "Could not read or save the tutorial preference.", null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.koke.mobile/api_identity")
             .setMethodCallHandler { call, result ->
                 if (call.method != "getIdentity") {

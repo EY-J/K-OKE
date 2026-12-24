@@ -9,7 +9,9 @@ import 'package:koke_mobile/feasibility/shared_session.dart';
 import 'package:koke_mobile/koke_motion.dart';
 import 'package:koke_mobile/koke_theme.dart';
 import 'package:koke_mobile/main.dart';
+
 import 'accepted_legal_store.dart';
+
 import 'package:koke_mobile/remote_screens.dart';
 import 'package:koke_mobile/songbook/songbook_repository.dart';
 import 'package:koke_mobile/songbook/songbook_song_row.dart';
@@ -178,8 +180,13 @@ void main() {
     tester,
   ) async {
     final store = _MemoryThemeStore();
-    await tester.pumpWidget(KokeApp(themeStore: store,
-        legalStore: const AcceptedLegalStore()));
+    await tester.pumpWidget(
+      KokeApp(
+        themeStore: store,
+        onboardingStore: const CompletedOnboardingStore(),
+        legalStore: const AcceptedLegalStore(),
+      ),
+    );
     await tester.pump();
     final homeState = tester.state(find.byType(HomeScreen));
     expect(
@@ -206,8 +213,13 @@ void main() {
   testWidgets('light floating search keeps its rounded foreground surface', (
     tester,
   ) async {
-    await tester.pumpWidget(const KokeApp(initialMode: ThemeMode.light,
-        legalStore: AcceptedLegalStore()));
+    await tester.pumpWidget(
+      const KokeApp(
+        initialMode: ThemeMode.light,
+        onboardingStore: CompletedOnboardingStore(),
+        legalStore: AcceptedLegalStore(),
+      ),
+    );
     await tester.pump();
     await tester.tap(find.byKey(const Key('home_search_bar')));
     await tester.pumpAndSettle();

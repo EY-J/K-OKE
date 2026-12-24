@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased - Phone onboarding
+
+- Added a three-page tour after legal consent on the first launch of a fresh installation. Swipe, tap Next, finish with Get Started, or tap Skip. Existing installations keep their usual startup flow.
+
 ## Phone 1.0.10 and TV 0.5.8 - Device acceptance pre-release (2026-12-25)
 
 [GitHub release and downloads](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc1).

@@ -1,5 +1,11 @@
 # K-OKE project status
 
+## Phone onboarding (local preview)
+
+The three-page tour is available after consent during a fresh installation's first launch. Completion and Skip are permanently recorded in local preferences. Subsequent launches and upgrades open normally, including when the first launch ended before the tour finished. The existing Home controls and Privacy & Legal entry are preserved.
+
+Flutter analysis and 33 focused widget tests passed. The signed Phone 1.0.10 (code 11) preview was installed in place on Test_Phone_1. The upgraded app opened Home with its existing theme and Connection controls. Fresh-install onboarding, Skip, completion, and restart were verified with widget fixtures. APK SHA-256: `3580658B44C438402BFEF12631FED379CAC13E12AEED70ABDAC1D48CB2A41FC8`. No GitHub release was published for this preview.
+
 ## Phone 1.0.10 and TV 0.5.8 device-acceptance pre-release (2026-12-25)
 
 Published as [koke-2026.12.25-rc1](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc1) from commit `1a0d5f66e81525c7921a9efb321f1196c54acf6d`. GitHub asset hashes and sizes match the verified APKs, and both public download links returned HTTP 200.
