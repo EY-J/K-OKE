@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:koke_mobile/feasibility/shared_session.dart';
@@ -11,7 +13,10 @@ import 'package:koke_mobile/songbook/trending_songs.dart';
 import 'package:koke_mobile/songbook/dynamic_discovery.dart';
 import 'package:koke_mobile/songbook/songbook_repository.dart';
 import 'package:koke_mobile/songbook/songbook_song_row.dart';
+import 'package:koke_mobile/songbook/songbook_modal.dart';
+import 'package:koke_mobile/remote_screens.dart';
 import 'package:koke_mobile/my_library.dart';
+import 'package:koke_mobile/my_library_view.dart';
 
 class _MemoryLibrary implements MyLibraryAccess {
   final saved = <String, LibraryFavorite>{};
@@ -127,6 +132,33 @@ class _WritableSession extends SharedSessionConnection {
   }
 }
 
+class _IdleQueueSession extends _WritableSession {
+  _IdleQueueSession() {
+    state = 'joined';
+  }
+
+  @override
+  bool get hasAuthoritativeSnapshot => state == 'joined';
+}
+
+class _EmptyHistorySession extends SharedSessionConnection {
+  @override
+  bool get historySynchronized => true;
+}
+
+class _QueueSongbook implements SongbookReader {
+  @override
+  Future<List<SongbookEntry>> browse({
+    required String category,
+    String letter = '',
+    String query = '',
+    int page = 0,
+  }) async => [song];
+
+  @override
+  Future<void> close() async {}
+}
+
 class _Online implements DynamicDiscoveryAccess {
   bool cachedPool = false;
   final fetchedAt = DateTime.utc(2026, 12, 12);
@@ -201,6 +233,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('koke_skeleton_song_row')), findsNothing);
     expect(find.text('Totoy Bibo'), findsOneWidget);
+  });
+
+  testWidgets('Discover reports a load failure and retries without losing navigation', (
+    tester,
+  ) async {
+    final discovery = _Discovery()
+      ..pendingLaunch = Completer<Map<String, List<SongbookEntry>>>();
+    final session = SharedSessionConnection();
+    addTearDown(session.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: KokeThemes.light,
+      home: HomeScreen(
+        initialDiscoveryPage: 1,
+        sharedSession: session,
+        discoveryAccess: discovery,
+        trendingSongsAccess: _Trending(),
+        dynamicDiscoveryAccess: _OfflineDynamic(),
+        searchAccess: _Search(),
+        openLibraryStore: () async => _MemoryLibrary(),
+      ),
+    ));
+    await tester.pump();
+    discovery.pendingLaunch!.completeError(StateError('Local fixture failure'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discovery unavailable'), findsOneWidget);
+    expect(find.byKey(const Key('home_search_bar')), findsOneWidget);
+    expect(find.byKey(const Key('koke_skeleton_song_row')), findsNothing);
+    discovery.pendingLaunch = null;
+    final retry = find.text('Retry');
+    await Scrollable.ensureVisible(tester.element(retry), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('Totoy Bibo'), findsOneWidget);
+    expect(find.text('Discovery unavailable'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Trending skeleton only appears during the pending first load', (
@@ -289,7 +357,7 @@ void main() {
       expect(find.byType(SongbookSongRow), findsOneWidget);
       expect(
         find.byKey(const Key('songbook-number-real-source-id')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.byKey(const Key('songbook-search-real-source-id')),
@@ -297,8 +365,18 @@ void main() {
       );
       expect(tester.getSize(find.byKey(const Key('songbook-search-real-source-id'))).width,
         greaterThanOrEqualTo(48));
-      expect(tester.getSize(find.byKey(const Key('discover-favorite-real-source-id'))).width,
-        greaterThanOrEqualTo(48));
+      final discoverRow = find.byType(SongbookSongRow);
+      expect(
+        find.descendant(of: discoverRow, matching: find.byType(IconButton)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: discoverRow,
+          matching: find.byIcon(FontAwesomeIcons.music.data),
+        ),
+        findsOneWidget,
+      );
       expect(tester.widget<Text>(find.text('Totoy Bibo')).style?.fontSize, 16);
       expect(
         tester.widget<Text>(find.text('Vhong Navarro')).style?.fontSize,
@@ -399,19 +477,29 @@ void main() {
     final card = find.byKey(const Key('discovery-category-OPM Favorites'));
     final row = find.byType(SongbookSongRow);
     final firstDot = find.byKey(const Key('discovery-dot-1'));
+    final nextDot = find.byKey(const Key('discovery-dot-2'));
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(tester.getSemantics(firstDot), isSemantics(
+      label: 'OPM Favorites', isButton: true, isSelected: true, hasTapAction: true,
+    ));
+    expect(tester.getSemantics(nextDot), isSemantics(
+      label: 'International Hits', isButton: true, isSelected: false, hasTapAction: true,
+    ));
+    semantics.dispose();
     expect(find.byType(SongbookSongRow), findsOneWidget);
     expect(
       tester.getRect(card).bottom - tester.getRect(row).bottom,
       lessThan(30),
     );
+    final glyph = find.byKey(const Key('discovery-glyph-1'));
+    expect(tester.getRect(glyph).top - tester.getRect(card).bottom, 16);
+    expect(tester.getSize(glyph), const Size(16, 6));
+    final footer = find.text('Privacy & Legal');
     expect(
-      tester.getRect(firstDot).top - tester.getRect(card).bottom,
-      lessThan(12),
+      tester.getRect(footer).top - tester.getRect(glyph).bottom,
+      inInclusiveRange(24, 32),
     );
-    final active = tester.widget<AnimatedContainer>(
-      find.descendant(of: firstDot, matching: find.byType(AnimatedContainer)),
-    );
-    expect(active.constraints?.maxWidth, 18);
     await tester.tap(find.byKey(const Key('discovery-dot-2')));
     await tester.pumpAndSettle();
     expect(find.text('International Hits'), findsOneWidget);
@@ -422,12 +510,9 @@ void main() {
     );
     expect(find.byType(SongbookSongRow), findsNothing);
     final second = tester.widget<AnimatedContainer>(
-      find.descendant(
-        of: find.byKey(const Key('discovery-dot-2')),
-        matching: find.byType(AnimatedContainer),
-      ),
+      find.byKey(const Key('discovery-glyph-2')),
     );
-    expect(second.constraints?.maxWidth, 18);
+    expect(second.constraints?.maxWidth, 16);
     expect(tester.takeException(), isNull);
   });
 
@@ -461,10 +546,18 @@ void main() {
             initialDiscoveryPage: 1,
             sharedSession: session,
             discoveryAccess: discovery,
+            dynamicDiscoveryAccess: _OfflineDynamic(),
+            openLibraryStore: () async => _MemoryLibrary(),
             searchAccess: _Search(),
           ),
         ),
       ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('discovery_carousel')),
+      120,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     expect(find.byType(SongbookSongRow), findsNWidgets(5));
@@ -477,7 +570,7 @@ void main() {
       lessThan(30),
     );
     expect(
-      tester.getRect(find.byKey(const Key('discovery-dot-0'))).top,
+      tester.getRect(find.byKey(const Key('discovery-glyph-0'))).top,
       greaterThan(tester.getRect(card).bottom),
     );
     expect(tester.takeException(), isNull);
@@ -500,7 +593,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('DISCOVER SONGS'), findsOneWidget);
+    expect(find.text('Discover Songs'), findsOneWidget);
     expect(find.text('OPM Favorites'), findsOneWidget);
     expect(find.text('Totoy Bibo'), findsOneWidget);
     expect(discovery.launchCalls, 1);
@@ -528,46 +621,46 @@ void main() {
     expect(find.text('OPM Favorites'), findsOneWidget);
     expect(find.text('Totoy Bibo'), findsOneWidget);
 
-    final dot0 = find.descendant(
-      of: find.byKey(const Key('discovery-dot-1')),
-      matching: find.byType(AnimatedContainer),
-    );
-    final dot1 = find.descendant(
-      of: find.byKey(const Key('discovery-dot-2')),
-      matching: find.byType(AnimatedContainer),
-    );
-    expect(tester.getSize(dot0).width, 18);
-    expect(tester.getSize(dot1).width, 7);
+    final firstGlyph = find.byKey(const Key('discovery-glyph-0'));
+    final activeGlyph = find.byKey(const Key('discovery-glyph-1'));
+    final lastGlyph = find.byKey(const Key('discovery-glyph-2'));
+    expect(tester.getSize(activeGlyph), const Size(16, 6));
+    expect(tester.getSize(lastGlyph), const Size(6, 6));
     expect(
-      tester.getRect(dot1).left - tester.getRect(dot0).right,
-      inInclusiveRange(5, 7),
+      tester.getRect(activeGlyph).left - tester.getRect(firstGlyph).right,
+      8,
     );
-    expect([
+    expect(
+      tester.getRect(lastGlyph).left - tester.getRect(activeGlyph).right,
+      8,
+    );
+    expect(
+      (tester.getRect(firstGlyph).left + tester.getRect(lastGlyph).right) / 2,
+      tester.getRect(carousel).center.dx,
+    );
+    List<int> visibleDots() => [
       for (var index = 0; index < discoveryCategories.length; index++)
-        if (find.byKey(Key('discovery-dot-$index')).evaluate().isNotEmpty)
-          index,
-    ], hasLength(5));
-    await tester.tap(find.byKey(const Key('discovery-dot-4')));
+        if (find.byKey(Key('discovery-dot-$index')).evaluate().isNotEmpty) index,
+    ];
+    expect(visibleDots(), [0, 1, 2]);
+    for (final index in visibleDots()) {
+      expect(tester.getSize(find.byKey(Key('discovery-dot-$index'))),
+        const Size(48, 48));
+    }
+    await tester.tap(lastGlyph);
     await tester.pumpAndSettle();
-    expect(find.text('Duets'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('discovery-dot-5')));
-    await tester.pumpAndSettle();
-    expect(find.text('80s & 90s Classics'), findsOneWidget);
-    expect(find.byKey(const Key('discovery-dot-7')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('discovery-dot-7')));
-    await tester.pumpAndSettle();
+    expect(find.text('International Hits'), findsOneWidget);
+    expect(visibleDots(), [1, 2, 3]);
+    for (final index in [3, 4, 5, 6, 7]) {
+      final target = find.byKey(Key('discovery-dot-$index'));
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
     expect(find.text('Christmas Favorites'), findsOneWidget);
-    expect(find.byKey(const Key('discovery-dot-0')), findsNothing);
-    expect([
-      for (var index = 0; index < discoveryCategories.length; index++)
-        if (find.byKey(Key('discovery-dot-$index')).evaluate().isNotEmpty)
-          index,
-    ], hasLength(5));
-    final active = find.descendant(
-      of: find.byKey(const Key('discovery-dot-7')),
-      matching: find.byType(AnimatedContainer),
-    );
-    expect(tester.getSize(active).width, 18);
+    expect(visibleDots(), [5, 6, 7]);
+    expect(tester.getSize(find.byKey(const Key('discovery-glyph-7'))),
+      const Size(16, 6));
     expect(tester.takeException(), isNull);
   });
 
@@ -603,11 +696,78 @@ void main() {
     expect(tester.getRect(first).left, lessThan(firstLeft));
     await tester.pumpAndSettle();
     expect(second, findsOneWidget);
-    final active = find.descendant(
-      of: find.byKey(const Key('discovery-dot-2')),
-      matching: find.byType(AnimatedContainer),
+    expect(
+      tester.getSize(find.byKey(const Key('discovery-glyph-2'))),
+      const Size(16, 6),
     );
-    expect(tester.getSize(active).width, 18);
+  });
+
+  testWidgets('empty Queue opens existing search and Songbook then returns in place', (
+    tester,
+  ) async {
+    final session = _IdleQueueSession();
+    addTearDown(session.dispose);
+    final search = _Search()
+      ..response = [
+        LiveKaraokeResult(
+          videoId: 'aS2mCY0o12k',
+          title: 'Queue search result',
+          description: 'Fixture',
+          channelTitle: 'Channel',
+          searchQuery: 'Karaoke',
+          checkedAt: DateTime.utc(2026, 1, 1),
+        ),
+      ];
+    await tester.pumpWidget(MaterialApp(
+      theme: KokeThemes.dark,
+      home: HomeScreen(
+        sharedSession: session,
+        discoveryAccess: _Discovery(),
+        searchAccess: search,
+        openSongbookRepository: () async => _QueueSongbook(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-action-queue')));
+    await tester.pumpAndSettle();
+    final queue = find.byType(PhoneQueueScreen);
+    final queueElement = tester.element(queue);
+    await tester.tap(find.text('Search songs'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('floating_search_field'));
+    expect(field, findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.enterText(field, 'Karaoke');
+    await tester.tap(find.byKey(const Key('floating_search_icon')));
+    await tester.pumpAndSettle();
+    expect(find.text('Queue search result'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(tester.element(queue), same(queueElement));
+
+    await tester.tap(find.text('Open Songbook'));
+    await tester.pumpAndSettle();
+    final songbook = find.byType(SongbookModal);
+    expect(songbook, findsOneWidget);
+    await tester.tap(find.byTooltip('Close songbook'));
+    await tester.pumpAndSettle();
+    expect(tester.element(queue), same(queueElement));
+
+    await tester.tap(find.text('Open Songbook'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+      of: songbook,
+      matching: find.byKey(const Key('songbook-search-real-source-id')),
+    ));
+    await tester.pumpAndSettle();
+    expect(field, findsOneWidget);
+    expect(search.queries, ['Karaoke', 'Totoy Bibo Vhong Navarro']);
+    expect(session.added, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.element(queue), same(queueElement));
+    expect(queue, findsOneWidget);
   });
 
   testWidgets('carousel rests behind Queue and resumes after closing it', (
@@ -629,7 +789,10 @@ void main() {
     await tester.tap(find.byKey(const Key('home-action-queue')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 12));
-    await tester.tap(find.byTooltip('Close queue'));
+    await tester.tap(find.descendant(
+      of: find.byType(PhoneQueueScreen),
+      matching: find.byTooltip('Back'),
+    ));
     await tester.pumpAndSettle();
     expect(find.text('OPM Favorites'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
@@ -656,7 +819,7 @@ void main() {
     await tester.tap(find.byKey(const Key('home_search_bar')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 12));
-    await tester.tap(find.byTooltip('Close search'));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('OPM Favorites'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
@@ -997,7 +1160,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.added, isEmpty);
     expect(discovery.queued, isEmpty);
-    await tester.tap(find.text('Add to queue'));
+    await tester.tap(find.byTooltip('Add to queue'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('ADD TO QUEUE'));
     await tester.pumpAndSettle();
@@ -1073,7 +1236,7 @@ void main() {
     expect(online.loadsByCategory['OPM Favorites'], 1);
   });
 
-  testWidgets('online category uses music-note rows, rotates, and searches', (
+  testWidgets('online category shows music notes, rotates, and searches', (
     tester,
   ) async {
     final session = SharedSessionConnection();
@@ -1111,7 +1274,25 @@ void main() {
     await tapDot(2);
     await tapDot(1);
     expect(find.text('ONLINE'), findsNothing);
-    expect(find.byIcon(Icons.music_note_rounded), findsNWidgets(5));
+    final rows = find.byType(SongbookSongRow);
+    final note = find.descendant(
+      of: rows.first,
+      matching: find.byIcon(FontAwesomeIcons.music.data),
+    );
+    final firstTitle = tester.widget<SongbookSongRow>(rows.first).entry.title;
+    expect(tester.widget<FaIcon>(note).size, 20);
+    expect(
+      tester.widget<FaIcon>(note).color,
+      KokeColors.of(tester.element(note)).cyan,
+    );
+    expect(
+      tester.getTopLeft(find.text(firstTitle)).dx - tester.getRect(note).right,
+      12,
+    );
+    expect(
+      find.descendant(of: rows, matching: find.byType(IconButton)),
+      findsNWidgets(5),
+    );
     final first = tester
         .widgetList<SongbookSongRow>(find.byType(SongbookSongRow))
         .map((row) => row.entry.id)
@@ -1133,10 +1314,8 @@ void main() {
         .widget<SongbookSongRow>(find.byType(SongbookSongRow).first)
         .entry;
     expect(selected.title, startsWith('Online song'));
-    await tester.tap(find.byTooltip('Save to Favorites').first);
-    await tester.pumpAndSettle();
-    expect((await library.favorites()).single.metadataFetchedAtMs,
-      online.fetchedAt.millisecondsSinceEpoch);
+    expect(find.byTooltip('Save to Favorites'), findsNothing);
+    expect(await library.favorites(), isEmpty);
     final searchAction = find.byTooltip('Search karaoke for ${selected.title}').first;
     await tester.ensureVisible(searchAction);
     await tester.tap(searchAction);
@@ -1178,7 +1357,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('discovery_carousel')));
-    expect(find.text('SONGBOOK'), findsNothing);
+    expect(find.byTooltip('Close songbook'), findsNothing);
     final first = tester
         .widgetList<SongbookSongRow>(find.byType(SongbookSongRow))
         .map((row) => row.entry.id)
@@ -1229,29 +1408,87 @@ void main() {
     }
     await tapDot(2);
     await tapDot(1);
-    expect(find.text('SONGBOOK'), findsNothing);
+    expect(find.byTooltip('Close songbook'), findsNothing);
     expect(find.text('Totoy Bibo'), findsOneWidget);
     await tapDot(2);
     await tapDot(1);
     expect(find.text('ONLINE'), findsNothing);
   });
 
-  testWidgets('Discover opens the compact My Library with both sections', (tester) async {
-    final session = SharedSessionConnection();
+  testWidgets('My Library centers both empty-state icons at 200% text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final session = _EmptyHistorySession();
     addTearDown(session.dispose);
-    await tester.pumpWidget(MaterialApp(home: HomeScreen(
-      sharedSession: session, discoveryAccess: _Discovery(), searchAccess: _Search(),
-      openLibraryStore: () async => _MemoryLibrary(),
-    )));
+    await tester.pumpWidget(MaterialApp(
+      theme: KokeThemes.dark,
+      home: HomeScreen(
+        sharedSession: session,
+        discoveryAccess: _Discovery(),
+        searchAccess: _Search(),
+        openLibraryStore: () async => _MemoryLibrary(),
+      ),
+    ));
     await tester.pumpAndSettle();
     final entry = find.byKey(const Key('my_library_entry'));
-    expect(entry, findsOneWidget);
-    await tester.ensureVisible(entry);
+    await tester.scrollUntilVisible(
+      entry,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await Scrollable.ensureVisible(tester.element(entry), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(entry.hitTestable(), findsOneWidget);
+    expect(
+      find.descendant(of: entry, matching: find.byType(FaIcon)),
+      findsNothing,
+    );
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(find.text('Favorites'), findsOneWidget);
     expect(find.text('Recently Played'), findsOneWidget);
-    expect(find.text('No favorites yet'), findsOneWidget);
+
+    void checkEmptyState(FaIconData glyph, String title, String description) {
+      final library = find.byType(MyLibraryView);
+      final icon = find.descendant(of: library, matching: find.byIcon(glyph.data));
+      final heading = find.text(title);
+      final body = find.text(description);
+      final box = tester.getRect(icon);
+      final headingBox = tester.getRect(heading);
+      final bodyBox = tester.getRect(body);
+      final tabs = tester.getRect(find.descendant(of: library, matching: find.byType(TabBar)));
+      expect(box.width, 24);
+      expect(box.left - tester.getRect(library).left, 24);
+      expect(tester.widget<Icon>(icon).color, KokeColors.dark.cyan);
+      expect(headingBox.left - box.right, 16);
+      expect(headingBox.top - tabs.bottom, closeTo(28, .1));
+      expect(bodyBox.top - headingBox.bottom, 4);
+      expect(box.center.dy, closeTo((headingBox.top + bodyBox.bottom) / 2, .1));
+      final titleStyle = tester.widget<Text>(heading).style!;
+      final bodyStyle = tester.widget<Text>(body).style!;
+      expect((titleStyle.fontSize, titleStyle.fontWeight), (16, FontWeight.w600));
+      expect((bodyStyle.fontSize, bodyStyle.fontWeight), (14, FontWeight.w400));
+    }
+
+    checkEmptyState(
+      FontAwesomeIcons.solidHeart,
+      'No favorites yet',
+      'Tap the heart beside a song to save it here.',
+    );
+    await tester.tap(find.text('Recently Played'));
+    await tester.pumpAndSettle();
+    checkEmptyState(
+      FontAwesomeIcons.clockRotateLeft,
+      'No songs played on this TV yet',
+      'Finished songs will appear here.',
+    );
+    expect(tester.takeException(), isNull);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(entry, findsOneWidget);
@@ -1293,25 +1530,39 @@ void main() {
     await openRecent();
     expect(find.text('First recent song'), findsOneWidget);
     expect(find.text('Second recent song'), findsOneWidget);
-    await tester.drag(find.text('First recent song'), const Offset(-120, 0));
+    await tester.tap(find.byTooltip('Search my library'));
+    await tester.pumpAndSettle();
+    final filter = find.byKey(const Key('library_search_field'));
+    await tester.enterText(filter, 'sEcOND');
+    await tester.pumpAndSettle();
+    expect(find.text('First recent song'), findsNothing);
+    expect(find.text('Second recent song'), findsOneWidget);
+    final result = find.text('Second recent song');
+    await tester.drag(result, const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(result, findsOneWidget);
+    await tester.tap(find.byKey(const Key('delete_history_p2')));
+    await tester.pumpAndSettle();
+    expect(store.hidden, {'p2'});
+    expect(find.text('No matching songs'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear library search'));
     await tester.pumpAndSettle();
     expect(find.text('First recent song'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('delete_history_p1')));
-    await tester.pumpAndSettle();
-    expect(find.text('First recent song'), findsNothing);
-    expect(find.text('Second recent song'), findsOneWidget);
-    expect(store.hidden, {'p1'});
+    expect(result, findsNothing);
     expect(store.saved.containsKey('video:ki6GPleDNPg'), isTrue);
-    expect(find.byTooltip('Save to Favorites'), findsWidgets);
-    expect(find.byTooltip('Add to queue'), findsWidgets);
-    await tester.tap(find.byTooltip('Save to Favorites').first);
+    await tester.tap(find.byTooltip('Save to Favorites'));
     await tester.pumpAndSettle();
-    expect(store.saved.containsKey('video:twotwotwo22'), isTrue);
-    await tester.tap(find.byIcon(Icons.close).last);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(store.saved.containsKey('video:oneoneone11'), isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(filter, findsNothing);
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     await openRecent();
-    expect(find.text('First recent song'), findsNothing);
-    expect(find.text('Second recent song'), findsOneWidget);
+    expect(find.text('First recent song'), findsOneWidget);
+    expect(result, findsNothing);
   });
 
   testWidgets('My Library shows placeholders only until favorites load', (tester) async {
@@ -1337,6 +1588,7 @@ void main() {
 
   for (final (width, height, scale) in [
     (320.0, 568.0, 1.0),
+    (320.0, 640.0, 2.0),
     (393.0, 852.0, 1.3),
     (430.0, 932.0, 1.5),
     (800.0, 360.0, 1.5),
@@ -1352,11 +1604,12 @@ void main() {
       key: 'songbook:long',
       title: 'A Very Long Song Title That Needs Room Beside Library Actions',
       artist: 'A Very Long Artist Name',
+      thumbnailUrl: 'https://example.invalid/koke-fixture.png',
       addedAtMs: 1,
     );
     final session = SharedSessionConnection();
     addTearDown(session.dispose);
-      await tester.pumpWidget(MaterialApp(home: MediaQuery(
+      await tester.pumpWidget(MaterialApp(theme: KokeThemes.light, home: MediaQuery(
         data: MediaQueryData.fromView(tester.view)
             .copyWith(textScaler: TextScaler.linear(scale)),
         child: HomeScreen(
@@ -1370,38 +1623,267 @@ void main() {
       final entry = find.byKey(const Key('my_library_entry'));
       await tester.scrollUntilVisible(entry, 180,
         scrollable: find.byType(Scrollable).first);
-      await tester.ensureVisible(entry);
+      await Scrollable.ensureVisible(tester.element(entry), alignment: .5);
+      await tester.pumpAndSettle();
+      expect(entry.hitTestable(), findsOneWidget);
       await tester.tap(entry);
       await tester.pumpAndSettle();
+      expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
       expect(find.text('A Very Long Song Title That Needs Room Beside Library Actions'),
         findsOneWidget);
-      for (final label in ['Add to queue', 'Remove from Favorites']) {
-        final target = tester.getRect(find.byTooltip(label));
-        expect(target.width, greaterThanOrEqualTo(48));
-        expect(target.height, greaterThanOrEqualTo(48));
-        expect(target.right, lessThanOrEqualTo(width));
-      }
+      final thumbnail = find.descendant(of: find.byType(ListTile), matching: find.byType(Image));
+      expect(tester.widget<Image>(thumbnail).fit, BoxFit.contain);
+      expect(tester.getSize(thumbnail), const Size(64, 36));
+      expect(find.byTooltip('Add to queue'), findsNothing);
+      final heart = tester.getRect(find.byTooltip('Remove from Favorites'));
+      final row = tester.getRect(find.byType(ListTile).last);
+      expect(heart.width, greaterThanOrEqualTo(48));
+      expect(heart.height, greaterThanOrEqualTo(48));
+      expect(row.right - heart.right, 24);
+      expect(tester.getRect(thumbnail).left - row.left, 24);
   });
   }
 
-  testWidgets('Discover heart saves and removes a personal favorite', (tester) async {
-    final store = _MemoryLibrary();
+  testWidgets('My Library filters local titles, artists and channels across tabs', (
+    tester,
+  ) async {
+    const first = LibraryFavorite(
+      key: 'favorite:one',
+      title: 'Morning Song',
+      artist: 'Alice Example',
+      channel: 'Studio Favorites',
+      addedAtMs: 1,
+    );
+    const second = LibraryFavorite(
+      key: 'favorite:two',
+      title: 'Studio Duet',
+      artist: 'Bob Example',
+      addedAtMs: 2,
+    );
+    const recent = SharedPlayedSong(
+      playbackId: 'history-studio',
+      videoId: 'twotwotwo22',
+      title: 'Evening Song',
+      artist: 'Recent Artist',
+      channel: 'Studio History',
+      playedAtMs: 5,
+      durationMs: 1000,
+    );
+    final store = _MemoryLibrary()
+      ..saved[first.key] = first
+      ..saved[second.key] = second;
+    final search = _Search();
+    final session = SharedSessionConnection()
+      ..credential = SharedCredential(
+        'tv-a', 'session-a', 'phone-a', 'test-fixture',
+        Uri.parse('wss://192.0.2.1:8766'),
+        DateTime.now().add(const Duration(days: 1)), 'test-pin',
+      );
+    addTearDown(session.dispose);
+    session.showCachedHistory('tv-a', 'session-a', [recent]);
+    await tester.pumpWidget(MaterialApp(
+      theme: KokeThemes.dark,
+      home: HomeScreen(
+        sharedSession: session,
+        discoveryAccess: _Discovery(),
+        searchAccess: search,
+        openLibraryStore: () async => store,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final entry = find.byKey(const Key('my_library_entry'));
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back'), findsOneWidget);
+    await tester.tap(find.byTooltip('Search my library'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    final field = find.byKey(const Key('library_search_field'));
+    await tester.enterText(field, ' aliCE ');
+    await tester.pumpAndSettle();
+    expect(find.text(first.title), findsOneWidget);
+    expect(find.text(second.title), findsNothing);
+    await tester.enterText(field, 'sTuDiO');
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text(first.title)).dy,
+      lessThan(tester.getTopLeft(find.text(second.title)).dy),
+    );
+    await tester.tap(find.text('Recently Played'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, 'sTuDiO');
+    expect(find.text(recent.title), findsOneWidget);
+    await tester.enterText(field, 'irrelevant');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching songs'), findsOneWidget);
+    expect(find.text(recent.title), findsNothing);
+    await tester.tap(find.byTooltip('Clear library search'));
+    await tester.pumpAndSettle();
+    expect(find.text(recent.title), findsOneWidget);
+    expect(find.byTooltip('Clear library search'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(find.text(recent.title), findsOneWidget);
+    expect(search.queries, isEmpty);
+    expect(await store.favorites(), [first, second]);
+  });
+
+  testWidgets('Library timestamps use local calendar days across year boundaries', (
+    tester,
+  ) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (inner) {
+        context = inner;
+        return const SizedBox.shrink();
+      }),
+    ));
+    final newYear = DateTime(2026, 1, 1, 23);
+    String display(DateTime played, [DateTime? now]) => formatLibraryPlayedAt(
+      context, played.millisecondsSinceEpoch, now: now ?? newYear,
+    );
+    expect(display(DateTime(2026, 1, 1, 20, 44)), 'Today, 8:44 PM');
+    expect(display(DateTime(2025, 12, 31, 19, 30)), 'Yesterday, 7:30 PM');
+    expect(display(DateTime(2025, 12, 26, 18, 15)), 'Friday, 6:15 PM');
+    expect(display(DateTime(2025, 12, 25, 20, 30)), 'Dec 25, 2025, 8:30 PM');
+    expect(
+      display(DateTime(2026, 12, 15, 20, 30), DateTime(2026, 12, 29)),
+      'Dec 15, 8:30 PM',
+    );
+    expect(
+      display(DateTime(2025, 12, 31, 23, 59), DateTime(2026, 1, 1, 0, 1)),
+      'Yesterday, 11:59 PM',
+    );
+  });
+
+  testWidgets('My Library row taps confirm once and hearts stay independent', (
+    tester,
+  ) async {
+    const saved = LibraryFavorite(
+      key: 'video:ki6GPleDNPg',
+      videoId: 'ki6GPleDNPg',
+      title: 'Favorite video',
+      artist: 'Favorite artist',
+      channel: 'Karaoke channel',
+      queueTitle: 'Favorite video karaoke',
+      thumbnailUrl: 'https://example.invalid/fixture.png',
+      addedAtMs: 1,
+    );
+    const recent = SharedPlayedSong(
+      playbackId: 'recent',
+      videoId: 'twotwotwo22',
+      title: 'Recent video',
+      artist: 'Recent artist',
+      channel: 'Karaoke channel',
+      playedAtMs: 5,
+      durationMs: 1000,
+    );
+    final store = _MemoryLibrary()..saved[saved.key] = saved;
+    final session = _WritableSession()
+      ..credential = SharedCredential(
+        'tv-a', 'session-a', 'phone-a', 'test-fixture',
+        Uri.parse('wss://192.0.2.1:8766'),
+        DateTime.now().add(const Duration(days: 1)), 'test-pin',
+      );
+    addTearDown(session.dispose);
+    session.showCachedHistory('tv-a', 'session-a', [recent]);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: KokeThemes.dark,
+        home: HomeScreen(
+          sharedSession: session,
+          discoveryAccess: _Discovery(),
+          searchAccess: _Search(),
+          openLibraryStore: () async => store,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> openLibrary() async {
+      final entry = find.byKey(const Key('my_library_entry'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+    }
+
+    await openLibrary();
+    final favoriteTitle = find.text(saved.title);
+    final favoriteRow = find.ancestor(
+      of: favoriteTitle,
+      matching: find.byType(ListTile),
+    );
+    final thumbnail = find.descendant(
+      of: favoriteRow,
+      matching: find.byType(Image),
+    );
+    final semantics = tester.ensureSemantics();
+    final titleNode = tester.getSemantics(favoriteTitle);
+    expect(titleNode.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(titleNode.hintOverrides?.onTapHint, 'Add to Queue');
+    semantics.dispose();
+    await tester.tap(thumbnail);
+    await tester.tap(favoriteTitle, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AlertDialog, 'Add to Queue'), findsOneWidget);
+    expect(session.added, isEmpty);
+    await tester.tap(find.text('CANCEL'));
+    await tester.pumpAndSettle();
+    expect(session.added, isEmpty);
+
+    await openLibrary();
+    await tester.tap(find.byTooltip('Remove from Favorites'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(await store.favorites(), isEmpty);
+
+    await tester.tap(find.text('Recently Played'));
+    await tester.pumpAndSettle();
+    final timestamp = formatLibraryPlayedAt(
+      tester.element(find.text(recent.title)),
+      recent.playedAtMs,
+      now: DateTime.now(),
+    );
+    await tester.tap(find.text(timestamp));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AlertDialog, 'Add to Queue'), findsOneWidget);
+    expect(session.added, isEmpty);
+    await tester.tap(find.text('ADD TO QUEUE'));
+    await tester.pumpAndSettle();
+    expect(session.added, [recent.videoId]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('My Library still opens existing Favorites from Discover', (
+    tester,
+  ) async {
+    const saved = LibraryFavorite(
+      key: 'songbook:real-source-id',
+      sourceId: 'real-source-id',
+      title: 'Totoy Bibo',
+      addedAtMs: 1,
+    );
+    final store = _MemoryLibrary()..saved[saved.key] = saved;
     final session = SharedSessionConnection();
     addTearDown(session.dispose);
     await tester.pumpWidget(MaterialApp(home: HomeScreen(
-      initialDiscoveryPage: 1, sharedSession: session,
-      discoveryAccess: _Discovery(), searchAccess: _Search(),
+      initialDiscoveryPage: 1,
+      sharedSession: session,
+      discoveryAccess: _Discovery(),
+      searchAccess: _Search(),
       openLibraryStore: () async => store,
     )));
     await tester.pumpAndSettle();
-    final heart = find.byKey(const Key('discover-favorite-real-source-id'));
-    await tester.ensureVisible(heart);
-    await tester.tap(heart);
+    expect(find.byTooltip('Remove from Favorites'), findsNothing);
+    final library = find.byKey(const Key('my_library_entry'));
+    await tester.ensureVisible(library);
+    await tester.tap(library);
     await tester.pumpAndSettle();
-    expect((await store.favorites()).length, 1);
-    await tester.tap(heart);
-    await tester.pumpAndSettle();
-    expect(await store.favorites(), isEmpty);
+    expect(find.text('Favorites'), findsOneWidget);
+    expect(find.byTooltip('Remove from Favorites'), findsOneWidget);
+    expect(await store.favorites(), [saved]);
   });
 }

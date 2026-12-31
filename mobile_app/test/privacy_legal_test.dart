@@ -1,8 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koke_mobile/koke_theme.dart';
+import 'package:koke_mobile/koke_ui_tokens.dart';
 import 'package:koke_mobile/main.dart';
 import 'package:koke_mobile/privacy_legal.dart';
 
@@ -24,6 +27,14 @@ class MemoryLegalStore implements LegalConsentStore {
 }
 
 void main() {
+  setUpAll(() async {
+    final fonts = FontLoader(KokeType.fontFamily);
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+      fonts.addFont(rootBundle.load('assets/fonts/Kanit-$weight.ttf'));
+    }
+    await fonts.load();
+  });
+
   setUp(() {
     rootBundle.evict('assets/privacy.md');
     rootBundle.evict('assets/terms.md');
@@ -54,9 +65,20 @@ void main() {
         isNull,
       );
       expect(store.writes, 0);
+      final primary = find.byKey(const Key('legal-continue'));
       await tester.tap(find.byKey(const Key('legal-agreement')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      final transitionFill = tester
+          .widget<FilledButton>(primary)
+          .style!
+          .backgroundColor!
+          .resolve({});
+      expect(transitionFill, isNotNull);
+      expect(transitionFill, isNot(KokeColors.dark.elevated));
+      expect(transitionFill, isNot(KokeColors.dark.primaryAction));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('legal-continue')));
+      await tester.tap(primary);
       await tester.pumpAndSettle();
       expect(store.version, legalPolicyVersion);
       expect(find.text('HOME READY'), findsOneWidget);
@@ -129,10 +151,18 @@ void main() {
         find.textContaining('Data deletion: remove individual Favorites'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Email K-OKE'));
-      await tester.pumpAndSettle();
+      Future<void> openPolicyLink(String label) async {
+        final link = find.text(label);
+        await tester.scrollUntilVisible(link, 200);
+        await Scrollable.ensureVisible(tester.element(link), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(link);
+        await tester.pumpAndSettle();
+      }
+
+      await openPolicyLink('Email K-OKE');
       expect(links, [legalContactUrl]);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(store.writes, 0);
       expect(enabled(), isFalse);
@@ -151,16 +181,10 @@ void main() {
         find.textContaining('K-OKE helps people find public karaoke videos'),
         findsOneWidget,
       );
-      await tester.scrollUntilVisible(
-        find.text('YouTube Terms of Service'),
-        200,
-      );
-      await tester.tap(find.text('YouTube Terms of Service'));
-      await tester.scrollUntilVisible(find.text('Google Privacy Policy'), 100);
-      await tester.tap(find.text('Google Privacy Policy'));
-      await tester.pumpAndSettle();
+      await openPolicyLink('YouTube Terms of Service');
+      await openPolicyLink('Google Privacy Policy');
       expect(links, [legalContactUrl, youtubeTermsUrl, googlePrivacyUrl]);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(tester.widget<CheckboxListTile>(agreement).value, isTrue);
       expect(store.writes, 0);
@@ -213,15 +237,20 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Welcome to K-OKE'), findsOneWidget);
-      expect(find.byIcon(Icons.shield_outlined), findsNothing);
+      final heading = tester.getRect(find.text('Welcome to K-OKE'));
+      final firstIcon = tester.getRect(
+        find.byIcon(FontAwesomeIcons.shield.data),
+      );
+      expect(heading.bottom, lessThan(firstIcon.top));
       for (final title in ['Privacy Policy', 'Terms of Use']) {
         final link = find.widgetWithText(ListTile, title);
         await tester.ensureVisible(link);
         await tester.pumpAndSettle();
         final chevron = find.descendant(
           of: link,
-          matching: find.byIcon(Icons.chevron_right),
+          matching: find.byIcon(FontAwesomeIcons.chevronRight.data),
         );
+        expect(tester.widget<FaIcon>(chevron).size, 18);
         expect(
           tester.getRect(link).right - tester.getRect(chevron).right,
           greaterThanOrEqualTo(16),
@@ -229,7 +258,7 @@ void main() {
         await tester.tap(link);
         await tester.pumpAndSettle();
         expect(find.widgetWithText(AppBar, title), findsOneWidget);
-        await tester.pageBack();
+        await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
       }
       final agree = find.byKey(const Key('legal-continue'));
@@ -251,6 +280,163 @@ void main() {
         isNull,
         reason: '${width}x$height at $scale',
       );
+    }
+  });
+
+  testWidgets('Welcome controls stay reachable at supported text scales', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+
+    final semantics = tester.ensureSemantics();
+    try {
+      for (final mode in [ThemeMode.dark, ThemeMode.light]) {
+        for (final width in [320.0, 360.0, 393.0, 430.0]) {
+          for (final scale in [1.0, 1.5, 2.0]) {
+            tester.view.physicalSize = Size(width, 568);
+            tester.platformDispatcher.textScaleFactorTestValue = scale;
+            final store = MemoryLegalStore();
+            await tester.pumpWidget(
+              KokeApp(
+                key: ValueKey((mode, width, scale)),
+                initialMode: mode,
+                legalStore: store,
+                onboardingStore: const CompletedOnboardingStore(),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final consent = find.byKey(const Key('legal-consent-modal'));
+            expect(find.text('GET STARTED'), findsOneWidget);
+            expect(
+              find.descendant(of: consent, matching: find.byType(FaIcon)),
+              findsNWidgets(4),
+            );
+            for (final (title, description, icon) in [
+              (
+                'Privacy Policy',
+                'How K-OKE handles your data.',
+                FontAwesomeIcons.shield,
+              ),
+              (
+                'Terms of Use',
+                'Rules for using K-OKE.',
+                FontAwesomeIcons.solidFileLines,
+              ),
+            ]) {
+              final link = find.widgetWithText(ListTile, title);
+              await tester.ensureVisible(link);
+              await tester.pumpAndSettle();
+              expect(link.hitTestable(), findsOneWidget);
+              expect(
+                tester.getSize(link).height,
+                greaterThanOrEqualTo(KokeButtons.target),
+              );
+              expect(
+                find.descendant(of: link, matching: find.text(description)),
+                findsOneWidget,
+              );
+              expect(
+                find.descendant(of: link, matching: find.byIcon(icon.data)),
+                findsOneWidget,
+              );
+            }
+
+            final primary = find.byKey(const Key('legal-continue'));
+            final agreement = find.byKey(const Key('legal-agreement'));
+            final text = find.text(
+              'I have read and agree to the Privacy Policy and Terms of Use.',
+            );
+            final initial = tester.widget<FilledButton>(primary);
+            expect(initial.onPressed, isNull);
+            final colors = KokeColors.of(tester.element(primary));
+            expect(
+              initial.style?.backgroundColor?.resolve({WidgetState.disabled}),
+              mode == ThemeMode.dark
+                  ? colors.elevated
+                  : Color.lerp(colors.surfaceAlt, colors.border, .35),
+            );
+            expect(
+              initial.style?.foregroundColor?.resolve({WidgetState.disabled}),
+              colors.muted,
+            );
+            expect(
+              tester.getSize(agreement).height,
+              greaterThanOrEqualTo(KokeButtons.target),
+            );
+            expect(
+              tester.widget<CheckboxListTile>(agreement).checkboxScaleFactor,
+              greaterThan(1),
+            );
+
+            await Scrollable.ensureVisible(tester.element(text), alignment: .5);
+            await tester.pumpAndSettle();
+            expect(text.hitTestable(), findsOneWidget);
+            expect(
+              tester.getSemantics(agreement),
+              isSemantics(
+                hasCheckedState: true,
+                isChecked: false,
+                hasTapAction: true,
+              ),
+            );
+            await tester.tap(text);
+            await tester.pumpAndSettle();
+            expect(
+              tester.getSemantics(agreement),
+              isSemantics(
+                hasCheckedState: true,
+                isChecked: true,
+                hasTapAction: true,
+              ),
+            );
+            final enabled = tester.widget<FilledButton>(primary);
+            expect(enabled.onPressed, isNotNull);
+            expect(enabled.style?.animationDuration, Duration.zero);
+            expect(
+              enabled.style?.backgroundColor?.resolve({}),
+              KokeColors.dark.primaryAction,
+            );
+            expect(
+              enabled.style?.foregroundColor?.resolve({}),
+              KokeColors.dark.onAccent,
+            );
+
+            final footer = find.text(
+              'K-OKE \u2022 Version $legalPolicyVersion',
+            );
+            await tester.ensureVisible(footer);
+            await tester.pumpAndSettle();
+            final modal = tester.getRect(consent);
+            expect(
+              tester.getRect(footer).bottom,
+              lessThanOrEqualTo(modal.bottom),
+            );
+            expect(
+              tester.getSize(find.widgetWithText(TextButton, 'Not now')).height,
+              greaterThanOrEqualTo(KokeButtons.target),
+            );
+            expect(
+              tester.getSize(primary).height,
+              greaterThanOrEqualTo(KokeButtons.target),
+            );
+            expect(store.writes, 0);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: '$mode at $width dp and ${scale}x',
+            );
+          }
+        }
+      }
+    } finally {
+      semantics.dispose();
     }
   });
 
@@ -385,11 +571,15 @@ void main() {
     expect(find.text('Retry loading agreement'), findsOneWidget);
   });
 
-  testWidgets('local library deletion requires confirmation', (tester) async {
-    tester.view.physicalSize = const Size(1000, 1400);
+  testWidgets('local library deletion requires confirmation at 200% text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     var deletions = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -413,6 +603,7 @@ void main() {
     await tester.tap(find.text('Delete local library'));
     await tester.pumpAndSettle();
     expect(deletions, 1);
+    expect(tester.takeException(), isNull);
   });
 }
 

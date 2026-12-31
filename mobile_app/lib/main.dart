@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/foundation.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 
 import 'feasibility/shared_session.dart';
 import 'catalog/review_metadata_lifecycle.dart';
 import 'my_library.dart';
+import 'my_library_view.dart';
 import 'recently_played_swipe_row.dart';
 import 'history_cache_writer.dart';
 import 'connection_modal.dart';
@@ -17,6 +19,7 @@ import 'koke_ui_tokens.dart';
 import 'koke_motion.dart';
 import 'koke_theme.dart';
 import 'koke_skeleton.dart';
+import 'koke_content_state.dart';
 import 'onboarding.dart';
 import 'privacy_legal.dart';
 import 'remote_screens.dart';
@@ -27,6 +30,7 @@ import 'songbook/dynamic_discovery.dart';
 import 'songbook/recommendation_rotation.dart';
 import 'songbook/songbook_modal.dart';
 import 'songbook/songbook_repository.dart';
+import 'song_row.dart';
 import 'songbook/songbook_song_row.dart';
 import 'songbook/song_discovery.dart';
 import 'songbook/trending_songs.dart';
@@ -157,6 +161,7 @@ class _KokeAppState extends State<KokeApp> {
     theme: KokeThemes.light,
     darkTheme: KokeThemes.dark,
     themeMode: mode,
+    builder: KokeButtons.respectMotion,
     themeAnimationDuration:
         WidgetsBinding
             .instance
@@ -207,6 +212,15 @@ class HomeScreen extends StatefulWidget {
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
+}
+
+enum _SearchNotice {
+  empty,
+  network,
+  quota,
+  rateLimited,
+  unavailable,
+  service,
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
@@ -265,12 +279,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool discoveryDragging = false;
   bool discoveryForeground = true;
   int coveredHomeRoutes = 0;
+  bool _connectionOpen = false;
   String? selectedSuggestionId;
   SongbookEntry? selectedSongbookEntry;
   List<LiveKaraokeResult> results = const [];
-  String? searchError;
+  _SearchNotice? searchNotice;
+  String? resultsQuery;
   bool searching = false;
   bool searchOpen = false;
+  late final _queueSearchUpdates = ValueNotifier<int>(0);
+  late bool _queueSearchOpen = false;
   String? activeSearchQuery;
   bool commandBusy = false;
   bool nicknamePromptOpen = false;
@@ -600,6 +618,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     session.removeListener(maybeRequestNickname);
     session.removeListener(syncLibraryHistory);
     libraryUpdates.dispose();
+    _queueSearchUpdates.dispose();
     historyCacheWriter.dispose();
     discoveryTimer?.cancel();
     query.dispose();
@@ -928,7 +947,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted) {
         setState(() {
-          discoveryError = 'Discovery is unavailable offline.';
+          discoveryError = 'Discovery unavailable';
           discoveryLoading = false;
         });
       }
@@ -948,40 +967,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (_) {
       /* Discovery counts must never block search. */
     }
-  }
-
-  LibraryFavorite songbookFavorite(SongbookEntry song) => LibraryFavorite(
-    key: 'songbook:${song.id}',
-    sourceId: song.id,
-    title: song.title,
-    artist: song.artist,
-    addedAtMs: DateTime.now().millisecondsSinceEpoch,
-  );
-
-  LibraryFavorite trendingFavorite(TrendingSong song, DateTime? fetchedAt) =>
-      LibraryFavorite(
-        key: 'video:${song.videoId}',
-        sourceId: song.videoId,
-        videoId: song.videoId,
-        title: song.title,
-        artist: song.artist,
-        metadataFetchedAtMs: fetchedAt?.toUtc().millisecondsSinceEpoch ?? 0,
-        addedAtMs: DateTime.now().millisecondsSinceEpoch,
-      );
-
-  Future<void> toggleOnlineFavorite(
-    TrendingSong song,
-    DiscoveryCategory category,
-  ) async {
-    DateTime? fetchedAt = category.isDynamic ? trendingFetchedAt : null;
-    if (!category.isDynamic) {
-      try {
-        fetchedAt = await (await dynamicFuture).cachedUpdatedAt(category);
-      } catch (_) {
-        // An unknown retrieval time must not be replaced by the current time.
-      }
-    }
-    await toggleFavorite(trendingFavorite(song, fetchedAt));
   }
 
   LibraryFavorite searchFavorite(LiveKaraokeResult result) => LibraryFavorite(
@@ -1038,460 +1023,375 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     unawaited(searchKaraoke(query.text));
   }
 
+  Widget recentHistoryStatus(
+    SharedCredential? credential, {
+    required bool hidingNotLoaded,
+  }) {
+    if (cachedHistoryLoading && (hidingNotLoaded || !session.historySynchronized)) {
+      return const KokeSkeletonRows(count: 3, kind: KokeSkeletonKind.library);
+    }
+    if (credential != null && (hidingNotLoaded ||
+        (cachedHistoryError && session.state != 'joined'))) {
+      return KokeContentState(
+        icon: FontAwesomeIcons.clockRotateLeft,
+        title: 'Saved history unavailable',
+        description: 'K-OKE couldn’t open the history saved on this phone.',
+        error: true,
+        onRetry: () => unawaited(loadCachedHistory(credential.tvId, credential.sessionId)),
+      );
+    }
+    if (session.state == 'joined' && !session.historySynchronized) {
+      return KokeContentState(
+        icon: FontAwesomeIcons.arrowsRotate,
+        title: 'Waiting for TV history',
+        description: 'Recently Played will appear after your TV sends its history.',
+        onRetry: session.requestHistory,
+      );
+    }
+    if (!session.historySynchronized && session.state != 'joined') {
+      return const KokeContentState(
+        icon: FontAwesomeIcons.plugCircleXmark,
+        title: 'TV not connected',
+        description: 'Connect to your TV to see its recent songs.',
+      );
+    }
+    return const KokeContentState.libraryEmpty(
+      icon: FontAwesomeIcons.clockRotateLeft,
+      title: 'No songs played on this TV yet',
+      description: 'Finished songs will appear here.',
+    );
+  }
+
+  Widget librarySongRow({
+    required Key key,
+    required Widget title,
+    Widget? subtitle,
+    Widget? leading,
+    required Widget favorite,
+    required bool canConfirmQueue,
+    required VoidCallback onTap,
+  }) => ListTile(
+    key: key,
+    contentPadding: const EdgeInsets.symmetric(
+      horizontal: KokeSpace.xxl,
+      vertical: KokeSpace.md,
+    ),
+    minTileHeight: KokeButtons.target,
+    minVerticalPadding: 0,
+    horizontalTitleGap: KokeSpace.md,
+    titleAlignment: ListTileTitleAlignment.center,
+    onTap: onTap,
+    leading: leading,
+    title: Semantics(
+      onTapHint: canConfirmQueue ? 'Add to Queue' : 'Search karaoke',
+      child: title,
+    ),
+    subtitle: subtitle,
+    trailing: favorite,
+  );
+
   Future<void> openMyLibrary() async {
     session.markUserActivity();
     final openHistoryAction = ValueNotifier<String?>(null);
+    var songOpening = false;
+
+    void openSong(BuildContext dialog, VoidCallback action) {
+      if (songOpening ||
+          !dialog.mounted ||
+          ModalRoute.of(dialog)?.isCurrent != true) {
+        return;
+      }
+      songOpening = true;
+      Navigator.of(dialog).pop();
+      action();
+    }
+
     try {
       await showHomeModal<void>(
         (dialog) => StatefulBuilder(
           builder: (dialog, refresh) => Dialog.fullscreen(
-            child: Scaffold(
-              backgroundColor: colors.background,
-              appBar: AppBar(
-                toolbarHeight: KokeType.toolbarHeight(dialog),
-                title: const Text('My Library'),
-                leading: IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(dialog).pop(),
-                ),
-              ),
-              body: DefaultTabController(
-                length: 2,
-                child: Column(
-                  children: [
-                    const TabBar(
-                      tabs: [
-                        Tab(text: 'Favorites'),
-                        Tab(text: 'Recently Played'),
-                      ],
-                    ),
-                    Expanded(
-                      child: TabBarView(
-                        children: [
-                          ValueListenableBuilder<int>(
-                            valueListenable: libraryUpdates,
-                            builder: (context, value, child) =>
-                                favoritesLoading && favorites.isEmpty
-                                ? ListView(
-                                    padding: EdgeInsets.zero,
-                                    children: const [
-                                      KokeSkeletonRows(count: 4, kind: KokeSkeletonKind.library),
-                                    ],
-                                  )
-                                : favoritesError && favorites.isEmpty
-                                ? Center(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Text(
-                                          'Favorites could not be loaded.',
-                                        ),
-                                        TextButton(
-                                          onPressed: () =>
-                                              unawaited(loadFavorites()),
-                                          child: const Text('Retry'),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : favorites.isEmpty
-                                ? Center(
-                                    child: Text(
-                                      'No favorites yet',
-                                      style: TextStyle(color: colors.muted),
-                                    ),
-                                  )
-                                : KokeContentFade(child: ListView.builder(
-                                    itemCount: favorites.length,
-                                    itemBuilder: (context, index) {
-                                      final song = favorites[index];
-                                      return ListTile(
-                                        leading: song.thumbnailUrl.isEmpty
-                                            ? Icon(
-                                                Icons.favorite,
-                                                color: colors.cyan,
-                                              )
-                                            : Image.network(
-                                                song.thumbnailUrl,
-                                                width: 48,
-                                                height: 48,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, _, _) => Icon(
-                                                  Icons.favorite,
-                                                  color: colors.cyan,
-                                                ),
-                                              ),
-                                        title: Text(
-                                          song.title.isEmpty
-                                              ? 'Unavailable video'
-                                              : song.title,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(dialog).textTheme.titleMedium,
-                                        ),
-                                        subtitle: song.artist.isEmpty
-                                            ? null
-                                            : Text(
-                                                song.artist,
-                                                style: Theme.of(dialog).textTheme.bodySmall,
-                                              ),
-                                        trailing: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IconButton(
-                                              tooltip: 'Add to queue',
-                                              icon: const Icon(
-                                                Icons.queue_music,
-                                              ),
-                                              constraints:
-                                                  const BoxConstraints.tightFor(
-                                                    width: 48,
-                                                    height: 48,
-                                                  ),
-                                              onPressed: () {
-                                                Navigator.of(dialog).pop();
-                                                if (song.title.isEmpty) {
-                                                  openSearch();
-                                                  return;
-                                                }
-                                                if (song.videoId.isNotEmpty &&
-                                                    song
-                                                        .queueTitle
-                                                        .isNotEmpty &&
-                                                    song.channel.isNotEmpty) {
-                                                  unawaited(
-                                                    queueLibraryVideo(
-                                                      song.videoId,
-                                                      song.queueTitle,
-                                                      song.channel,
-                                                      displayTitle: song.title,
-                                                      displayArtist:
-                                                          song.artist,
-                                                    ),
-                                                  );
-                                                } else {
-                                                  searchLibrarySong(
-                                                    song.title,
-                                                    song.artist,
-                                                  );
-                                                }
-                                              },
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Remove from Favorites',
-                                              icon: Icon(
-                                                Icons.favorite,
-                                                color: colors.cyan,
-                                              ),
-                                              constraints:
-                                                  const BoxConstraints.tightFor(
-                                                    width: 48,
-                                                    height: 48,
-                                                  ),
-                                              onPressed: () async {
-                                                await toggleFavorite(song);
-                                                if (dialog.mounted) {
-                                                  refresh(() {});
-                                                }
-                                              },
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  )),
+            child: MyLibraryView(
+              onFilterChanged: () => openHistoryAction.value = null,
+              favoritesBuilder: (query) => ValueListenableBuilder<int>(
+                valueListenable: libraryUpdates,
+                builder: (context, value, child) {
+                  final matches = favorites
+                      .where(
+                        (song) => matchesLibrarySong(
+                          query,
+                          title: song.title,
+                          artist: song.artist,
+                          channel: song.channel,
+                        ),
+                      )
+                      .toList(growable: false);
+                  return favoritesLoading && favorites.isEmpty
+                      ? ListView(
+                          padding: EdgeInsets.zero,
+                          children: const [
+                            KokeSkeletonRows(
+                              count: 4,
+                              kind: KokeSkeletonKind.library,
+                            ),
+                          ],
+                        )
+                      : favorites.isEmpty
+                      ? ListView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: KokeSpace.lg,
                           ),
-                          AnimatedBuilder(
-                            animation: Listenable.merge([
-                              session,
-                              libraryUpdates,
-                            ]),
-                            builder: (context, _) {
-                              final credential = session.credential;
-                              final historyKey = credential == null
-                                  ? null
-                                  : '${credential.tvId}|${credential.sessionId}';
-                              final loadingHidden =
-                                  historyKey != null &&
-                                  hiddenHistoryKey != historyKey;
-                              final history = session.recentHistory
-                                  .where(
-                                    (song) => !hiddenHistory.contains(
-                                      song.playbackId,
-                                    ),
-                                  )
-                                  .toList(growable: false);
-                              return Column(
-                                children: [
-                                  if (!session.historySynchronized)
-                                    Padding(
-                                      padding: const EdgeInsets.all(12),
-                                      child: Text(
-                                        session.state == 'joined'
-                                            ? 'Syncing TV history…'
-                                            : 'Showing saved TV history while offline',
-                                        style: TextStyle(color: colors.muted),
+                          children: [
+                            if (favoritesError)
+                              KokeContentState(
+                                icon: FontAwesomeIcons.solidHeart,
+                                title: 'Favorites could not be loaded.',
+                                description:
+                                    'Try opening your saved songs again.',
+                                error: true,
+                                onRetry: () => unawaited(loadFavorites()),
+                              )
+                            else
+                              const KokeContentState.libraryEmpty(
+                                icon: FontAwesomeIcons.solidHeart,
+                                title: 'No favorites yet',
+                                description: 'Tap the heart beside a song to save it here.',
+                              ),
+                          ],
+                        )
+                      : matches.isEmpty
+                      ? const LibraryNoMatches()
+                      : KokeContentFade(
+                          child: ListView.separated(
+                            padding: EdgeInsets.zero,
+                            separatorBuilder: (_, _) => const Divider(
+                              height: 1,
+                              indent: KokeSpace.xxl,
+                              endIndent: KokeSpace.xxl,
+                            ),
+                            itemCount: matches.length,
+                            itemBuilder: (context, index) {
+                              final song = matches[index];
+                              final canConfirmQueue =
+                                  song.title.isNotEmpty &&
+                                  song.videoId.isNotEmpty &&
+                                  song.queueTitle.isNotEmpty &&
+                                  song.channel.isNotEmpty;
+                              return librarySongRow(
+                                key: ValueKey(song.key),
+                                leading: song.thumbnailUrl.isEmpty
+                                    ? null
+                                    : SongRowBadge(
+                                        FontAwesomeIcons.solidHeart,
+                                        width: 64,
+                                        thumbnailUrl: song.thumbnailUrl,
                                       ),
-                                    ),
-                                  Expanded(
-                                    child: loadingHidden
-                                        ? cachedHistoryError || !cachedHistoryLoading
-                                              ? Center(
-                                                  child: TextButton(
-                                                    onPressed: () => unawaited(
-                                                      loadCachedHistory(
-                                                        credential!.tvId,
-                                                        credential.sessionId,
-                                                      ),
-                                                    ),
-                                                    child: const Text(
-                                                      'Retry saved history',
-                                                    ),
-                                                  ),
-                                                )
-                                              : ListView(
-                                                  padding: EdgeInsets.zero,
-                                                  children: const [
-                                                    KokeSkeletonRows(count: 3, kind: KokeSkeletonKind.library),
-                                                  ],
-                                                )
-                                        : history.isEmpty
-                                        ? cachedHistoryLoading &&
-                                                  !session.historySynchronized
-                                              ? ListView(
-                                                  padding: EdgeInsets.zero,
-                                                  children: const [
-                                                    KokeSkeletonRows(count: 3, kind: KokeSkeletonKind.library),
-                                                  ],
-                                                )
-                                              : Center(
-                                                  child: Column(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Text(
-                                                        cachedHistoryError &&
-                                                                session.state !=
-                                                                    'joined'
-                                                            ? 'Saved TV history could not be loaded.'
-                                                            : session.state ==
-                                                                      'joined' &&
-                                                                  !session
-                                                                      .historySynchronized
-                                                            ? 'Waiting for TV history'
-                                                            : 'No songs played on this TV yet',
-                                                        style: TextStyle(
-                                                          color: colors.muted,
-                                                        ),
-                                                      ),
-                                                      if (cachedHistoryError &&
-                                                          session.state !=
-                                                              'joined')
-                                                        TextButton(
-                                                          onPressed: () {
-                                                            final credential =
-                                                                session
-                                                                    .credential;
-                                                            if (credential !=
-                                                                null) {
-                                                              unawaited(
-                                                                loadCachedHistory(
-                                                                  credential
-                                                                      .tvId,
-                                                                  credential
-                                                                      .sessionId,
-                                                                ),
-                                                              );
-                                                            }
-                                                          },
-                                                          child: const Text(
-                                                            'Retry',
-                                                          ),
-                                                        ),
-                                                      if (session.state ==
-                                                              'joined' &&
-                                                          !session
-                                                              .historySynchronized)
-                                                        TextButton(
-                                                          onPressed: session
-                                                              .requestHistory,
-                                                          child: const Text(
-                                                            'Retry',
-                                                          ),
-                                                        ),
-                                                    ],
-                                                  ),
-                                                )
-                                        : KokeContentFade(child: GestureDetector(
-                                            behavior:
-                                                HitTestBehavior.translucent,
-                                            onTap: () =>
-                                                openHistoryAction.value = null,
-                                            child: ListView.builder(
-                                              itemCount: history.length,
-                                              itemBuilder: (context, index) {
-                                                final song = history[index];
-                                                return RecentlyPlayedSwipeRow(
-                                                  key: ValueKey(
-                                                    song.playbackId,
-                                                  ),
-                                                  playbackId: song.playbackId,
-                                                  openPlaybackId:
-                                                      openHistoryAction,
-                                                  onDelete: () {
-                                                    openHistoryAction.value =
-                                                        null;
-                                                    unawaited(
-                                                      deleteRecentHistory(song),
-                                                    );
-                                                  },
-                                                  child: ListTile(
-                                                    leading: Icon(
-                                                      Icons.history,
-                                                      color: colors.cyan,
-                                                    ),
-                                                    title: Text(
-                                                      song.title.isEmpty
-                                                          ? 'Unavailable video'
-                                                          : song.title,
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: Theme.of(dialog).textTheme.titleMedium,
-                                                    ),
-                                                    subtitle: Text(
-                                                      [
-                                                        if (song
-                                                            .artist
-                                                            .isNotEmpty)
-                                                          song.artist,
-                                                        DateTime.fromMillisecondsSinceEpoch(
-                                                              song.playedAtMs,
-                                                            )
-                                                            .toLocal()
-                                                            .toString()
-                                                            .substring(0, 16),
-                                                      ].join(' · '),
-                                                      style: Theme.of(dialog).textTheme.bodySmall,
-                                                    ),
-                                                    trailing: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        IconButton(
-                                                          tooltip:
-                                                              isFavorite(
-                                                                'video:${song.videoId}',
-                                                              )
-                                                              ? 'Remove from Favorites'
-                                                              : 'Save to Favorites',
-                                                          constraints:
-                                                              const BoxConstraints.tightFor(
-                                                                width: 48,
-                                                                height: 48,
-                                                              ),
-                                                          icon: Icon(
-                                                            isFavorite(
-                                                                  'video:${song.videoId}',
-                                                                )
-                                                                ? Icons
-                                                                      .favorite_rounded
-                                                                : Icons
-                                                                      .favorite_border_rounded,
-                                                            color: colors.cyan,
-                                                          ),
-                                                          onPressed:
-                                                              song
-                                                                  .videoId
-                                                                  .isEmpty
-                                                              ? null
-                                                              : () async {
-                                                                  await toggleFavorite(
-                                                                    LibraryFavorite(
-                                                                      key:
-                                                                          'video:${song.videoId}',
-                                                                      videoId: song
-                                                                          .videoId,
-                                                                      title: song
-                                                                          .title,
-                                                                      artist: song
-                                                                          .artist,
-                                                                      channel: song
-                                                                          .channel,
-                                                                      queueTitle:
-                                                                          song.title,
-                                                                      metadataFetchedAtMs:
-                                                                          song.metadataFetchedAtMs,
-                                                                      addedAtMs:
-                                                                          DateTime.now()
-                                                                              .millisecondsSinceEpoch,
-                                                                    ),
-                                                                  );
-                                                                  if (dialog
-                                                                      .mounted) {
-                                                                    refresh(
-                                                                      () {},
-                                                                    );
-                                                                  }
-                                                                },
-                                                        ),
-                                                        IconButton(
-                                                          tooltip:
-                                                              'Add to queue',
-                                                          constraints:
-                                                              const BoxConstraints.tightFor(
-                                                                width: 48,
-                                                                height: 48,
-                                                              ),
-                                                          icon: const Icon(
-                                                            Icons.queue_music,
-                                                          ),
-                                                          onPressed: () {
-                                                            Navigator.of(dialog)
-                                                                .pop();
-                                                            if (song
-                                                                .title
-                                                                .isEmpty) {
-                                                              openSearch();
-                                                              return;
-                                                            }
-                                                            if (song
-                                                                .channel
-                                                                .isNotEmpty) {
-                                                              unawaited(
-                                                                queueLibraryVideo(
-                                                                  song.videoId,
-                                                                  song.title,
-                                                                  song.channel,
-                                                                  displayArtist:
-                                                                      song.artist,
-                                                                ),
-                                                              );
-                                                            } else {
-                                                              searchLibrarySong(
-                                                                song.title,
-                                                                song.artist,
-                                                              );
-                                                            }
-                                                          },
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                          )),
-                                  ),
-                                ],
+                                title: SongRowText.title(
+                                  song.title.isEmpty
+                                      ? 'Unavailable video'
+                                      : song.title,
+                                ),
+                                subtitle: song.artist.isEmpty
+                                    ? null
+                                    : SongRowText.metadata(song.artist),
+                                favorite: SongFavoriteButton(
+                                  isFavorite: true,
+                                  onPressed: () async {
+                                    await toggleFavorite(song);
+                                    if (dialog.mounted) refresh(() {});
+                                  },
+                                ),
+                                canConfirmQueue: canConfirmQueue,
+                                onTap: () => openSong(dialog, () {
+                                  if (song.title.isEmpty) {
+                                    openSearch();
+                                  } else if (canConfirmQueue) {
+                                    unawaited(
+                                      queueLibraryVideo(
+                                        song.videoId,
+                                        song.queueTitle,
+                                        song.channel,
+                                        displayTitle: song.title,
+                                        displayArtist: song.artist,
+                                      ),
+                                    );
+                                  } else {
+                                    searchLibrarySong(song.title, song.artist);
+                                  }
+                                }),
                               );
                             },
                           ),
-                        ],
+                        );
+                },
+              ),
+              historyBuilder: (query, now) => AnimatedBuilder(
+                animation: Listenable.merge([session, libraryUpdates]),
+                builder: (context, _) {
+                  final credential = session.credential;
+                  final historyKey = credential == null
+                      ? null
+                      : '${credential.tvId}|${credential.sessionId}';
+                  final loadingHidden =
+                      historyKey != null && hiddenHistoryKey != historyKey;
+                  final history = session.recentHistory
+                      .where((song) => !hiddenHistory.contains(song.playbackId))
+                      .toList(growable: false);
+                  final matches = history
+                      .where(
+                        (song) => matchesLibrarySong(
+                          query,
+                          title: song.title,
+                          artist: song.artist,
+                          channel: song.channel,
+                        ),
+                      )
+                      .toList(growable: false);
+                  return Column(
+                    children: [
+                      if (!loadingHidden &&
+                          history.isNotEmpty &&
+                          !session.historySynchronized)
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            session.state == 'joined'
+                                ? 'Syncing TV history…'
+                                : 'TV disconnected. Showing saved history.',
+                            style: TextStyle(color: colors.muted),
+                          ),
+                        ),
+                      Expanded(
+                        child: loadingHidden || history.isEmpty
+                            ? ListView(
+                                padding:
+                                    cachedHistoryLoading &&
+                                        (loadingHidden ||
+                                            !session.historySynchronized)
+                                    ? EdgeInsets.zero
+                                    : const EdgeInsets.symmetric(
+                                        horizontal: KokeSpace.lg,
+                                      ),
+                                children: [
+                                  recentHistoryStatus(
+                                    credential,
+                                    hidingNotLoaded: loadingHidden,
+                                  ),
+                                ],
+                              )
+                            : matches.isEmpty
+                            ? const LibraryNoMatches()
+                            : KokeContentFade(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onTap: () => openHistoryAction.value = null,
+                                  child: ListView.separated(
+                                    padding: EdgeInsets.zero,
+                                    separatorBuilder: (_, _) => const Divider(
+                                      height: 1,
+                                      indent: KokeSpace.xxl,
+                                      endIndent: KokeSpace.xxl,
+                                    ),
+                                    itemCount: matches.length,
+                                    itemBuilder: (context, index) {
+                                      final song = matches[index];
+                                      final canConfirmQueue =
+                                          song.title.isNotEmpty &&
+                                          song.channel.isNotEmpty;
+                                      return RecentlyPlayedSwipeRow(
+                                        key: ValueKey(song.playbackId),
+                                        playbackId: song.playbackId,
+                                        openPlaybackId: openHistoryAction,
+                                        onDelete: () {
+                                          openHistoryAction.value = null;
+                                          unawaited(deleteRecentHistory(song));
+                                        },
+                                        child: librarySongRow(
+                                          key: ValueKey(song.playbackId),
+                                          title: SongRowText.title(
+                                            song.title.isEmpty
+                                                ? 'Unavailable video'
+                                                : song.title,
+                                          ),
+                                          subtitle: Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: KokeSpace.xs,
+                                            ),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                if (song.artist.isNotEmpty)
+                                                  SongRowText.metadata(
+                                                    song.artist,
+                                                  ),
+                                                SongRowText.metadata(
+                                                  formatLibraryPlayedAt(
+                                                    context,
+                                                    song.playedAtMs,
+                                                    now: now,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          favorite: SongFavoriteButton(
+                                            isFavorite: isFavorite(
+                                              'video:${song.videoId}',
+                                            ),
+                                            onPressed: song.videoId.isEmpty
+                                                ? null
+                                                : () async {
+                                                    await toggleFavorite(
+                                                      LibraryFavorite(
+                                                        key:
+                                                            'video:${song.videoId}',
+                                                        videoId: song.videoId,
+                                                        title: song.title,
+                                                        artist: song.artist,
+                                                        channel: song.channel,
+                                                        queueTitle: song.title,
+                                                        metadataFetchedAtMs: song
+                                                            .metadataFetchedAtMs,
+                                                        addedAtMs: DateTime.now()
+                                                            .millisecondsSinceEpoch,
+                                                      ),
+                                                    );
+                                                    if (dialog.mounted) {
+                                                      refresh(() {});
+                                                    }
+                                                  },
+                                          ),
+                                          canConfirmQueue: canConfirmQueue,
+                                          onTap: () => openSong(dialog, () {
+                                            if (song.title.isEmpty) {
+                                              openSearch();
+                                            } else if (canConfirmQueue) {
+                                              unawaited(
+                                                queueLibraryVideo(
+                                                  song.videoId,
+                                                  song.title,
+                                                  song.channel,
+                                                  displayArtist: song.artist,
+                                                ),
+                                              );
+                                            } else {
+                                              searchLibrarySong(
+                                                song.title,
+                                                song.artist,
+                                              );
+                                            }
+                                          }),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -1502,43 +1402,72 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  void updateSearchState(VoidCallback update) {
+    setState(update);
+    if (_queueSearchOpen) _queueSearchUpdates.value++;
+  }
+
+  void resetSearchResults() {
+    searchGeneration++;
+    updateSearchState(() {
+      results = const [];
+      searchNotice = null;
+      resultsQuery = null;
+      searching = false;
+      activeSearchQuery = null;
+    });
+  }
+
   Future<void> searchKaraoke(String raw) async {
     final requested = raw.trim();
     if (searching && requested == activeSearchQuery) return;
-    final generation = ++searchGeneration;
     if (requested.isEmpty) {
-      setState(() {
-        results = const [];
-        searchError = 'Enter a song title or artist.';
-        searching = false;
-        activeSearchQuery = null;
-      });
+      resetSearchResults();
       return;
     }
+    final generation = ++searchGeneration;
     session.markUserActivity();
-    setState(() {
+    updateSearchState(() {
       searching = true;
+      if (resultsQuery != requested) results = const [];
       activeSearchQuery = requested;
-      searchError = null;
+      searchNotice = null;
     });
     try {
       final found = await search.search(requested);
       if (!mounted || generation != searchGeneration) return;
-      setState(() {
+      updateSearchState(() {
         results = found;
-        searchError = found.isEmpty ? 'No karaoke results available.' : null;
+        resultsQuery = requested;
+        searchNotice = found.isEmpty ? _SearchNotice.empty : null;
       });
     } catch (error) {
       if (!mounted || generation != searchGeneration) return;
-      setState(() {
-        results = const [];
-        searchError = error is YouTubeSearchException
-            ? error.message
-            : 'Karaoke search is temporarily unavailable.';
+      updateSearchState(() {
+        searchNotice = switch (error) {
+          YouTubeSearchException(kind: YouTubeSearchFailure.network) =>
+            _SearchNotice.network,
+          YouTubeSearchException(
+            kind: YouTubeSearchFailure.quotaExceeded ||
+                YouTubeSearchFailure.dailyQuotaExceeded,
+          ) => _SearchNotice.quota,
+          YouTubeSearchException(kind: YouTubeSearchFailure.rateLimited) =>
+            _SearchNotice.rateLimited,
+          YouTubeSearchException(
+            kind: YouTubeSearchFailure.missingKey ||
+                YouTubeSearchFailure.androidIdentity ||
+                YouTubeSearchFailure.invalidKey ||
+                YouTubeSearchFailure.androidAppBlocked ||
+                YouTubeSearchFailure.apiRestricted ||
+                YouTubeSearchFailure.apiNotEnabled ||
+                YouTubeSearchFailure.accessDenied,
+          ) => _SearchNotice.unavailable,
+          _ => _SearchNotice.service,
+        };
       });
     } finally {
       if (mounted && generation == searchGeneration) {
-        setState(() {
+        updateSearchState(() {
           searching = false;
           activeSearchQuery = null;
         });
@@ -1546,18 +1475,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<T?> showHomeModal<T>(WidgetBuilder builder) async {
+  Future<T?> showHomeModal<T>(
+    WidgetBuilder builder, {
+    bool barrierDismissible = false,
+    bool blurBackground = true,
+  }) async {
     coveredHomeRoutes++;
     restartDiscoveryTimer();
     try {
-      return await showKokeScreen<T>(context, builder);
+      return await showKokeScreen<T>(
+        context,
+        builder,
+        barrierDismissible: barrierDismissible,
+        blurBackground: blurBackground,
+      );
     } finally {
       coveredHomeRoutes--;
       if (mounted) restartDiscoveryTimer();
     }
   }
 
-  Future<void> openSongbook({String initialCategory = 'All'}) async {
+  Future<void> openSongbook({
+    String initialCategory = 'All',
+    bool fromQueue = false,
+  }) async {
+    if (!fromQueue && coveredHomeRoutes > 0) return;
     session.markUserActivity();
     final entry = await showHomeModal<SongbookEntry>(
       (_) => SongbookModal(
@@ -1571,8 +1513,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     selectedSuggestionId = null;
     selectedSongbookEntry = entry;
     query.text = selection;
-    openSearch();
-    unawaited(searchKaraoke(selection));
+    if (fromQueue) {
+      unawaited(openQueueSearch(submitExisting: true));
+    } else {
+      openSearch();
+      unawaited(searchKaraoke(selection));
+    }
     notice('Searching: ${entry.title}', singleLine: true);
   }
 
@@ -1588,56 +1534,87 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Navigator.of(dialog).push<void>(
               kokePageRoute(
                 dialog,
-                (queueRoute) => PhoneQueueScreen(
-                  session: session,
-                  onCommand: runCommand,
-                  onClose: () => Navigator.of(queueRoute).pop(),
-                  openRepository:
-                      widget.openSongbookRepository ?? SongbookRepository.open,
-                  durationCache: durationCache,
-                ),
+                queueScreen,
               ),
             ),
           ),
           onClose: () => Navigator.of(dialog).pop(),
         ),
       ),
+      blurBackground: false,
     );
   }
+
+  Widget queueScreen(BuildContext route) => PhoneQueueScreen(
+    session: session,
+    onCommand: runCommand,
+    onClose: () => Navigator.of(route).pop(),
+    onOpenSearch: () => unawaited(openQueueSearch()),
+    onOpenSongbook: () {
+      if (ModalRoute.of(route)?.isCurrent == true) {
+        unawaited(openSongbook(fromQueue: true));
+      }
+    },
+    onOpenConnection: openConnection,
+    openRepository: widget.openSongbookRepository ?? SongbookRepository.open,
+    durationCache: durationCache,
+  );
 
   Future<void> openQueue() {
     session.markUserActivity();
     return showHomeModal<void>(
-      (dialog) => Dialog.fullscreen(
-        child: PhoneQueueScreen(
-          session: session,
-          onCommand: runCommand,
-          onClose: () => Navigator.of(dialog).pop(),
-          openRepository:
-              widget.openSongbookRepository ?? SongbookRepository.open,
-          durationCache: durationCache,
-        ),
-      ),
+      (route) => Dialog.fullscreen(child: queueScreen(route)),
+      blurBackground: false,
     );
   }
 
-  Future<void> openConnection() => showHomeModal<void>(
-    (dialog) => Dialog.fullscreen(
-      child: ConnectionModal(
-        session: session,
-        onScanQr: () => unawaited(scanQr()),
-        onPasteQr: () => unawaited(pasteQr()),
-        onReconnect: () => unawaited(session.retry()),
-        onEditNickname: () => unawaited(requestNickname(editing: true)),
-        onLeave: () => unawaited(
-          session.state == 'joined'
-              ? session.leave()
-              : session.forgetSavedPairingLocally(),
+  Future<void> openQueueSearch({bool submitExisting = false}) async {
+    if (_queueSearchOpen || searchOpen) return;
+    _queueSearchOpen = true;
+    try {
+      final route = showHomeModal<void>(
+        (searchRoute) => Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: ListenableBuilder(
+              listenable: Listenable.merge([_queueSearchUpdates, libraryUpdates]),
+              builder: (_, _) => floatingSearchOverlay(searchRoute),
+            ),
+          ),
         ),
-        onClose: () => Navigator.of(dialog).pop(),
-      ),
-    ),
-  );
+        blurBackground: false,
+      );
+      openSearch(submitExisting: submitExisting);
+      await route;
+    } finally {
+      _queueSearchOpen = false;
+      if (mounted) closeSearch();
+    }
+  }
+
+  Future<void> openConnection() async {
+    if (_connectionOpen) return;
+    _connectionOpen = true;
+    try {
+      await showHomeModal<void>(
+        (dialog) => ConnectionModal(
+          session: session,
+          onScanQr: () => unawaited(scanQr()),
+          onReconnect: () => unawaited(session.retry()),
+          onEditNickname: () => unawaited(requestNickname(editing: true)),
+          onLeave: () => unawaited(
+            session.state == 'joined'
+                ? session.leave()
+                : session.forgetSavedPairingLocally(),
+          ),
+          onClose: () => Navigator.of(dialog).pop(),
+        ),
+        barrierDismissible: true,
+      );
+    } finally {
+      _connectionOpen = false;
+    }
+  }
 
   void maybeRequestNickname() {
     if (session.hasAuthoritativeSnapshot &&
@@ -1666,7 +1643,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       while (mounted && session.hasAuthoritativeSnapshot) {
         if (!mounted) return;
         var entered = suggestion;
-        final selected = await showDialog<String>(
+        final selected = await showKokeDialog<String>(
           context: context,
           barrierDismissible: true,
           builder: (dialog) {
@@ -1690,6 +1667,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 }
 
                 return AlertDialog(
+                  scrollable: true,
                   title: Text(
                     editing
                         ? 'Edit singer nickname'
@@ -1701,7 +1679,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     children: [
                       if (!editing) ...[
                         const Text(
-                          "Choose a name so everyone knows who's requesting songs.",
+                          'Your nickname appears next to the songs you add.',
                         ),
                         const SizedBox(height: 12),
                       ],
@@ -1713,6 +1691,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         decoration: InputDecoration(
                           labelText: 'Nickname',
                           errorText: validation,
+                          errorMaxLines: 3,
                         ),
                         onChanged: (value) {
                           entered = value;
@@ -1764,21 +1743,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> confirmAddToQueue(String title, {String artist = ''}) async {
-    return await showDialog<bool>(
+  Future<bool> confirmAddToQueue(
+    String title, {
+    String artist = '',
+    String? originalTitle,
+  }) async {
+    return await showKokeDialog<bool>(
           context: context,
           builder: (dialog) => AlertDialog(
             title: const Text('Add to Queue'),
+            scrollable: true,
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title),
+                Text(title, style: Theme.of(dialog).textTheme.titleMedium),
                 if (artist.trim().isNotEmpty)
                   Text(
                     artist.trim(),
-                    style: TextStyle(color: KokeColors.of(dialog).muted),
+                    style: Theme.of(dialog).textTheme.bodySmall,
                   ),
+                if (originalTitle != null && originalTitle.trim() != title) ...[
+                  const SizedBox(height: KokeSpace.sm),
+                  Text(
+                    originalTitle,
+                    style: Theme.of(dialog).textTheme.bodySmall?.copyWith(
+                      color: KokeColors.of(dialog).muted,
+                    ),
+                  ),
+                ],
               ],
             ),
             actions: [
@@ -1820,7 +1813,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       query.clear();
       activeSearchQuery = null;
       searching = false;
-      searchError = null;
+      searchNotice = null;
+      resultsQuery = null;
       results = const [];
     });
     restartDiscoveryTimer();
@@ -1836,7 +1830,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         queueSongTitle != null &&
         session.playback.playbackId == null &&
         session.playback.status == 'idle';
-    setState(() => commandBusy = true);
+    updateSearchState(() => commandBusy = true);
     try {
       final result = await send();
       if (mounted && queueSongTitle != null) {
@@ -1881,22 +1875,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       }
     } finally {
-      if (mounted) setState(() => commandBusy = false);
+      if (mounted) updateSearchState(() => commandBusy = false);
     }
   }
 
   Future<void> scanQr() async {
     final raw = await Navigator.of(context)
         .push<String>(kokePageRoute(context, (_) => const KokeQrScannerPage()));
-    if (raw != null && mounted) await join(raw);
-  }
-
-  Future<void> pasteQr() async {
-    if (!kDebugMode) return;
-    final raw = await showDialog<String>(
-      context: context,
-      builder: (_) => const _ManualOfferDialog(),
-    );
     if (raw != null && mounted) await join(raw);
   }
 
@@ -1933,19 +1918,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<String?> askPin() async {
     var pin = '';
-    return showDialog<String>(
+    return showKokeDialog<String>(
       context: context,
       builder: (dialog) => AlertDialog(
+        scrollable: true,
         title: const Text('Join TV session'),
-        content: TextField(
-          onChanged: (value) => pin = value,
-          autofocus: true,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          decoration: const InputDecoration(
-            labelText: 'Six-digit shared PIN shown on TV',
-          ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Enter the six-digit Shared PIN shown on your TV.'),
+            const SizedBox(height: KokeSpace.md),
+            TextField(
+              onChanged: (value) => pin = value,
+              autofocus: true,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              style: Theme.of(dialog).textTheme.bodyLarge?.copyWith(
+                fontWeight: KokeType.numericWeight,
+              ),
+              maxLength: 6,
+              decoration: const InputDecoration(labelText: 'Shared PIN'),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -1960,6 +1955,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  TextStyle? get searchHintStyle =>
+      Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: Color.lerp(colors.muted, colors.text, .15),
+      );
 
   Widget homeSearchBar() => KokePressScale(
     child: Material(
@@ -1988,16 +1988,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       : query.text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: query.text.isEmpty ? colors.muted : colors.text,
-                    ),
+                  style: query.text.isEmpty
+                      ? searchHintStyle
+                      : Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: colors.text,
+                        ),
                 ),
               ),
               IconButton(
                 key: const Key('home_search_icon'),
                 tooltip: 'Open karaoke search',
                 onPressed: () => openSearch(submitExisting: true),
-                icon: Icon(Icons.search_rounded, color: colors.cyan),
+                icon: FaIcon(
+                  FontAwesomeIcons.magnifyingGlass,
+                  size: 22,
+                  color: colors.cyan,
+                ),
               ),
             ],
           ),
@@ -2006,65 +2012,47 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ),
   );
 
-  Widget searchResultCard(LiveKaraokeResult result) => KokeStateTransition(
+  Widget searchResultRow(LiveKaraokeResult result) => KokeStateTransition(
     stateKey: result.videoId,
-    child: Container(
-      margin: const EdgeInsets.only(bottom: KokeSpace.sm),
-      padding: const EdgeInsets.fromLTRB(
-        KokeSpace.md,
-        KokeSpace.md,
-        KokeSpace.sm,
-        KokeSpace.md,
-      ),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.border),
+    child: Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: KokeSpace.lg,
+        top: KokeSpace.md,
+        bottom: KokeSpace.md,
       ),
       child: Row(
         children: [
-          Icon(Icons.music_note_rounded, color: highlight, size: 24),
-          const SizedBox(width: KokeSpace.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                SongRowText.title(
                   result.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  maxLines: MediaQuery.textScalerOf(context).scale(16) <= 16
+                      ? 2
+                      : null,
                 ),
-                Text(
-                  result.channelTitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.muted),
-                ),
+                const SizedBox(height: KokeSpace.xs),
+                SongRowText.metadata(result.channelTitle),
               ],
             ),
           ),
-          IconButton(
+          const SizedBox(width: KokeSpace.xs),
+          SongFavoriteButton(
             key: Key('search-favorite-${result.videoId}'),
-            tooltip: isFavorite('video:${result.videoId}')
-                ? 'Remove from Favorites'
-                : 'Save to Favorites',
+            isFavorite: isFavorite('video:${result.videoId}'),
             onPressed: () => unawaited(toggleFavorite(searchFavorite(result))),
-            icon: AnimatedSwitcher(
-              duration: KokeMotion.duration(context, KokeMotion.standard),
-              child: Icon(
-                isFavorite('video:${result.videoId}')
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-                key: ValueKey(isFavorite('video:${result.videoId}')),
-                color: colors.cyan,
-                size: 20,
-              ),
-            ),
           ),
           AnimatedBuilder(
             animation: session,
-            builder: (context, _) => TextButton(
+            builder: (context, _) => IconButton(
+              tooltip: 'Add to queue',
+              color: colors.cyan,
+              constraints: const BoxConstraints.tightFor(
+                width: KokeButtons.target,
+                height: KokeButtons.target,
+              ),
+              icon: const FaIcon(FontAwesomeIcons.plus, size: 22),
               onPressed: session.canWrite && !commandBusy
                   ? () async {
                       if (session.nickname == null) {
@@ -2088,6 +2076,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       final confirmed = await confirmAddToQueue(
                         display.title,
                         artist: display.artist,
+                        originalTitle: result.title,
                       );
                       if (!confirmed || !mounted || session.nickname == null) {
                         return;
@@ -2115,17 +2104,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       );
                     }
                   : null,
-              style: TextButton.styleFrom(
-                maximumSize: const Size(112, double.infinity),
-                minimumSize: const Size(0, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              ),
-              child: Text(
-                'Add to queue',
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
             ),
           ),
         ],
@@ -2133,7 +2111,135 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ),
   );
 
-  Widget floatingSearchOverlay() => TweenAnimationBuilder<double>(
+  Widget searchStatus(_SearchNotice state) {
+    final (icon, title, detail, retry, error) = switch (state) {
+      _SearchNotice.empty => (
+        FontAwesomeIcons.magnifyingGlassMinus, 'No karaoke results',
+        'Try another song title or artist.', false, false,
+      ),
+      _SearchNotice.network => (
+        FontAwesomeIcons.linkSlash, 'Can’t reach YouTube',
+        'Check your internet connection and try again.', true, true,
+      ),
+      _SearchNotice.quota => (
+        FontAwesomeIcons.solidClock, 'YouTube search limit reached',
+        'Try again later. You can still browse Songbook and Favorites.', false, true,
+      ),
+      _SearchNotice.rateLimited => (
+        FontAwesomeIcons.solidClock, 'Search is busy',
+        'Wait a moment, then try again.', false, true,
+      ),
+      _SearchNotice.unavailable => (
+        FontAwesomeIcons.circleExclamation, 'YouTube search unavailable',
+        'You can still browse Songbook and Favorites.', false, true,
+      ),
+      _SearchNotice.service => (
+        FontAwesomeIcons.circleExclamation, 'Karaoke search is temporarily unavailable.',
+        'Try again in a moment.', true, true,
+      ),
+    };
+    return KokeContentState(
+      icon: icon,
+      title: title,
+      description: results.isEmpty ? detail : '$detail Showing previous results.',
+      error: error,
+      searchCard: true,
+      onRetry: retry ? () => unawaited(searchKaraoke(query.text)) : null,
+    );
+  }
+
+  Widget searchStateSurface(Widget child) => Container(
+    margin: const EdgeInsets.only(bottom: KokeSpace.sm),
+    decoration: BoxDecoration(
+      color: panel,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: colors.border),
+    ),
+    child: child,
+  );
+
+  Widget floatingSearchField() {
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: searchFocus,
+      builder: (context, child) {
+        final focused = searchFocus.hasFocus;
+        final fill = focused && theme.brightness == Brightness.dark
+            ? Color.lerp(colors.elevated, colors.cyan, .06)
+            : colors.elevated;
+        return AnimatedContainer(
+          duration: KokeMotion.duration(context, KokeButtonFeedback.transition),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(KokeSpace.lg),
+            border: Border.all(color: focused ? colors.cyan : colors.border),
+          ),
+          child: child,
+        );
+      },
+      child: TextField(
+        key: const Key('floating_search_field'),
+        controller: query,
+        focusNode: searchFocus,
+        cursorColor: colors.cyan,
+        textAlignVertical: TextAlignVertical.center,
+        style: theme.textTheme.bodyLarge,
+        onChanged: (_) {
+          selectedSuggestionId = null;
+          selectedSongbookEntry = null;
+        },
+        textInputAction: TextInputAction.search,
+        onSubmitted: searchKaraoke,
+        decoration: InputDecoration(
+          hintText: 'Search song title or artist',
+          hintStyle: searchHintStyle,
+          filled: false,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: KokeSpace.lg,
+            vertical: KokeSpace.md,
+          ),
+          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: query,
+            builder: (context, value, submit) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (value.text.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Clear search query',
+                    onPressed: () {
+                      query.clear();
+                      selectedSuggestionId = null;
+                      selectedSongbookEntry = null;
+                      searchFocus.requestFocus();
+                      resetSearchResults();
+                    },
+                    icon: FaIcon(
+                      FontAwesomeIcons.xmark,
+                      size: 16,
+                      color: colors.muted,
+                    ),
+                  ),
+                submit!,
+              ],
+            ),
+            child: IconButton(
+              key: const Key('floating_search_icon'),
+              tooltip: 'Run karaoke search',
+              onPressed: () => unawaited(searchKaraoke(query.text)),
+              icon: FaIcon(
+                FontAwesomeIcons.magnifyingGlass,
+                size: 22,
+                color: colors.cyan,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget floatingSearchOverlay(BuildContext route) => TweenAnimationBuilder<double>(
     tween: Tween(begin: 0, end: 1),
     duration: KokeMotion.duration(context, KokeMotion.medium),
     curve: KokeMotion.enter,
@@ -2145,6 +2251,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     ),
     child: BackdropFilter(
+      enabled: ModalRoute.isCurrentOf(route) ?? true,
       filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
       child: ColoredBox(
         color: Theme.of(context).brightness == Brightness.dark
@@ -2156,129 +2263,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: colors.elevated,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: colors.cyan, width: 2),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x33000000),
-                                blurRadius: 18,
-                                offset: Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: TextField(
-                            key: const Key('floating_search_field'),
-                            controller: query,
-                            focusNode: searchFocus,
-                            onChanged: (_) {
-                              selectedSuggestionId = null;
-                              selectedSongbookEntry = null;
-                            },
-                            textInputAction: TextInputAction.search,
-                            onSubmitted: searchKaraoke,
-                            decoration: InputDecoration(
-                              hintText: 'Search song title or artist',
-                              filled: false,
-                              border: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 16,
-                              ),
-                              suffixIcon: IconButton(
-                                key: const Key('floating_search_icon'),
-                                tooltip: 'Run karaoke search',
-                                onPressed: () =>
-                                    unawaited(searchKaraoke(query.text)),
-                                icon: Icon(
-                                  Icons.search_rounded,
-                                  color: colors.cyan,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        tooltip: 'Close search',
-                        onPressed: closeSearch,
-                        style: IconButton.styleFrom(
-                          backgroundColor: const Color(0x66000000),
-                        ),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: KokeSpace.lg),
-                  KokeStateTransition(
-                    stateKey: searching ? 'loading' : searchError ?? 'ready',
-                    child: searching
-                        ? const SizedBox.shrink()
-                        : searchError != null
-                        ? Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    searchError!,
-                                    style: TextStyle(
-                                      color:
-                                          searchError ==
-                                                  'No karaoke results available.' ||
-                                              searchError == 'Enter a song title or artist.'
-                                          ? colors.highlight
-                                          : colors.errorText,
-                                    ),
-                                  ),
-                                ),
-                                if (searchError !=
-                                        'No karaoke results available.' &&
-                                    searchError !=
-                                        'Enter a song title or artist.')
-                                  TextButton(
-                                    onPressed: () =>
-                                        unawaited(searchKaraoke(query.text)),
-                                    child: const Text('Retry'),
-                                  ),
-                              ],
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
+                  floatingSearchField(),
+                  const SizedBox(height: KokeSpace.md),
                   Expanded(
-                    child: searching && results.isEmpty
-                        ? ListView(
-                            children: const [
-                              KokeSkeletonRows(
-                                count: 3,
-                                kind: KokeSkeletonKind.search,
-                              ),
-                            ],
-                          )
-                        : KokeContentFade(
-                            child: KokeStateTransition(
-                              stateKey: results.map((result) => result.videoId).join(','),
-                              child: ListView(
-                                keyboardDismissBehavior:
-                                    ScrollViewKeyboardDismissBehavior.onDrag,
-                                children: [
-                                  for (final result in results)
-                                    searchResultCard(result),
-                                ],
+                    child: ListView(
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      children: [
+                        if (searching && results.isEmpty)
+                          const KokeSkeletonRows(count: 3, kind: KokeSkeletonKind.search)
+                        else ...[
+                          if (searchNotice case final notice?)
+                            searchStateSurface(searchStatus(notice)),
+                          if (searching && results.isNotEmpty)
+                            searchStateSurface(
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: KokeSpace.md,
+                                  vertical: KokeSpace.sm,
+                                ),
+                                child: Text(
+                                  'Refreshing results…',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
                               ),
                             ),
-                          ),
+                          for (var index = 0; index < results.length; index++) ...[
+                            if (index > 0)
+                              Divider(height: 1, thickness: 1, color: colors.border),
+                            searchResultRow(results[index]),
+                          ],
+                        ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -2305,37 +2323,59 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         (category.isDynamic
             ? !trendingLoaded || trendingLoading
             : discoveryLoading && songs.isEmpty);
-    const visibleDotLimit = 5;
-    final dotCount = discoveryCategories.length < visibleDotLimit
-        ? discoveryCategories.length
-        : visibleDotLimit;
-    var firstDot = discoveryPage - dotCount ~/ 2;
-    if (firstDot < 0) firstDot = 0;
-    final lastStart = discoveryCategories.length - dotCount;
-    if (firstDot > lastStart) firstDot = lastStart;
+    final dotCount = min(discoveryCategories.length, 3);
+    final firstDot = max(
+      0,
+      min(discoveryPage - dotCount ~/ 2, discoveryCategories.length - dotCount),
+    );
+    final dots = List.generate(dotCount, (offset) => firstDot + offset);
+
+    void selectPage(int index) {
+      if (index != discoveryPage) {
+        setState(() {
+          discoverySlideDirection = index > discoveryPage ? 1 : -1;
+          discoveryPage = index;
+        });
+        onDiscoveryPageChanged();
+      }
+      restartDiscoveryTimer();
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'DISCOVER SONGS',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(color: highlight),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final heading = Text(
+              'Discover Songs',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: highlight,
               ),
-            ),
-            TextButton.icon(
+            );
+            final library = TextButton(
               key: const Key('my_library_entry'),
               onPressed: () => unawaited(openMyLibrary()),
-              icon: Icon(
-                Icons.favorite_border_rounded,
-                size: 18,
-                color: colors.cyan,
-              ),
-              label: Text('My Library', style: TextStyle(color: colors.cyan)),
-            ),
-          ],
+              child: const Text('My Library', textAlign: TextAlign.end),
+            );
+            if (KokeHomeCard.prefersSingleColumn(MediaQuery.textScalerOf(context))) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  heading,
+                  Align(alignment: AlignmentDirectional.centerEnd, child: library),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: heading),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+                  child: library,
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: KokeSpace.md),
         GestureDetector(
@@ -2458,80 +2498,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           category: category.name,
                                           sourcePage: 0,
                                         ),
-                                        badgeIcon: Icons.music_note_rounded,
+                                        showNumber: false,
                                         onSearch: () => chooseTrendingSong(song),
-                                        isFavorite: isFavorite('video:${song.videoId}'),
-                                        onFavorite: () => unawaited(
-                                          toggleOnlineFavorite(song, category),
-                                        ),
                                       )
                                   else if (songbook)
                                     for (final song in songs)
                                       SongbookSongRow(
                                         entry: song,
-                                        badgeIcon: Icons.music_note_rounded,
+                                        showNumber: false,
                                         onSearch: () =>
                                             unawaited(chooseSuggestedSong(song)),
-                                        isFavorite: isFavorite('songbook:${song.id}'),
-                                        onFavorite: () => unawaited(
-                                          toggleFavorite(songbookFavorite(song)),
-                                        ),
                                       )
-                                  else if (category.isDynamic)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: KokeSpace.md,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            trendingUnavailable
-                                                ? 'Trending music is unavailable right now.'
-                                                : 'No identifiable chart songs available yet.',
-                                            style: TextStyle(color: colors.muted),
-                                          ),
-                                          if (trendingUnavailable)
-                                            TextButton(
-                                              onPressed: () =>
-                                                  unawaited(loadTrendingSongs()),
-                                              child: const Text('Retry'),
-                                            ),
-                                        ],
-                                      ),
+                                  else if (category.isDynamic && trendingUnavailable)
+                                    KokeContentState(
+                                      icon: FontAwesomeIcons.arrowTrendUp,
+                                      title: 'Trending songs unavailable',
+                                      description: 'Try again to load the latest songs.',
+                                      error: true,
+                                      onRetry: () => unawaited(loadTrendingSongs()),
                                     )
                                   else if (discoveryError != null)
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(discoveryError!),
-                                        TextButton(
-                                          onPressed: () => unawaited(loadDiscovery()),
-                                          child: const Text('Retry'),
-                                        ),
-                                      ],
+                                    KokeContentState(
+                                      icon: FontAwesomeIcons.circleExclamation,
+                                      title: 'Discovery unavailable',
+                                      description: 'Try loading song recommendations again.',
+                                      error: true,
+                                      onRetry: () => unawaited(loadDiscovery()),
                                     )
-                                  else if (songs.isEmpty)
-                                    Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical: KokeSpace.md,
-                                      ),
-                                      child: Text(
-                                        'No reviewed picks in this category yet.',
-                                        style: TextStyle(color: colors.muted),
-                                      ),
+                                  else if (category.isDynamic || songs.isEmpty)
+                                    const KokeContentState(
+                                      icon: FontAwesomeIcons.music,
+                                      title: 'No songs to show yet',
+                                      description: 'Swipe to browse another category.',
                                     )
                                   else
                                     for (final song in songs)
                                       SongbookSongRow(
                                         entry: song,
-                                        badgeIcon: Icons.music_note_rounded,
+                                        showNumber: false,
                                         onSearch: () =>
                                             unawaited(chooseSuggestedSong(song)),
-                                        isFavorite: isFavorite('songbook:${song.id}'),
-                                        onFavorite: () => unawaited(
-                                          toggleFavorite(songbookFavorite(song)),
-                                        ),
                                       ),
                               ],
                             ),
@@ -2544,134 +2550,162 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
         ),
-        const SizedBox(height: KokeSpace.xs),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var index = firstDot; index < firstDot + dotCount; index++)
-              Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  key: Key('discovery-dot-$index'),
-                  borderRadius: BorderRadius.circular(5),
-                  onTap: () {
-                    if (index != discoveryPage) {
-                      setState(() {
-                        discoverySlideDirection = index > discoveryPage ? 1 : -1;
-                        discoveryPage = index;
-                      });
-                      onDiscoveryPageChanged();
-                    }
-                    restartDiscoveryTimer();
-                  },
-                  child: SizedBox(
-                    width: index == discoveryPage ? 24 : 13,
-                    height: 20,
-                    child: Center(
-                      child: AnimatedContainer(
-                        duration: KokeMotion.duration(
-                          context,
-                          KokeButtonFeedback.transition,
-                        ),
-                        width: index == discoveryPage ? 18 : 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: index == discoveryPage
-                              ? colors.active
-                              : colors.surfaceAlt,
-                          borderRadius: BorderRadius.circular(5),
+        Center(
+          child: Material(
+            type: MaterialType.transparency,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Keep full touch and accessibility targets behind the compact marks.
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final index in dots)
+                      Semantics(
+                        key: ValueKey(index),
+                        label: discoveryCategories[index].name,
+                        selected: index == discoveryPage,
+                        button: true,
+                        child: InkWell(
+                          key: Key('discovery-dot-$index'),
+                          borderRadius: BorderRadius.circular(KokeSpace.md),
+                          overlayColor: KokeButtonFeedback.overlay(colors.cyan),
+                          onTap: () => selectPage(index),
+                          child: const SizedBox.square(dimension: KokeButtons.target),
                         ),
                       ),
-                    ),
+                  ],
+                ),
+                Positioned(
+                  top: KokeSpace.lg,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: KokeSpace.sm,
+                    children: [
+                      for (final index in dots)
+                        GestureDetector(
+                          key: ValueKey(index),
+                          // A tap on a visible mark takes priority over the nearby target.
+                          excludeFromSemantics: true,
+                          onTap: () => selectPage(index),
+                          child: AnimatedContainer(
+                            key: Key('discovery-glyph-$index'),
+                            duration: KokeMotion.duration(
+                              context,
+                              KokeButtonFeedback.transition,
+                            ),
+                            width: index == discoveryPage ? 16 : 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: index == discoveryPage
+                                  ? colors.cyan
+                                  : colors.muted,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
-          ],
+              ],
+            ),
+          ),
         ),
       ],
     );
   }
 
   Widget homeAction(
-    IconData icon,
+    FaIconData icon,
     String label,
     String subtitle,
     VoidCallback onTap,
   ) => KokePressScale(
-    builder: (context, pressed) => Material(
-      color: pressed ? colors.pressedSurface : panel,
-      animationDuration: KokeMotion.duration(
-        context,
-        KokeButtonFeedback.transition,
-      ),
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        key: Key('home-action-${label.toLowerCase()}'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: AnimatedContainer(
-          duration: KokeMotion.duration(context, KokeButtonFeedback.transition),
-          curve: KokeMotion.enter,
-          height: (MediaQuery.textScalerOf(context).scale(64) + 24)
-              .clamp(88.0, double.infinity)
-              .toDouble(),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: pressed ? colors.cyan : colors.border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                key: Key('home-action-icon-tile-${label.toLowerCase()}'),
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.navigationTile,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  icon,
-                  size: 23,
-                  color: pressed ? colors.cyan : colors.navigationIcon,
-                ),
-              ),
-              const SizedBox(width: KokeSpace.sm),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FittedBox(
-                      alignment: Alignment.centerLeft,
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: colors.text,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    builder: (context, pressed) {
+      const radius = BorderRadius.all(Radius.circular(KokeHomeCard.radius));
+      final scaler = MediaQuery.textScalerOf(context);
+      final textTheme = Theme.of(context).textTheme;
+      final actionIcon = SizedBox.square(
+        key: Key('home-action-icon-${label.toLowerCase()}'),
+        dimension: KokeHomeCard.tileSize,
+        child: Center(
+          child: FaIcon(
+            icon,
+            size: 22,
+            color: pressed ? colors.cyan : colors.navigationIcon,
           ),
         ),
-      ),
-    ),
+      );
+      return Material(
+        color: pressed ? colors.pressedSurface : colors.surface,
+        animationDuration: KokeMotion.duration(
+          context,
+          KokeButtonFeedback.transition,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: pressed ? colors.cyan : colors.border),
+        ),
+        child: InkWell(
+          key: Key('home-action-${label.toLowerCase()}'),
+          onTap: onTap,
+          borderRadius: radius,
+          overlayColor: KokeButtonFeedback.overlay(colors.cyan),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: KokeHomeCard.height(scaler)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KokeSpace.lg,
+                vertical: KokeSpace.xs,
+              ),
+              child: Row(
+                children: [
+                  actionIcon,
+                  const SizedBox(width: KokeSpace.md),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: textTheme.labelLarge?.copyWith(color: colors.text),
+                        ),
+                        const SizedBox(height: KokeHomeCard.labelGap),
+                        Text(
+                          subtitle,
+                          style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
   );
+
+  Widget homeActions(Widget first, Widget second) {
+    if (KokeHomeCard.prefersSingleColumn(MediaQuery.textScalerOf(context))) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [first, const SizedBox(height: KokeSpace.md), second],
+      );
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: first),
+          const SizedBox(width: KokeSpace.md),
+          Expanded(child: second),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -2751,11 +2785,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   context,
                                   KokeMotion.standard,
                                 ),
-                                child: Icon(
+                                child: FaIcon(
                                   Theme.of(context).brightness ==
                                           Brightness.dark
-                                      ? Icons.wb_sunny_rounded
-                                      : Icons.dark_mode_rounded,
+                                      ? FontAwesomeIcons.solidSun
+                                      : FontAwesomeIcons.solidMoon,
                                   key: ValueKey(Theme.of(context).brightness),
                                   color:
                                       Theme.of(context).brightness ==
@@ -2771,53 +2805,47 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     const SizedBox(height: KokeSpace.lg),
                     homeSearchBar(),
                     const SizedBox(height: KokeSpace.xl),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: homeAction(
-                            Icons.auto_stories_rounded,
-                            'Songbook',
-                            'Browse songs',
-                            () => unawaited(openSongbook()),
-                          ),
-                        ),
-                        const SizedBox(width: KokeSpace.md),
-                        Expanded(
-                          child: homeAction(
-                            Icons.settings_remote_rounded,
-                            'Remote',
-                            'Control playback',
-                            openRemote,
-                          ),
-                        ),
-                      ],
+                    homeActions(
+                      homeAction(
+                        FontAwesomeIcons.bookOpen,
+                        'Songbook',
+                        'Browse',
+                        () => unawaited(openSongbook()),
+                      ),
+                      homeAction(
+                        FontAwesomeIcons.sliders,
+                        'Remote',
+                        'Playback',
+                        openRemote,
+                      ),
                     ),
                     const SizedBox(height: KokeSpace.md),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: homeAction(
-                            Icons.queue_music_rounded,
-                            'Queue',
-                            'Upcoming songs',
-                            openQueue,
-                          ),
+                    homeActions(
+                      homeAction(
+                        FontAwesomeIcons.listUl,
+                        'Queue',
+                        'Up next',
+                        openQueue,
+                      ),
+                      ListenableBuilder(
+                        listenable: session,
+                        builder: (context, _) => homeAction(
+                          FontAwesomeIcons.towerBroadcast,
+                          'Connection',
+                          ConnectionPhase.from(session).homeLabel,
+                          openConnection,
                         ),
-                        const SizedBox(width: KokeSpace.md),
-                        Expanded(
-                          child: homeAction(
-                            Icons.cast_connected_rounded,
-                            'Connection',
-                            'Join or manage TV',
-                            openConnection,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                     const SizedBox(height: KokeSpace.xxl),
                     discoverSongs(),
-                    const SizedBox(height: KokeSpace.lg),
                     TextButton(
+                      style: TextButton.styleFrom(
+                        alignment: Alignment.topCenter,
+                        padding: const EdgeInsets.fromLTRB(
+                          KokeSpace.md, 0, KokeSpace.md, KokeSpace.sm,
+                        ),
+                      ),
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(builder: (_) =>
                             PrivacyLegalPage(consentRequired: false,
@@ -2832,10 +2860,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Positioned.fill(
               child: AnimatedSwitcher(
                 duration: KokeMotion.duration(context, KokeMotion.standard),
-                child: searchOpen
+                child: searchOpen && !_queueSearchOpen
                     ? KeyedSubtree(
                         key: const ValueKey('search-open'),
-                        child: floatingSearchOverlay(),
+                        child: floatingSearchOverlay(context),
                       )
                     : const SizedBox.shrink(key: ValueKey('search-closed')),
               ),
@@ -2844,69 +2872,5 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       ),
     ),
-  );
-}
-
-class _ManualOfferDialog extends StatefulWidget {
-  const _ManualOfferDialog();
-
-  @override
-  State<_ManualOfferDialog> createState() => _ManualOfferDialogState();
-}
-
-class _ManualOfferDialogState extends State<_ManualOfferDialog> {
-  final controller = TextEditingController();
-  String? validationError;
-
-  void submit() {
-    try {
-      SharedInvitation.parse(controller.text);
-      Navigator.pop(context, controller.text);
-    } on FormatException {
-      setState(() {
-        validationError =
-            'Invalid or expired invitation. Paste the current TV QR JSON.';
-      });
-    } catch (_) {
-      setState(() {
-        validationError =
-            'Invalid invitation JSON. Check the text and try again.';
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Paste Invitation JSON'),
-    content: TextField(
-      controller: controller,
-      minLines: 2,
-      maxLines: 5,
-      autocorrect: false,
-      enableSuggestions: false,
-      textCapitalization: TextCapitalization.none,
-      smartDashesType: SmartDashesType.disabled,
-      smartQuotesType: SmartQuotesType.disabled,
-      onChanged: (_) {
-        if (validationError != null) setState(() => validationError = null);
-      },
-      decoration: InputDecoration(
-        hintText: 'Paste the TV QR JSON',
-        errorText: validationError,
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      TextButton(onPressed: submit, child: const Text('Connect')),
-    ],
   );
 }

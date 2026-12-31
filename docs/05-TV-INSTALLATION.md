@@ -1,5 +1,7 @@
 # Install K-OKE on Android TV
 
+For controlled manual testing with the December 31 local candidate, use `releases/2026-12-31/K-OKE-TV-v0.5.9.apk` and the accompanying local installation guide. Install over an existing compatible Release copy. During acceptance, verify the TV stays on past its normal screen timeout while playing, and confirm picture and audio on the target device.
+
 The TV app requires an **Android TV or Google TV device running Android 6.0 or newer**. Download the [K-OKE TV 0.5.8 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc1/K-OKE-TV-0.5.8.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc1). The Phone APK is a different file.
 
 ## Install and open

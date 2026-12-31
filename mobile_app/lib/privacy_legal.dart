@@ -1,6 +1,8 @@
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'koke_motion.dart';
 import 'koke_theme.dart';
 import 'koke_ui_tokens.dart';
 
@@ -84,7 +86,7 @@ class _LegalConsentGateState extends State<LegalConsentGate>
     if (!mounted || promptOpen) return;
     promptOpen = true;
     try {
-      await showDialog<void>(
+      await showKokeDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (_) => PrivacyLegalPage(
@@ -105,6 +107,7 @@ class _LegalConsentGateState extends State<LegalConsentGate>
     return Scaffold(
       appBar: AppBar(
         title: const Text('K-OKE'),
+        leading: KokeButtons.appBarLeading(context),
         toolbarHeight: KokeType.toolbarHeight(context),
       ),
       body: SafeArea(
@@ -217,9 +220,10 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
   }
 
   Future<void> deleteLocalLibrary() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showKokeDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Delete local library?'),
         content: const Text(
           'This removes this Phone\'s Favorites and cached Recently Played entries. It does not delete the Songbook, TV member record, shared queue, or TV playback history. TV history may appear again when this Phone reconnects. Deleting K-OKE data does not delete YouTube data.',
@@ -231,6 +235,7 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
+            style: KokeButtons.destructive(context),
             child: const Text('Delete local library'),
           ),
         ],
@@ -264,42 +269,107 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
     );
   }
 
-  Widget policyLinks(BuildContext context, KokeColors colors) => Material(
-    color: colors.surface,
-    borderRadius: BorderRadius.circular(14),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-          title: const Text('Privacy Policy'),
-          titleTextStyle: Theme.of(context).textTheme.titleMedium,
-          trailing: Padding(
-            padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
-            child: Icon(Icons.chevron_right, color: colors.cyan),
-          ),
-          onTap: busy ? null : () => openDocument(true),
+  Widget policyLinks(
+    BuildContext context,
+    KokeColors colors, {
+    bool showDetails = false,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    final feedback = KokeButtonFeedback.overlay(colors.cyan);
+
+    Widget policyRow({
+      required String title,
+      required String description,
+      required FaIconData icon,
+      required bool isPrivacy,
+    }) => ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: KokeSpace.lg),
+      leading: showDetails
+          ? ExcludeSemantics(
+              child: SizedBox.square(
+                dimension: 32,
+                child: Center(
+                  child: FaIcon(icon, size: 20, color: colors.cyan),
+                ),
+              ),
+            )
+          : null,
+      title: Text(title),
+      titleTextStyle: textTheme.titleMedium,
+      subtitle: showDetails
+          ? Padding(
+              padding: const EdgeInsets.only(top: KokeSpace.xs),
+              child: Text(description),
+            )
+          : null,
+      subtitleTextStyle: showDetails
+          ? textTheme.bodyMedium?.copyWith(
+              fontSize: 14,
+              color: colors.muted,
+            )
+          : null,
+      minLeadingWidth: showDetails ? 32 : null,
+      horizontalTitleGap: showDetails ? KokeSpace.md : null,
+      minVerticalPadding: showDetails ? KokeSpace.lg : null,
+      minTileHeight: showDetails ? 72 : null,
+      titleAlignment: showDetails ? ListTileTitleAlignment.center : null,
+      splashColor: showDetails ? feedback.resolve({WidgetState.pressed}) : null,
+      hoverColor: showDetails ? feedback.resolve({WidgetState.hovered}) : null,
+      focusColor: showDetails ? feedback.resolve({WidgetState.focused}) : null,
+      trailing: Padding(
+        padding: const EdgeInsetsDirectional.only(
+          start: KokeSpace.sm,
+          end: KokeSpace.xs,
         ),
-        Divider(height: 1, color: colors.border, indent: 16, endIndent: 16),
-        ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-          title: const Text('Terms of Use'),
-          titleTextStyle: Theme.of(context).textTheme.titleMedium,
-          trailing: Padding(
-            padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
-            child: Icon(Icons.chevron_right, color: colors.cyan),
-          ),
-          onTap: busy ? null : () => openDocument(false),
+        child: FaIcon(
+          FontAwesomeIcons.chevronRight,
+          size: showDetails ? 18 : null,
+          color: colors.cyan,
         ),
-      ],
-    ),
-  );
+      ),
+      onTap: busy ? null : () => openDocument(isPrivacy),
+    );
+
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(showDetails ? KokeSpace.lg : 14),
+        side: showDetails ? BorderSide(color: colors.border) : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          policyRow(
+            title: 'Privacy Policy',
+            description: 'How K-OKE handles your data.',
+            icon: FontAwesomeIcons.shield,
+            isPrivacy: true,
+          ),
+          Divider(
+            height: 1,
+            color: colors.border,
+            indent: KokeSpace.lg,
+            endIndent: KokeSpace.lg,
+          ),
+          policyRow(
+            title: 'Terms of Use',
+            description: 'Rules for using K-OKE.',
+            icon: FontAwesomeIcons.solidFileLines,
+            isPrivacy: false,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget versionFooter(BuildContext context, KokeColors colors) => Center(
     child: Text(
       'K-OKE \u2022 Version $legalPolicyVersion',
-      style: Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: colors.muted),
+      textAlign: widget.consentRequired ? TextAlign.center : null,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: colors.muted,
+        height: widget.consentRequired ? 1.5 : null,
+      ),
     ),
   );
 
@@ -308,14 +378,27 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
     final colors = KokeColors.of(context);
     final theme = Theme.of(context);
     if (widget.consentRequired) {
-      return PopScope(
+      final bodyStyle = theme.textTheme.bodyMedium;
+      final rowFeedback = KokeButtonFeedback.overlay(colors.cyan);
+      final transition = KokeMotion.duration(
+        context,
+        KokeButtonFeedback.transition,
+      );
+      final continueEnabled =
+          agreed && documentsReady && !busy && widget.onAccepted != null;
+      final disabledFill = theme.brightness == Brightness.dark
+          ? colors.elevated
+          : Color.lerp(colors.surfaceAlt, colors.border, .35)!;
+      final activeFill = KokeColors.dark.primaryAction;
+      final activeLabel = KokeColors.dark.onAccent;
+      final consent = PopScope(
         canPop: false,
         child: Dialog(
           key: const Key('legal-consent-modal'),
           backgroundColor: colors.background,
           insetPadding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 24,
+            horizontal: KokeSpace.lg,
+            vertical: KokeSpace.xxl,
           ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
@@ -324,32 +407,46 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.symmetric(
+                horizontal: KokeSpace.xl,
+                vertical: KokeSpace.xxl,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Welcome to K-OKE',
-                    textAlign: TextAlign.start,
-                    style: theme.textTheme.headlineSmall,
+                    'GET STARTED',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.cyan,
+                      letterSpacing: .8,
+                    ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: KokeSpace.sm),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Welcome to K-OKE',
+                      style: theme.textTheme.headlineLarge?.copyWith(
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: KokeSpace.md),
                   Text(
                     'Before you get started, please review our policies.',
-                    textAlign: TextAlign.start,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: colors.muted),
+                    style: bodyStyle?.copyWith(color: colors.muted),
                   ),
-                  const SizedBox(height: 20),
-                  policyLinks(context, colors),
+                  const SizedBox(height: KokeSpace.xxl),
+                  policyLinks(context, colors, showDetails: true),
                   if (documentsFailed) ...[
                     const SizedBox(height: 12),
                     Text(
                       'Policy text is unavailable. Agreement is blocked.',
-                      style: TextStyle(color: colors.error),
+                      style: TextStyle(color: colors.errorText),
                     ),
                   ],
-                  const SizedBox(height: 14),
+                  const SizedBox(height: KokeSpace.xl),
                   CheckboxListTile(
                     key: const Key('legal-agreement'),
                     value: agreed,
@@ -358,46 +455,99 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
                         : (value) => setState(() => agreed = value ?? false),
                     title: Text(
                       'I have read and agree to the Privacy Policy and Terms of Use.',
-                      style: theme.textTheme.bodyMedium,
+                      style: bodyStyle,
                     ),
                     activeColor: colors.cyan,
                     checkColor: colors.onAccent,
+                    overlayColor: rowFeedback,
+                    minTileHeight: KokeButtons.target,
+                    checkboxScaleFactor: 1.2,
+                    checkboxShape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(KokeSpace.xs),
+                    ),
                     controlAffinity: ListTileControlAffinity.leading,
                     contentPadding: EdgeInsets.zero,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: KokeSpace.xl),
                   if (retryNeeded)
                     TextButton(
                       onPressed: busy ? null : retryAgreement,
                       child: const Text('Retry loading agreement'),
                     ),
                   if (error != null)
-                    Text(error!, style: TextStyle(color: colors.error)),
-                  FilledButton(
-                    key: const Key('legal-continue'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
+                    Text(error!, style: TextStyle(color: colors.errorText)),
+                  TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(
+                      end: continueEnabled ? activeFill : disabledFill,
                     ),
-                    onPressed:
-                        agreed &&
-                            documentsReady &&
-                            !busy &&
-                            widget.onAccepted != null
-                        ? accept
-                        : null,
-                    child: Text(busy ? 'Saving...' : 'Agree & Continue'),
+                    duration: transition,
+                    curve: Curves.easeOut,
+                    builder: (context, fill, child) {
+                      // Keep the label legible as the fill moves between tones.
+                      final transitionLabel =
+                          fill == null || fill == activeFill || fill == disabledFill
+                          ? null
+                          : (fill.computeLuminance() >= .20
+                                ? activeLabel
+                                : KokeColors.dark.text);
+                      return FilledButton(
+                        key: const Key('legal-continue'),
+                        onPressed: continueEnabled ? accept : null,
+                        style: KokeButtonFeedback.style(
+                          FilledButton.styleFrom(
+                            backgroundColor: fill,
+                            foregroundColor: transitionLabel ?? activeLabel,
+                            disabledBackgroundColor: fill,
+                            disabledForegroundColor:
+                                transitionLabel ?? colors.muted,
+                            textStyle: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w500,
+                              height: 1.4,
+                            ),
+                          ),
+                          activeLabel,
+                        ).copyWith(
+                          animationDuration: transition,
+                          splashFactory: transition == Duration.zero
+                              ? NoSplash.splashFactory
+                              : InkRipple.splashFactory,
+                        ),
+                        child: child!,
+                      );
+                    },
+                    child: Text(
+                      busy ? 'Saving...' : 'Agree & Continue',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
+                  const SizedBox(height: KokeSpace.sm),
                   TextButton(
                     onPressed: busy ? null : () => Navigator.of(context).pop(),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.muted,
+                      textStyle: theme.textTheme.labelMedium?.copyWith(
+                        height: 1.4,
+                      ),
+                    ),
                     child: const Text('Not now'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: KokeSpace.md),
                   versionFooter(context, colors),
                 ],
               ),
             ),
           ),
         ),
+      );
+      return Theme(
+        data: theme.copyWith(
+          highlightColor: colors.cyan.withValues(alpha: .08),
+          splashColor: rowFeedback.resolve({WidgetState.pressed}),
+          splashFactory: transition == Duration.zero
+              ? NoSplash.splashFactory
+              : InkRipple.splashFactory,
+        ),
+        child: consent,
       );
     }
 
@@ -408,7 +558,7 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
         leading: IconButton(
           tooltip: 'Close Privacy and Legal',
           onPressed: widget.onClose ?? () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.close),
+          icon: const FaIcon(FontAwesomeIcons.xmark),
         ),
       ),
       body: SafeArea(
@@ -424,19 +574,20 @@ class _PrivacyLegalPageState extends State<PrivacyLegalPage> {
                   const SizedBox(height: 12),
                   Text(
                     'Policy text is unavailable. Agreement is blocked.',
-                    style: TextStyle(color: colors.error),
+                    style: TextStyle(color: colors.errorText),
                   ),
                 ],
                 if (widget.onDeleteLocal != null) ...[
                   const SizedBox(height: 24),
                   TextButton.icon(
                     onPressed: deleteLocalLibrary,
-                    icon: const Icon(Icons.delete_outline),
+                    style: KokeButtons.destructive(context),
+                    icon: const FaIcon(FontAwesomeIcons.solidTrashCan),
                     label: const Text('Delete local library data'),
                   ),
                 ],
                 if (error != null)
-                  Text(error!, style: TextStyle(color: colors.error)),
+                  Text(error!, style: TextStyle(color: colors.errorText)),
                 const SizedBox(height: 28),
                 versionFooter(context, colors),
               ],
@@ -483,6 +634,7 @@ class _LegalDocumentPageState extends State<_LegalDocumentPage> {
       appBar: AppBar(
         toolbarHeight: KokeType.toolbarHeight(context),
         title: Text(widget.isPrivacy ? 'Privacy Policy' : 'Terms of Use'),
+        leading: KokeButtons.appBarLeading(context),
       ),
       body: SafeArea(
         child: Center(
@@ -563,7 +715,7 @@ class _LegalDocumentPageState extends State<_LegalDocumentPage> {
                         child: const Text('Email K-OKE'),
                       ),
                       if (error != null)
-                        Text(error!, style: TextStyle(color: colors.error)),
+                        Text(error!, style: TextStyle(color: colors.errorText)),
                     ],
                   ),
                 );

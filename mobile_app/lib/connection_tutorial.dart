@@ -56,40 +56,15 @@ class _ConnectionTutorialState extends State<ConnectionTutorial>
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: Theme.of(context).brightness == Brightness.dark
-            ? [
-                KokeColors.of(context).surface,
-                KokeColors.of(context).background,
-              ]
-            : [
-                KokeColors.of(context).surface,
-                KokeColors.of(context).surfaceAlt,
-              ],
-      ),
+      color: KokeColors.of(context).surface,
       borderRadius: BorderRadius.circular(22),
       border: Border.all(color: KokeColors.of(context).border),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x22000000),
-          blurRadius: 14,
-          offset: Offset(0, 6),
-        ),
-      ],
     ),
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
+      padding: const EdgeInsets.all(KokeSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'CONNECT TO TV',
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(color: KokeColors.of(context).highlight),
-          ),
-          const SizedBox(height: 6),
           LayoutBuilder(
             builder: (context, constraints) => Semantics(
               label: widget.joined
@@ -99,8 +74,8 @@ class _ConnectionTutorialState extends State<ConnectionTutorial>
                 key: const Key('connection_illustration'),
                 width: constraints.maxWidth,
                 height: math.min(
-                  (constraints.maxWidth * .61).clamp(120.0, 242.0),
-                  MediaQuery.sizeOf(context).height * .35,
+                  (constraints.maxWidth * .61).clamp(96.0, 144.0),
+                  MediaQuery.sizeOf(context).height * .30,
                 ),
                 child: AnimatedBuilder(
                   animation: _scan,
@@ -118,20 +93,6 @@ class _ConnectionTutorialState extends State<ConnectionTutorial>
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Center(
-            child: AnimatedSwitcher(
-              duration: KokeMotion.duration(context, KokeMotion.carousel),
-              child: Text(
-                widget.joined
-                    ? "Your phone is connected. You're ready to sing!"
-                    : 'Scan the QR code shown on your TV to connect.',
-                key: ValueKey(widget.joined),
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
           ),

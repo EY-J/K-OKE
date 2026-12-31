@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:image_picker_android/image_picker_android.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
@@ -8,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'feasibility/shared_session.dart';
+import 'koke_motion.dart';
 import 'koke_theme.dart';
 import 'koke_ui_tokens.dart';
 
@@ -116,14 +118,10 @@ class _KokeQrScannerPageState extends State<KokeQrScannerPage> {
 
   void _showError(String message) {
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: KokeColors.dark.surface,
-        behavior: SnackBarBehavior.floating,
-      ),
+    KokeNotice.show(
+      context,
+      content: Text(message),
+      tone: KokeNoticeTone.error,
     );
   }
 
@@ -196,8 +194,9 @@ class _KokeQrScannerPageState extends State<KokeQrScannerPage> {
         elevation: 0,
         shape: Border(bottom: BorderSide(color: colors.border)),
         titleSpacing: 0,
+        leading: KokeButtons.appBarLeading(context),
         title: Text(
-          'Scan TV session QR',
+          'Scan TV QR',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.headlineMedium
@@ -236,42 +235,38 @@ class _KokeQrScannerPageState extends State<KokeQrScannerPage> {
                     }
                   },
                 ),
-          const IgnorePointer(child: _ScannerVisualOverlay()),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    OutlinedButton.icon(
-                      key: const Key('upload_qr_code'),
-                      onPressed: _uploadBusy ? null : _uploadQr,
-                      icon: const Icon(Icons.photo_library_outlined, size: 19),
-                      label: const Text('Upload QR Code'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: colors.cyan,
-                        backgroundColor: colors.surface,
-                        side: BorderSide(
-                          color: colors.cyan.withValues(alpha: 0.36),
-                        ),
-                        minimumSize: const Size(220, 48),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Select a QR code image from your gallery.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: colors.muted),
-                    ),
-                  ],
+          const _ScannerVisualOverlay(),
+        ],
+      ),
+      bottomNavigationBar: ColoredBox(
+        color: colors.background,
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.symmetric(horizontal: KokeSpace.lg),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: KokeSpace.md),
+            child: Align(
+              alignment: Alignment.center,
+              heightFactor: 1,
+              child: OutlinedButton.icon(
+                key: const Key('upload_qr_code'),
+                onPressed: _uploadBusy ? null : _uploadQr,
+                icon: const FaIcon(FontAwesomeIcons.solidImages, size: 19),
+                label: const Text(
+                  'Upload QR Code',
+                  textAlign: TextAlign.center,
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colors.cyan,
+                  disabledForegroundColor: colors.muted,
+                  backgroundColor: colors.surface,
+                  side: BorderSide(color: colors.cyan.withValues(alpha: .36)),
+                  minimumSize: const Size(220, 48),
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -283,164 +278,116 @@ class _ScannerVisualOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const colors = KokeColors.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            colors.background.withValues(alpha: 0.76),
-            colors.background.withValues(alpha: 0.08),
-            colors.background.withValues(alpha: 0.08),
-            colors.background.withValues(alpha: 0.78),
-          ],
-          stops: const [0, 0.28, 0.64, 1],
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  colors.background.withValues(alpha: .76),
+                  colors.background.withValues(alpha: .08),
+                  colors.background.withValues(alpha: .08),
+                  colors.background.withValues(alpha: .78),
+                ],
+                stops: const [0, .28, .64, 1],
+              ),
+            ),
+          ),
         ),
-      ),
-      child: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final landscape = constraints.maxWidth > constraints.maxHeight;
-            final compact = landscape || constraints.maxHeight < 540;
-            final frame = LayoutBuilder(
-              builder: (context, space) {
-                final size = math.max(
-                  0.0,
-                  math.min(
-                    330.0,
-                    math.min(space.maxWidth - 8, space.maxHeight - 8),
-                  ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              KokeSpace.lg,
+              KokeSpace.md,
+              KokeSpace.lg,
+              0,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final landscape = constraints.maxWidth > constraints.maxHeight;
+                final type = Theme.of(context).textTheme;
+                final instruction = Text(
+                  'Center the TV QR',
+                  textAlign: TextAlign.center,
+                  style: type.labelLarge?.copyWith(color: colors.text),
                 );
-                return Center(
-                  child: SizedBox.square(
-                    dimension: size,
-                    child: CustomPaint(
-                      key: const Key('scanner_viewfinder'),
-                      painter: _ViewfinderPainter(colors.cyan),
+                final guide = IgnorePointer(
+                  child: Container(
+                    key: const Key('scanner_guidance_card'),
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(KokeSpace.sm),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      border: Border.all(color: colors.border),
+                      borderRadius: BorderRadius.circular(KokeSpace.md),
+                    ),
+                    child: Text(
+                      'Next, enter the Shared PIN.',
+                      textAlign: TextAlign.center,
+                      style: type.bodySmall?.copyWith(color: colors.text),
                     ),
                   ),
+                );
+                final cameraGuide = Column(
+                  children: [
+                    instruction,
+                    const SizedBox(height: KokeSpace.sm),
+                    const Expanded(child: _ScannerFrame()),
+                  ],
+                );
+                return Column(
+                  children: [
+                    if (landscape)
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Expanded(child: cameraGuide),
+                            const SizedBox(width: KokeSpace.lg),
+                            Expanded(child: Center(child: guide)),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      Expanded(child: cameraGuide),
+                      const SizedBox(height: KokeSpace.sm),
+                      guide,
+                    ],
+                  ],
                 );
               },
-            );
-            final instruction = _scanInstruction(
-              context,
-              colors,
-              compact: compact,
-            );
-            final guide = _guidanceCard(context, colors, compact: compact);
-
-            if (landscape) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 78),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        children: [
-                          instruction,
-                          const SizedBox(height: 8),
-                          Expanded(child: frame),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 18),
-                    Expanded(child: Center(child: guide)),
-                  ],
-                ),
-              );
-            }
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              child: Column(
-                children: [
-                  instruction,
-                  const SizedBox(height: 12),
-                  Expanded(child: frame),
-                  const SizedBox(height: 12),
-                  guide,
-                  const SizedBox(height: 78),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _scanInstruction(
-    BuildContext context,
-    KokeColors colors, {
-    required bool compact,
-  }) => Row(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      Icon(Icons.center_focus_strong_rounded, color: colors.cyan, size: 20),
-      const SizedBox(width: 8),
-      Flexible(
-        child: Text(
-          'Align the TV QR inside the frame',
-          maxLines: 2,
-          textAlign: TextAlign.center,
-          style:
-              (compact
-                      ? Theme.of(context).textTheme.labelLarge
-                      : Theme.of(context).textTheme.titleMedium)
-                  ?.copyWith(color: colors.text),
-        ),
-      ),
-    ],
-  );
-
-  Widget _guidanceCard(
-    BuildContext context,
-    KokeColors colors, {
-    required bool compact,
-  }) => Container(
-    key: const Key('scanner_guidance_card'),
-    width: double.infinity,
-    padding: EdgeInsets.all(compact ? 12 : 16),
-    decoration: BoxDecoration(
-      color: colors.surface.withValues(alpha: 0.92),
-      border: Border.all(color: colors.cyan.withValues(alpha: 0.28)),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.tv_rounded, color: colors.cyan, size: 22),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Point your camera at the QR shown on the TV.',
-                style:
-                    (compact
-                            ? Theme.of(context).textTheme.labelMedium
-                            : Theme.of(context).textTheme.titleSmall)
-                        ?.copyWith(color: colors.text),
-              ),
-              SizedBox(height: compact ? 5 : 9),
-              Text(
-                compact
-                    ? 'Keep the QR fully visible and your phone steady. Enter the Shared PIN when prompted.'
-                    : 'Make sure the TV QR is fully visible. Keep your phone steady while scanning. Enter the Shared PIN when prompted.',
-                style:
-                    (compact
-                            ? Theme.of(context).textTheme.labelSmall
-                            : Theme.of(context).textTheme.bodySmall)
-                        ?.copyWith(
-                          color: colors.muted,
-                          fontWeight: FontWeight.w400,
-                        ),
-              ),
-            ],
+            ),
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ScannerFrame extends StatelessWidget {
+  const _ScannerFrame();
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: LayoutBuilder(
+      builder: (context, space) {
+        final size = math.max(
+          0.0,
+          math.min(330.0, math.min(space.maxWidth - 8, space.maxHeight - 8)),
+        );
+        return Center(
+          child: SizedBox.square(
+            dimension: size,
+            child: CustomPaint(
+              key: const Key('scanner_viewfinder'),
+              painter: _ViewfinderPainter(KokeColors.dark.cyan),
+            ),
+          ),
+        );
+      },
     ),
   );
 }
@@ -495,15 +442,7 @@ class _ViewfinderPainter extends CustomPainter {
         ..lineTo(right, bottom - length),
     ];
     for (final corner in corners) {
-      canvas.drawPath(
-        corner,
-        Paint()
-          ..color = accent.withValues(alpha: 0.28)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 7
-          ..strokeCap = StrokeCap.round
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-      );
+
       canvas.drawPath(
         corner,
         Paint()

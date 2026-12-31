@@ -80,3 +80,6 @@ docs/*screenshot*.png
 
 # Private owner-only development records
 owner-notes/
+
+# Local signed release packages and acceptance records
+/releases/

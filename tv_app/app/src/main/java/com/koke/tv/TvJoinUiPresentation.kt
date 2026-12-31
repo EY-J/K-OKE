@@ -29,6 +29,23 @@ internal fun tvJoinLayout(viewWidthDp: Float, viewHeightDp: Float): TvJoinLayout
         if (width < 600f) 10 else if (compact) 11 else 14)
 }
 
+internal data class TvJoinGuideLayout(
+    val phonesHeightDp: Float,
+    val actionHeightDp: Float,
+    val gapDp: Float,
+    val inlineReopen: Boolean,
+)
+
+internal fun tvJoinGuideLayout(columnHeightDp: Float, compact: Boolean, canReopen: Boolean): TvJoinGuideLayout {
+    val phonesHeight = if (compact) 84f else 94f
+    val gap = if (compact) 8f else 12f
+    val reopenHeight = if (canReopen) 42f + gap else 0f
+    val guideHeight = columnHeightDp - phonesHeight - 46f - 2f * gap - reopenHeight
+    // The compact guide needs room for four text groups and its edge padding.
+    return if (guideHeight >= 112f) TvJoinGuideLayout(phonesHeight, 46f, gap, false)
+        else TvJoinGuideLayout(48f, 42f, 4f, canReopen)
+}
+
 /** Read-only projection of existing V2 state for the Join Shared Session screen. */
 internal data class TvJoinUiPresentation(
     val qrPayload: String,

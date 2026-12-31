@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'feasibility/shared_session.dart';
@@ -6,48 +6,72 @@ import 'connection_tutorial.dart';
 import 'invite_singer_sheet.dart';
 import 'koke_motion.dart';
 import 'koke_theme.dart';
+import 'koke_ui_tokens.dart';
+
+/// The connection state displayed by Home and Connection.
+enum ConnectionPhase {
+  connected('Connected'),
+  connecting('Connecting'),
+  reconnecting('Reconnecting'),
+  pairedOffline('Paired but offline'),
+  notPaired('Not paired');
+
+  const ConnectionPhase(this.label);
+  final String label;
+
+  String get homeLabel => switch (this) {
+    notPaired => 'Connect to TV',
+    pairedOffline => 'Paired offline',
+    _ => label,
+  };
+
+  static ConnectionPhase from(SharedSessionConnection session) {
+    if (session.state == 'joined') return connected;
+    if (session.state == 'joining') return connecting;
+    if ((session.state == 'reconnecting' ||
+            session.isReconnectionAttemptActive) &&
+        (session.error?.isEmpty ?? true)) {
+      return reconnecting;
+    }
+    return session.hasSavedPairing ? pairedOffline : notPaired;
+  }
+}
 
 class _ConnectionStatus {
   const _ConnectionStatus(
     this.heading,
-    this.message,
-    this.icon, {
+    this.message, {
     this.failure = false,
     this.success = false,
     this.retryableError = false,
   });
 
   final String heading;
-  final String message;
-  final IconData icon;
+  final String? message;
   final bool failure;
   final bool success;
   final bool retryableError;
 
-  static _ConnectionStatus from(SharedSessionConnection session) {
+  static _ConnectionStatus from(
+    SharedSessionConnection session,
+    ConnectionPhase phase,
+  ) {
     if (session.state == 'session ended' ||
         session.state == 'pairing expired') {
       return const _ConnectionStatus(
         'TV session unavailable',
         'Unpair before joining another TV session.',
-        Icons.link_off_rounded,
       );
     }
     if (session.state == 'pairing recovery required') {
       return const _ConnectionStatus(
         'Saved pairing needs attention',
         unreadableTvPairingMessage,
-        Icons.verified_user_outlined,
         failure: true,
       );
     }
     if (session.state == 'joined') {
-      return const _ConnectionStatus(
-        'Connected',
-        'Successfully connected to your TV.',
-        Icons.check_circle_outline_rounded,
-        success: true,
-      );
+      return const _ConnectionStatus('Connected', null, success: true);
     }
     final error = session.error?.toLowerCase() ?? '';
     if (error.contains('certificate') ||
@@ -58,15 +82,13 @@ class _ConnectionStatus {
       return const _ConnectionStatus(
         'Secure connection needs attention',
         'Scan a new TV QR to reconnect securely.',
-        Icons.verified_user_outlined,
         failure: true,
       );
     }
     if (error.contains('incorrect pin') || error.contains('wrong pin')) {
       return const _ConnectionStatus(
         'Incorrect PIN',
-        'Incorrect PIN. Please try again.',
-        Icons.lock_outline_rounded,
+        'Use the Shared PIN shown on your TV.',
         failure: true,
       );
     }
@@ -74,7 +96,6 @@ class _ConnectionStatus {
       return const _ConnectionStatus(
         'Check the PIN',
         'Enter the six-digit PIN shown on your TV.',
-        Icons.lock_outline_rounded,
         failure: true,
       );
     }
@@ -83,7 +104,6 @@ class _ConnectionStatus {
       return const _ConnectionStatus(
         'Unable to join',
         'Check the TV PIN, or scan a new QR code from your TV.',
-        Icons.qr_code_rounded,
         failure: true,
       );
     }
@@ -91,52 +111,31 @@ class _ConnectionStatus {
       return const _ConnectionStatus(
         'QR code expired',
         'Scan a new QR code from your TV.',
-        Icons.qr_code_rounded,
         failure: true,
       );
     }
     if (error.isNotEmpty) {
-      return const _ConnectionStatus(
-        'Unable to connect',
-        'Please try again.',
-        Icons.wifi_off_rounded,
+      return _ConnectionStatus(
+        phase == ConnectionPhase.pairedOffline
+            ? phase.label
+            : 'Unable to connect',
+        'Check that your TV is on and on the same Wi-Fi.',
         failure: true,
         retryableError: true,
       );
     }
-    if (session.state == 'joining') {
-      return const _ConnectionStatus(
-        'Connecting to your TV...',
-        'Keep your TV turned on and connected to Wi-Fi.',
-        Icons.sync_rounded,
-      );
-    }
-    if (session.state == 'reconnecting') {
-      return const _ConnectionStatus(
-        'Reconnecting to your TV...',
-        'Keep your TV turned on and connected to Wi-Fi.',
-        Icons.sync_rounded,
-      );
-    }
-    if (session.state == 'session ended') {
-      return const _ConnectionStatus(
-        'TV session ended',
-        'Scan a new QR code from your TV.',
-        Icons.tv_off_rounded,
-      );
-    }
-    if (session.credential != null) {
-      return const _ConnectionStatus(
-        'TV not connected',
-        'Open the TV session to reconnect.',
-        Icons.tv_off_rounded,
-      );
-    }
-    return const _ConnectionStatus(
-      'Not paired',
-      'Connect to your TV to get started.',
-      Icons.tv_rounded,
-    );
+    return switch (phase) {
+      ConnectionPhase.connecting ||
+      ConnectionPhase.reconnecting => _ConnectionStatus(
+        phase.label,
+        'Keep your TV on and connected to Wi-Fi.',
+      ),
+      ConnectionPhase.pairedOffline => _ConnectionStatus(
+        phase.label,
+        'Open K-OKE on your TV to reconnect.',
+      ),
+      _ => _ConnectionStatus(phase.label, null),
+    };
   }
 }
 
@@ -146,7 +145,6 @@ class ConnectionModal extends StatelessWidget {
     super.key,
     required this.session,
     required this.onScanQr,
-    required this.onPasteQr,
     required this.onReconnect,
     this.onEditNickname,
     required this.onLeave,
@@ -155,265 +153,274 @@ class ConnectionModal extends StatelessWidget {
 
   final SharedSessionConnection session;
   final VoidCallback onScanQr;
-  final VoidCallback onPasteQr;
   final VoidCallback onReconnect;
   final VoidCallback? onEditNickname;
   final VoidCallback onLeave;
   final VoidCallback onClose;
 
-  String _initials(String nickname) {
-    final words = nickname
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .toList();
-    if (words.isEmpty) return '?';
-    if (words.length == 1) {
-      return String.fromCharCodes(words.first.runes.take(2)).toUpperCase();
-    }
-    return words
-        .take(2)
-        .map((word) => String.fromCharCode(word.runes.first))
-        .join()
-        .toUpperCase();
-  }
-
   Widget _profileRow(BuildContext context, String? nickname) {
     final colors = KokeColors.of(context);
+    final type = Theme.of(context).textTheme;
     final name = nickname?.trim();
-    return Row(
+    return Column(
       key: const Key('connection_singer_profile_card'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          key: const Key('connection_singer_avatar'),
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
+        Text(
+          'Singer nickname',
+          style: type.bodySmall?.copyWith(color: colors.muted),
+        ),
+        const SizedBox(height: KokeSpace.sm),
+        DecoratedBox(
+          key: const Key('connection_nickname_row'),
           decoration: BoxDecoration(
-            color: colors.surfaceAlt,
-            shape: BoxShape.circle,
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(KokeSpace.md),
           ),
-          child: Text(
-            _initials(name ?? ''),
-            style: TextStyle(color: colors.cyan, fontWeight: FontWeight.w600),
-          ),
-        ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'YOUR SINGER NICKNAME',
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: colors.muted),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                name == null || name.isEmpty ? 'Choose nickname' : name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 4),
-        TextButton.icon(
-          key: const Key('connection_edit_nickname'),
-          onPressed: onEditNickname,
-          icon: const Icon(Icons.edit_rounded, size: 16),
-          label: const Text('Edit'),
-          style: TextButton.styleFrom(
-            foregroundColor: colors.cyan,
-            minimumSize: const Size(48, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: KokeSpace.lg,
+              vertical: KokeSpace.xs,
+            ),
+            child: Row(
+              children: [
+                FaIcon(
+                  FontAwesomeIcons.microphone,
+                  size: 20,
+                  color: colors.cyan,
+                ),
+                const SizedBox(width: KokeSpace.md),
+                Expanded(
+                  child: Text(
+                    name == null || name.isEmpty ? 'Choose nickname' : name,
+                    style: type.titleMedium?.copyWith(color: colors.text),
+                  ),
+                ),
+                if (onEditNickname != null)
+                  TextButton.icon(
+                    key: const Key('connection_edit_nickname'),
+                    onPressed: onEditNickname,
+                    icon: const FaIcon(FontAwesomeIcons.pen, size: 16),
+                    label: const Text('Edit'),
+                  ),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  ButtonStyle _connectionActionStyle(BuildContext context) => ButtonStyle(
-    minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
-    visualDensity: VisualDensity.compact,
-    padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
-    textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.labelLarge),
-    shape: WidgetStatePropertyAll(
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-    ),
-  );
-
-  Widget _scanButton(BuildContext context, {required bool outlined}) {
-    const icon = Icon(Icons.qr_code_scanner_rounded, size: 16);
-    const label = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text('Scan TV QR', maxLines: 1, softWrap: false),
+  Widget _scanButton(
+    BuildContext context, {
+    required bool outlined,
+    required bool primary,
+  }) {
+    const icon = FaIcon(FontAwesomeIcons.qrcode, size: 22);
+    const label = Text('Scan TV QR', textAlign: TextAlign.center);
+    final style = primary
+        ? FilledButtonTheme.of(context).style ??
+              KokeButtons.primary(KokeColors.of(context))
+        : KokeButtons.secondary(context, outlined: outlined);
+    final compact = style.copyWith(
+      padding: const WidgetStatePropertyAll(EdgeInsets.all(KokeSpace.sm)),
     );
-    final colors = KokeColors.of(context);
-    final style = KokeButtonFeedback.style(
-      _connectionActionStyle(context).merge(
-        OutlinedButton.styleFrom(
-          foregroundColor: colors.cyan,
-          backgroundColor: colors.navigationTile,
-          disabledBackgroundColor: colors.surface,
-          disabledForegroundColor: colors.muted,
-          side: outlined ? BorderSide(color: colors.border) : null,
-        ),
-      ),
-      colors.cyan,
-    );
-    return SizedBox(
-      height: 48,
-      child: outlined
-          ? OutlinedButton.icon(
-              onPressed: onScanQr,
-              icon: icon,
-              label: label,
-              style: style,
-            )
-          : FilledButton.icon(
-              onPressed: onScanQr,
-              icon: icon,
-              label: label,
-              style: style,
-            ),
-    );
+    return outlined
+        ? OutlinedButton.icon(
+            onPressed: onScanQr,
+            icon: icon,
+            label: label,
+            style: compact,
+          )
+        : FilledButton.icon(
+            onPressed: onScanQr,
+            icon: icon,
+            label: label,
+            style: compact,
+          );
   }
 
-  Widget _leaveButton(BuildContext context, bool hasPairing) {
-    final colors = KokeColors.of(context);
-    final mutedRed = Color.lerp(colors.errorText, colors.muted, .12)!;
-    final borderRed = Color.lerp(colors.border, mutedRed, .55)!;
-    return SizedBox(
-      height: 48,
-      child: OutlinedButton.icon(
-        onPressed: hasPairing ? onLeave : null,
-        icon: const Icon(Icons.link_off_rounded, size: 16),
-        label: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text('Unpair', maxLines: 1, softWrap: false),
+  Widget _leaveButton(BuildContext context, bool hasPairing) =>
+      OutlinedButton.icon(
+        onPressed: hasPairing ? () => _confirmUnpair(context) : null,
+        icon: const FaIcon(FontAwesomeIcons.linkSlash, size: 20),
+        label: const Text('Unpair', textAlign: TextAlign.center),
+        style: KokeButtons.destructiveOutline(context).copyWith(
+          padding: const WidgetStatePropertyAll(EdgeInsets.all(KokeSpace.sm)),
         ),
-        style: KokeButtonFeedback.style(
-          _connectionActionStyle(context)
-              .merge(
-                OutlinedButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                  foregroundColor: mutedRed,
-                  disabledForegroundColor: colors.muted,
-                ),
-              )
-              .copyWith(
-                side: WidgetStateProperty.resolveWith(
-                  (states) => BorderSide(
-                    color: states.contains(WidgetState.disabled)
-                        ? colors.border
-                        : borderRed,
+      );
+
+  Future<void> _confirmUnpair(BuildContext context) async {
+    final saved = session.credential;
+    final connected = session.state == 'joined';
+    final confirmed = await showKokeDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: const Text('Unpair this phone?'),
+        content: Text(
+          connected
+              ? 'This disconnects this phone. To join again, scan the QR code on your TV.'
+              : 'This removes the saved pairing from this phone. The TV may still list this phone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            style: KokeButtons.destructiveFilled(dialog),
+            child: const Text('Unpair'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true &&
+        context.mounted &&
+        session.hasSavedPairing &&
+        saved?.tvId == session.credential?.tvId &&
+        saved?.sessionId == session.credential?.sessionId) {
+      onLeave();
+    }
+  }
+
+  Widget _header(BuildContext context, ConnectionPhase phase) {
+    final colors = KokeColors.of(context);
+    final type = Theme.of(context).textTheme;
+    final accent = switch (phase) {
+      ConnectionPhase.connected => colors.connected,
+      ConnectionPhase.connecting || ConnectionPhase.reconnecting =>
+        KokeNotice.accent(KokeNoticeTone.warning, colors: colors),
+      ConnectionPhase.pairedOffline => colors.errorText,
+      ConnectionPhase.notPaired => colors.muted,
+    };
+    return Row(
+      key: const Key('connection_header'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: KokeSpace.sm),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: KokeSpace.md,
+              runSpacing: KokeSpace.xs,
+              children: [
+                Text('Connection', style: type.headlineMedium),
+                Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(
+                        child: FaIcon(
+                          FontAwesomeIcons.solidCircle,
+                          key: const Key('connection_status_dot'),
+                          size: 8,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(width: KokeSpace.xs),
+                      Flexible(
+                        child: Text(
+                          phase.label,
+                          style: type.labelLarge?.copyWith(
+                            color: phase == ConnectionPhase.notPaired
+                                ? colors.muted
+                                : colors.text,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-          mutedRed,
+              ],
+            ),
+          ),
         ),
-      ),
+        const SizedBox(width: KokeSpace.xs),
+        IconButton(
+          tooltip: 'Close connection',
+          onPressed: onClose,
+          constraints: const BoxConstraints.tightFor(
+            width: KokeButtons.target,
+            height: KokeButtons.target,
+          ),
+          icon: const FaIcon(FontAwesomeIcons.xmark, size: 20),
+        ),
+      ],
     );
   }
 
-  Widget _statusCard(BuildContext context, _ConnectionStatus status) {
+  Widget? _connectionDetails(
+    BuildContext context,
+    ConnectionPhase phase,
+    _ConnectionStatus status,
+  ) {
     final colors = KokeColors.of(context);
-    final accent = status.failure
-        ? colors.errorText
-        : status.success
-        ? colors.connected
-        : colors.cyan;
-    return Container(
-      key: const Key('connection_status_card'),
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border.all(color: colors.border),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    final type = Theme.of(context).textTheme;
+    final issue = status.heading == phase.label ? null : status.heading;
+    final message = status.message;
+    final busy =
+        !status.failure &&
+        (session.state == 'joining' || session.isReconnectionAttemptActive);
+    final retry =
+        !busy && status.retryableError && session.canRetrySavedPairing;
+    final profile =
+        status.success && (session.nickname != null || onEditNickname != null);
+    final hasDetails = issue != null || message != null || retry;
+    if (!hasDetails && !profile) return null;
+
+    return Column(
+      key: const Key('connection_details'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasDetails)
           Row(
             children: [
-              Icon(status.icon, color: accent, size: 22),
-              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      status.heading,
-                      style: TextStyle(
-                        color: colors.text,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      status.message,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              if (session.state == 'joining' ||
-                  session.isReconnectionAttemptActive) ...[
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: Center(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colors.cyan,
-                      ),
-                    ),
+                child: Semantics(
+                  liveRegion: issue != null,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (issue != null) Text(issue, style: type.titleMedium),
+                      if (message != null)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top: issue != null ? KokeSpace.xs : 0,
+                          ),
+                          child: Text(
+                            message,
+                            style: type.bodySmall?.copyWith(
+                              color: colors.muted,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ] else if (status.retryableError &&
-                  session.canRetrySavedPairing) ...[
-                const SizedBox(width: 8),
+              ),
+              if (retry)
                 IconButton(
                   key: const Key('connection_reconnect_icon'),
                   tooltip: 'Reconnect to TV',
                   onPressed: onReconnect,
-                  icon: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceAlt,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.refresh_rounded,
-                      size: 20,
-                      color: colors.cyan,
-                    ),
-                  ),
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    padding: EdgeInsets.zero,
+                  icon: FaIcon(
+                    FontAwesomeIcons.arrowRotateRight,
+                    color: colors.cyan,
                   ),
                 ),
-              ],
             ],
           ),
-          if (status.success && onEditNickname != null) ...[
-            const SizedBox(height: 11),
-            Divider(height: 1, thickness: 1, color: colors.border),
-            const SizedBox(height: 10),
-            _profileRow(context, session.nickname),
-          ],
+        if (profile) ...[
+          if (hasDetails) const SizedBox(height: KokeSpace.lg),
+          _profileRow(context, session.nickname),
         ],
-      ),
+      ],
     );
   }
 
@@ -421,95 +428,105 @@ class ConnectionModal extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: session,
     builder: (context, _) {
-      final joined = session.state == 'joined';
+      final phase = ConnectionPhase.from(session);
+      final joined = phase == ConnectionPhase.connected;
       final hasPairing = session.hasSavedPairing;
-      final status = _ConnectionStatus.from(session);
-      return Scaffold(
-        backgroundColor: KokeColors.of(context).background,
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Close connection',
-                        onPressed: onClose,
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Connection',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  ConnectionTutorial(joined: joined),
-                  KokeStateTransition(
-                    stateKey: '${status.heading}:${status.message}',
-                    child: _statusCard(context, status),
-                  ),
-                  if (session.joinNotice case final notice?) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      notice,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: KokeColors.of(context).errorText),
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  if (session.canInvite) ...[
-                    FilledButton.icon(
-                      key: const Key('invite_a_singer'),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                      ),
-                      onPressed: () => showModalBottomSheet<void>(
-                        context: context,
-                        isScrollControlled: true,
-                        useSafeArea: true,
-                        showDragHandle: true,
-                        builder: (_) => InviteSingerSheet(session: session),
-                      ),
-                      icon: const Icon(Icons.person_add_alt_1_rounded),
-                      label: const Text('Invite a Singer'),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  Row(
-                    key: const Key('connection_actions'),
-                    children: [
-                      Expanded(child: _scanButton(context, outlined: joined)),
-                      const SizedBox(width: 10),
-                      Expanded(child: _leaveButton(context, hasPairing)),
-                    ],
-                  ),
-                  if (kDebugMode) ...[
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: Alignment.center,
-                      child: TextButton.icon(
-                        onPressed: joined ? null : onPasteQr,
-                        icon: const Icon(Icons.content_paste_rounded, size: 16),
-                        label: const Text('Paste Invitation JSON'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          textStyle: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+      final status = _ConnectionStatus.from(session, phase);
+      final showTutorial =
+          phase == ConnectionPhase.notPaired && !status.failure;
+      final details = _connectionDetails(context, phase, status);
+      final colors = KokeColors.of(context);
+      return SafeArea(
+        child: Dialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: KokeSpace.lg,
+            vertical: KokeSpace.md,
+          ),
+          constraints: const BoxConstraints(maxWidth: 640),
+          backgroundColor: colors.background,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(KokeSpace.xl),
+            side: BorderSide(color: colors.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            width: double.infinity,
+            child: ListView(
+              primary: false,
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(
+                KokeSpace.xl,
+                KokeSpace.md,
+                KokeSpace.xl,
+                KokeSpace.xxl + KokeSpace.sm,
               ),
+              children: [
+                _header(context, phase),
+                if (showTutorial) ...[
+                  const SizedBox(height: KokeSpace.xl),
+                  const ConnectionTutorial(joined: false),
+                  const SizedBox(height: KokeSpace.md),
+                  Text(
+                    'Scan the QR code shown on your TV to connect.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: KokeColors.of(context).muted),
+                  ),
+                ],
+                if (details != null) ...[
+                  const SizedBox(height: KokeSpace.lg),
+                  details,
+                ],
+                if (session.joinNotice case final notice?) ...[
+                  const SizedBox(height: KokeSpace.sm),
+                  Text(
+                    notice,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: KokeColors.of(context).errorText),
+                  ),
+                ],
+                const SizedBox(height: KokeSpace.xl),
+                if (session.canInvite) ...[
+                  FilledButton.icon(
+                    key: const Key('invite_a_singer'),
+                    onPressed: () => showKokeBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      useSafeArea: true,
+                      showDragHandle: true,
+                      builder: (_) => InviteSingerSheet(session: session),
+                    ),
+                    icon: const FaIcon(FontAwesomeIcons.userPlus, size: 20),
+                    label: const Text('Invite a Singer'),
+                  ),
+                  const SizedBox(height: KokeSpace.md),
+                ],
+                if (hasPairing || joined)
+                  IntrinsicHeight(
+                    child: Row(
+                      key: const Key('connection_actions'),
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _scanButton(
+                            context,
+                            outlined: joined,
+                            primary: false,
+                          ),
+                        ),
+                        const SizedBox(width: KokeSpace.md),
+                        Expanded(child: _leaveButton(context, hasPairing)),
+                      ],
+                    ),
+                  )
+                else
+                  SizedBox(
+                    key: const Key('connection_actions'),
+                    width: double.infinity,
+                    child: _scanButton(context, outlined: false, primary: true),
+                  ),
+              ],
             ),
           ),
         ),

@@ -1,3 +1,4 @@
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -68,7 +69,7 @@ class KokeColors extends ThemeExtension<KokeColors> {
   Color get stopBorder =>
       _lightSurface ? const Color(0xFFD85A63) : const Color(0xFFB94F61);
   Color get stopForeground =>
-      _lightSurface ? const Color(0xFFC74350) : const Color(0xFFFF737D);
+      _lightSurface ? const Color(0xFFB03944) : const Color(0xFFFF737D);
   Color get stopDisabledSurface =>
       _lightSurface ? const Color(0xFFF1F0F2) : const Color(0xFF30323C);
   Color get stopDisabledBorder =>
@@ -110,7 +111,7 @@ class KokeColors extends ThemeExtension<KokeColors> {
     elevated: Color(0xFFFFFFFF),
     border: Color(0xFFD4DEEA),
     text: Color(0xFF172B4D),
-    muted: Color(0xFF60738A),
+    muted: Color(0xFF54677E),
     cyan: Color(0xFF1769AA),
     primaryAction: Color(0xFF1769AA),
     highlight: Color(0xFF1769AA),
@@ -121,7 +122,7 @@ class KokeColors extends ThemeExtension<KokeColors> {
     badge: Color(0xFFE5EEF8),
     songNumber: Color(0xFF1769AA),
     onAccent: Color(0xFFFFFFFF),
-    connected: Color(0xFF1E9A7A),
+    connected: Color(0xFF146D55),
     neutral: Color(0xFF60738A),
     navigationTile: Color(0xFFE5EEF8),
     navigationIcon: Color(0xFF1769AA),
@@ -247,6 +248,218 @@ abstract final class KokeButtonFeedback {
   );
 }
 
+/// Common button geometry and semantic roles for the Phone UI.
+abstract final class KokeButtons {
+  static const target = 48.0;
+  static const _minimumSize = Size.square(target);
+  static const _geometry = ButtonStyle(
+    minimumSize: WidgetStatePropertyAll(_minimumSize),
+    padding: WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: KokeSpace.md, vertical: KokeSpace.sm),
+    ),
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(KokeSpace.md)),
+      ),
+    ),
+    tapTargetSize: MaterialTapTargetSize.padded,
+    visualDensity: VisualDensity.standard,
+    elevation: WidgetStatePropertyAll(0),
+  );
+
+  static ButtonStyle primary(KokeColors colors) => KokeButtonFeedback.style(
+    _geometry.merge(
+      FilledButton.styleFrom(
+        backgroundColor: colors.primaryAction,
+        foregroundColor: colors.onAccent,
+        disabledBackgroundColor: colors.surfaceAlt,
+        disabledForegroundColor: colors.muted,
+      ),
+    ),
+    colors.onAccent,
+  );
+
+  static ButtonStyle outlined(KokeColors colors) => KokeButtonFeedback.style(
+    _geometry
+        .merge(
+          OutlinedButton.styleFrom(
+            foregroundColor: colors.cyan,
+            disabledForegroundColor: _disabled(colors),
+          ),
+        )
+        .copyWith(side: _outline(colors, colors.border)),
+    colors.cyan,
+  );
+
+  static ButtonStyle text(KokeColors colors) => KokeButtonFeedback.style(
+    _geometry.merge(
+      TextButton.styleFrom(
+        foregroundColor: colors.cyan,
+        disabledForegroundColor: _disabled(colors),
+      ),
+    ),
+    colors.cyan,
+  );
+
+  static ButtonStyle icon(KokeColors colors) => KokeButtonFeedback.style(
+    IconButton.styleFrom(
+      minimumSize: _minimumSize,
+      disabledForegroundColor: _disabled(colors),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.standard,
+    ),
+    colors.cyan,
+  );
+
+  static ButtonStyle secondary(BuildContext context, {bool outlined = false}) {
+    final colors = KokeColors.of(context);
+    return _local(
+      context,
+      _geometry
+          .merge(
+            FilledButton.styleFrom(
+              backgroundColor: colors.navigationTile,
+              foregroundColor: colors.cyan,
+              disabledBackgroundColor: colors.surface,
+              disabledForegroundColor: _disabled(colors),
+            ),
+          )
+          .copyWith(side: outlined ? _outline(colors, colors.border) : null),
+      colors.cyan,
+    );
+  }
+
+  /// An accent for a text action or icon, inheriting that widget's geometry.
+  static ButtonStyle destructive(BuildContext context) {
+    final colors = KokeColors.of(context);
+    return _local(
+      context,
+      TextButton.styleFrom(
+        foregroundColor: colors.errorText,
+        disabledForegroundColor: _disabled(colors),
+      ),
+      colors.errorText,
+    );
+  }
+
+  static ButtonStyle destructiveOutline(BuildContext context) {
+    final colors = KokeColors.of(context);
+    final border = Color.lerp(colors.border, colors.errorText, .55)!;
+    return destructive(context).copyWith(
+      backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+      side: _outline(colors, border, focusColor: colors.errorText),
+    );
+  }
+
+  static ButtonStyle destructiveFilled(BuildContext context) {
+    final colors = KokeColors.of(context);
+    return destructive(context).copyWith(
+      backgroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) return colors.surfaceAlt;
+        return colors.stopSurface;
+      }),
+    );
+  }
+
+  static Color _disabled(KokeColors colors) =>
+      colors.muted.withValues(alpha: .72);
+
+  static WidgetStateProperty<BorderSide> _outline(
+    KokeColors colors,
+    Color border, {
+    Color? focusColor,
+  }) => WidgetStateProperty.resolveWith((states) {
+    if (states.contains(WidgetState.disabled)) {
+      return BorderSide(
+        color: colors.border.withValues(
+          alpha: border == colors.border ? .65 : 1,
+        ),
+      );
+    }
+    if (states.contains(WidgetState.focused)) {
+      return BorderSide(color: focusColor ?? colors.cyan, width: 2);
+    }
+    return BorderSide(color: border);
+  });
+
+  static ButtonStyle _local(
+    BuildContext context,
+    ButtonStyle style,
+    Color accent,
+  ) {
+    final resolved = KokeButtonFeedback.style(style, accent);
+    return MediaQuery.disableAnimationsOf(context)
+        ? _withoutMotion(resolved)!
+        : resolved;
+  }
+
+  static ButtonStyle? _withoutMotion(ButtonStyle? style) => style?.copyWith(
+    animationDuration: Duration.zero,
+    splashFactory: NoSplash.splashFactory,
+  );
+
+  static Widget? appBarLeading(BuildContext context) {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.impliesAppBarDismissal) return null;
+
+    final close = route is PageRoute && route.fullscreenDialog;
+    final labels = MaterialLocalizations.of(context);
+    final backIcon = Directionality.of(context) == TextDirection.rtl
+        ? FontAwesomeIcons.arrowRight
+        : FontAwesomeIcons.arrowLeft;
+    return IconButton(
+      tooltip: close ? labels.closeButtonTooltip : labels.backButtonTooltip,
+      onPressed: () => Navigator.maybePop(context),
+      icon: FaIcon(close ? FontAwesomeIcons.xmark : backIcon, size: 20),
+    );
+  }
+
+  static Widget activityIcon(
+    BuildContext context, {
+    required bool busy,
+    required FaIconData icon,
+    required double size,
+  }) {
+    if (!busy) return FaIcon(icon, size: size);
+    return Semantics(
+      label: 'In progress',
+      liveRegion: true,
+      child: MediaQuery.disableAnimationsOf(context)
+          ? FaIcon(FontAwesomeIcons.solidHourglassHalf, size: size)
+          : SizedBox.square(
+              dimension: size,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: KokeColors.of(context).muted,
+              ),
+            ),
+    );
+  }
+
+  static Widget respectMotion(BuildContext context, Widget? child) {
+    if (!MediaQuery.disableAnimationsOf(context)) return child!;
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        splashFactory: NoSplash.splashFactory,
+        filledButtonTheme: FilledButtonThemeData(
+          style: _withoutMotion(theme.filledButtonTheme.style),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: _withoutMotion(theme.outlinedButtonTheme.style),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: _withoutMotion(theme.textButtonTheme.style),
+        ),
+        iconButtonTheme: IconButtonThemeData(
+          style: _withoutMotion(theme.iconButtonTheme.style),
+        ),
+      ),
+      child: child!,
+    );
+  }
+}
+
 abstract final class KokeThemes {
   static final dark = _create(KokeColors.dark, Brightness.dark);
   static final light = _create(KokeColors.light, Brightness.light);
@@ -283,12 +496,14 @@ abstract final class KokeThemes {
         : generatedScheme;
     final typography = KokeType.textTheme.apply(
       fontFamily: KokeType.fontFamily,
+      fontFamilyFallback: KokeType.fontFamilyFallback,
       bodyColor: colors.text,
       displayColor: colors.text,
     );
     return ThemeData(
       useMaterial3: true,
       fontFamily: KokeType.fontFamily,
+      fontFamilyFallback: KokeType.fontFamilyFallback,
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: colors.background,
@@ -327,12 +542,7 @@ abstract final class KokeThemes {
         unselectedLabelStyle: typography.labelMedium,
       ),
       iconTheme: IconThemeData(color: colors.text),
-      iconButtonTheme: IconButtonThemeData(
-        style: KokeButtonFeedback.style(
-          IconButton.styleFrom(minimumSize: const Size(48, 48)),
-          colors.cyan,
-        ),
-      ),
+      iconButtonTheme: IconButtonThemeData(style: KokeButtons.icon(colors)),
       dividerColor: colors.border,
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surface,
@@ -351,35 +561,12 @@ abstract final class KokeThemes {
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: KokeButtonFeedback.style(
-          FilledButton.styleFrom(
-            backgroundColor: colors.primaryAction,
-            foregroundColor: colors.onAccent,
-            disabledBackgroundColor: brightness == Brightness.light
-                ? colors.surfaceAlt
-                : null,
-            disabledForegroundColor: brightness == Brightness.light
-                ? colors.muted
-                : null,
-          ),
-          colors.onAccent,
-        ),
+        style: KokeButtons.primary(colors),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: KokeButtonFeedback.style(
-          OutlinedButton.styleFrom(
-            foregroundColor: colors.cyan,
-            side: BorderSide(color: colors.border),
-          ),
-          colors.cyan,
-        ),
+        style: KokeButtons.outlined(colors),
       ),
-      textButtonTheme: TextButtonThemeData(
-        style: KokeButtonFeedback.style(
-          TextButton.styleFrom(foregroundColor: colors.cyan),
-          colors.cyan,
-        ),
-      ),
+      textButtonTheme: TextButtonThemeData(style: KokeButtons.text(colors)),
     );
   }
 }

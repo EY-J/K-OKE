@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,11 +51,11 @@ void main() {
     expect(light.surface, const Color(0xFFFFFFFF));
     expect(light.surfaceAlt, const Color(0xFFEAF0F7));
     expect(light.text, const Color(0xFF172B4D));
-    expect(light.muted, const Color(0xFF60738A));
+    expect(light.muted, const Color(0xFF54677E));
     expect(light.primaryAction, const Color(0xFF1769AA));
     expect(light.active, const Color(0xFF1769AA));
     expect(light.border, const Color(0xFFD4DEEA));
-    expect(light.connected, const Color(0xFF1E9A7A));
+    expect(light.connected, const Color(0xFF146D55));
     expect(light.error, const Color(0xFFD85A63));
     expect(light.pressedSurface, const Color(0xFFD7E6F5));
     expect(light.navigationTile, const Color(0xFFE5EEF8));
@@ -76,9 +77,24 @@ void main() {
 
     for (final colors in [KokeColors.dark, KokeColors.light]) {
       expect(ratio(colors.text, colors.surface), greaterThanOrEqualTo(4.5));
-      expect(ratio(colors.muted, colors.surface), greaterThanOrEqualTo(4.5));
+      for (final surface in [
+        colors.background,
+        colors.surface,
+        colors.surfaceAlt,
+        colors.pressedSurface,
+      ]) {
+        expect(ratio(colors.muted, surface), greaterThanOrEqualTo(4.5));
+      }
       expect(
         ratio(colors.onAccent, colors.primaryAction),
+        greaterThanOrEqualTo(4.5),
+      );
+      final ownQueueItemBadge = Color.alphaBlend(
+        colors.connected.withValues(alpha: .14),
+        colors.surface,
+      );
+      expect(
+        ratio(colors.connected, ownQueueItemBadge),
         greaterThanOrEqualTo(4.5),
       );
       expect(
@@ -176,6 +192,123 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('button roles fit compact screens at 200% with reduced motion', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    void action() {}
+    for (final theme in [KokeThemes.dark, KokeThemes.light]) {
+      late ThemeData applied;
+      late ButtonStyle destructive;
+      final colors = theme.extension<KokeColors>()!;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: true,
+              textScaler: const TextScaler.linear(2),
+            ),
+            child: Builder(builder: (context) => KokeButtons.respectMotion(context, child)),
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                applied = Theme.of(context);
+                destructive = KokeButtons.destructiveFilled(context);
+                return ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    FilledButton(onPressed: action, child: const Text('Continue')),
+                    FilledButton(
+                      onPressed: null,
+                      child: const Text('Unavailable'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: action,
+                      style: KokeButtons.secondary(context),
+                      icon: const FaIcon(FontAwesomeIcons.qrcode),
+                      label: const Text('Scan TV QR'),
+                    ),
+                    OutlinedButton(onPressed: action, child: const Text('Open Queue')),
+                    TextButton(onPressed: action, child: const Text('Retry')),
+                    FilledButton(
+                      onPressed: action,
+                      style: destructive,
+                      child: const Text('Delete local library'),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: action,
+                      icon: const FaIcon(FontAwesomeIcons.xmark),
+                    ),
+                    FilledButton.icon(
+                      onPressed: null,
+                      icon: KokeButtons.activityIcon(
+                        context, busy: true, icon: FontAwesomeIcons.shareNodes, size: 20,
+                      ),
+                      label: const Text('Share Invitation'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final style in [
+        applied.filledButtonTheme.style!,
+        applied.outlinedButtonTheme.style!,
+        applied.textButtonTheme.style!,
+        applied.iconButtonTheme.style!,
+        destructive,
+      ]) {
+        expect(style.animationDuration, Duration.zero);
+        expect(style.splashFactory, NoSplash.splashFactory);
+        expect(style.overlayColor!.resolve({WidgetState.focused}), isNotNull);
+      }
+      final primary = applied.filledButtonTheme.style!;
+      expect(primary.backgroundColor!.resolve({}), colors.primaryAction);
+      expect(
+        primary.backgroundColor!.resolve({WidgetState.disabled}),
+        isNot(colors.primaryAction),
+      );
+      final outline = applied.outlinedButtonTheme.style!.side!;
+      expect(outline.resolve({WidgetState.focused})!.width, 2);
+      final foreground = destructive.foregroundColor!.resolve({})!;
+      final fill = destructive.backgroundColor!.resolve({})!;
+      final foregroundLuminance = foreground.computeLuminance() + .05;
+      final fillLuminance = fill.computeLuminance() + .05;
+      final ratio = foregroundLuminance / fillLuminance;
+      expect(ratio < 1 ? 1 / ratio : ratio, greaterThanOrEqualTo(4.5));
+
+      for (final finder in [
+        find.widgetWithText(FilledButton, 'Continue'),
+        find.widgetWithText(FilledButton, 'Unavailable'),
+        find.widgetWithText(FilledButton, 'Scan TV QR'),
+        find.widgetWithText(OutlinedButton, 'Open Queue'),
+        find.widgetWithText(TextButton, 'Retry'),
+        find.widgetWithText(FilledButton, 'Delete local library'),
+        find.byTooltip('Close'),
+        find.widgetWithText(FilledButton, 'Share Invitation'),
+      ]) {
+        await tester.scrollUntilVisible(finder, 120);
+        final size = tester.getSize(finder);
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
+      expect(find.byIcon(FontAwesomeIcons.solidHourglassHalf.data), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+
   testWidgets('header toggle changes theme without recreating Home', (
     tester,
   ) async {
@@ -198,7 +331,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.saved, ThemeMode.light);
     expect(find.byTooltip('Switch to dark mode'), findsOneWidget);
-    expect(find.byIcon(Icons.dark_mode_rounded), findsOneWidget);
+    expect(find.byIcon(FontAwesomeIcons.solidMoon.data), findsOneWidget);
     expect(
       Theme.of(tester.element(find.byType(HomeScreen))).brightness,
       Brightness.light,
@@ -227,7 +360,7 @@ void main() {
       find.byKey(const Key('floating_search_field')),
     );
     expect(field.decoration!.filled, isFalse);
-    expect(find.byTooltip('Close search'), findsOneWidget);
+    expect(find.byTooltip('Close search'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -283,7 +416,7 @@ void main() {
       tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
       KokeColors.light.background,
     );
-    expect(find.text('No upcoming songs'), findsOneWidget);
+    expect(find.text('TV not connected'), findsOneWidget);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -307,7 +440,6 @@ void main() {
         home: ConnectionModal(
           session: session,
           onScanQr: () {},
-          onPasteQr: () {},
           onReconnect: () {},
           onLeave: () {},
           onClose: () {},
@@ -318,7 +450,7 @@ void main() {
       tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
       KokeColors.light.background,
     );
-    expect(find.text('CONNECT TO TV'), findsOneWidget);
+    expect(find.text('Not paired'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -365,7 +497,7 @@ void main() {
     final icon = tester.widget<Icon>(
       find.descendant(
         of: find.byType(SnackBar),
-        matching: find.byIcon(Icons.check_circle_outline_rounded),
+        matching: find.byIcon(FontAwesomeIcons.solidCircleCheck.data),
       ),
     );
     expect(icon.color, KokeColors.light.connected);

@@ -1,3 +1,6 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koke_mobile/koke_motion.dart';
 import 'package:koke_mobile/koke_theme.dart';
@@ -5,6 +8,87 @@ import 'package:koke_mobile/koke_animated_items.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('only the current popup blurs its backdrop', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showKokeScreen<void>(
+                context,
+                (popup) => Dialog(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Sharp popup content'),
+                      TextButton(
+                        onPressed: () => showKokeDialog<void>(
+                          context: popup,
+                          builder: (_) => const AlertDialog(
+                            title: Text('Confirm action'),
+                          ),
+                        ),
+                        child: const Text('Show confirmation'),
+                      ),
+                      TextButton(
+                        onPressed: () => showKokeBottomSheet<void>(
+                          context: popup,
+                          builder: (_) => const Text('Sheet content'),
+                        ),
+                        child: const Text('Show sheet'),
+                      ),
+                    ],
+                  ),
+                ),
+                barrierDismissible: true,
+              ),
+              child: const Text('Open popup'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final blur = find.byType(BackdropFilter, skipOffstage: false);
+    expect(blur, findsNothing);
+    await tester.tap(find.text('Open popup'));
+    await tester.pumpAndSettle();
+    expect(blur, findsOneWidget);
+    expect(
+      tester.widget<BackdropFilter>(blur).filter,
+      ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Sharp popup content'),
+        matching: blur,
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('Show confirmation'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm action'), findsOneWidget);
+    expect(blur, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(blur, findsOneWidget);
+
+    await tester.tap(find.text('Show sheet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sheet content'), findsOneWidget);
+    expect(blur, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(blur, findsOneWidget);
+
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Sharp popup content'), findsNothing);
+    expect(blur, findsNothing);
+  });
+
+
   testWidgets('press feedback is immediate and returns to rest', (
     tester,
   ) async {
@@ -199,7 +283,7 @@ void main() {
       final accentIcon = tester.widget<Icon>(
         find.descendant(
           of: find.byType(SnackBar),
-          matching: find.byIcon(KokeNotice.icon(tone)),
+          matching: find.byIcon(KokeNotice.icon(tone).data),
         ),
       );
       expect(accentIcon.color, KokeNotice.accent(tone));
@@ -254,7 +338,7 @@ void main() {
   }
 
   for (final theme in [KokeThemes.dark, KokeThemes.light]) {
-    for (final width in [320.0, 360.0, 375.0, 390.0, 412.0, 430.0]) {
+    for (final width in [320.0, 360.0, 375.0, 390.0, 393.0, 412.0, 430.0]) {
       testWidgets('toast hugs short content in theme at $width px', (
         tester,
       ) async {
@@ -287,7 +371,28 @@ void main() {
           matching: find.byType(Material),
         );
         final rect = tester.getRect(card.first);
-        expect(bar.width, lessThan(230));
+        final label = find.text('Playing now');
+        final paragraph = tester.renderObject<RenderParagraph>(label);
+        final icon = find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.byIcon(KokeNotice.icon(KokeNoticeTone.success).data),
+        );
+        final iconRect = tester.getRect(icon);
+        final labelRect = tester.getRect(label);
+        final textWidth = paragraph.getMaxIntrinsicWidth(double.infinity);
+        expect(labelRect.width, greaterThanOrEqualTo(textWidth));
+        expect(
+          labelRect.height,
+          closeTo(paragraph.getMaxIntrinsicHeight(double.infinity), 1),
+        );
+        expect(labelRect.left - iconRect.right, closeTo(8, 1));
+        final remainingWidth =
+            rect.width -
+            textWidth -
+            iconRect.width -
+            (labelRect.left - iconRect.right) -
+            bar.padding!.horizontal;
+        expect(remainingWidth, inInclusiveRange(0, 16));
         expect(rect.width, closeTo(bar.width!, .1));
         expect(rect.center.dx, closeTo(width / 2, .1));
         expect(rect.left, greaterThanOrEqualTo(16));

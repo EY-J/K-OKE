@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:koke_mobile/koke_motion.dart';
 import 'package:koke_mobile/koke_theme.dart';
 import 'package:koke_mobile/koke_skeleton.dart';
 import 'package:koke_mobile/songbook/live_karaoke_search.dart';
+import 'package:koke_mobile/songbook/youtube_search_api.dart';
 
 class _Search implements LiveKaraokeAccess {
   final queries = <String>[];
@@ -124,7 +126,7 @@ void main() {
       );
       await tester.tap(find.text('Connection').first);
       await tester.pumpAndSettle();
-      expect(find.text('YOUR SINGER NICKNAME'), findsOneWidget);
+      expect(find.text('Singer nickname'), findsOneWidget);
       await tester.tap(find.byKey(const Key('connection_edit_nickname')));
       await tester.pumpAndSettle();
       expect(find.text('Edit singer nickname'), findsOneWidget);
@@ -247,11 +249,18 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('floating_search_icon')));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Add to queue'));
+      await tester.tap(find.byTooltip('Add to queue'));
       await tester.pumpAndSettle();
       expect(find.text('The Final Countdown'), findsOneWidget);
       expect(find.text('Europe'), findsOneWidget);
       expect(find.text('Song: Europe'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(search.response.single.title),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.text('CANCEL'));
       await tester.pumpAndSettle();
       expect(session.added, isEmpty);
@@ -285,7 +294,17 @@ void main() {
     await tester.pump();
     expect(find.byType(KokeSkeletonRows), findsWidgets);
     expect(find.byKey(const Key('koke_skeleton_search_row')), findsNWidgets(3));
-    search.pending!.complete([result()]);
+    search.pending!.complete([
+      result(),
+      LiveKaraokeResult(
+        videoId: 'secondRow01',
+        title: 'Another Karaoke Result',
+        description: 'Fixture',
+        channelTitle: 'Second Channel',
+        searchQuery: 'Zombie',
+        checkedAt: DateTime.utc(2026, 1, 1),
+      ),
+    ]);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('koke_skeleton_search_row')), findsNothing);
     expect(find.text(result().title), findsOneWidget);
@@ -295,14 +314,34 @@ void main() {
           .width,
       greaterThanOrEqualTo(48),
     );
+    final titleFinder = find.text(result().title);
+    final title = tester.widget<Text>(titleFinder);
+    final input = find.descendant(
+      of: find.byKey(const Key('floating_search_field')),
+      matching: find.byType(EditableText),
+    );
+    final titleLeft = tester.getTopLeft(titleFinder).dx;
+    expect(titleLeft, closeTo(tester.getTopLeft(input).dx, 1.1));
+    expect(titleLeft, tester.getTopLeft(find.text(result().channelTitle)).dx);
+    expect(title.maxLines, 2);
+    expect(title.overflow, TextOverflow.ellipsis);
+    expect(title.style?.fontSize, 16);
+    expect(title.style?.fontWeight, FontWeight.w500);
+    expect(find.text('Another Karaoke Result'), findsOneWidget);
+    expect(find.byType(Divider), findsOneWidget);
+    expect(find.text('Add to queue'), findsNothing);
+    final add = find.widgetWithIcon(IconButton, FontAwesomeIcons.plus.data).first;
+    expect(tester.getSize(add), const Size(48, 48));
+    expect(tester.widget<IconButton>(add).icon, isA<FaIcon>());
+    expect((tester.widget<IconButton>(add).icon as FaIcon).size, 22);
     expect(
-      tester.getSize(find.widgetWithText(TextButton, 'Add to queue')).height,
-      greaterThanOrEqualTo(48),
+      find.descendant(of: add, matching: find.byIcon(FontAwesomeIcons.plus.data)),
+      findsOneWidget,
     );
   });
 
   testWidgets(
-    'floating search blurs Home and close restores the empty search bar',
+    'floating search blurs Home and Back restores the empty search bar',
     (tester) async {
       final session = _Session(false);
       final search = _Search();
@@ -332,18 +371,33 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('floating_search_field')), findsOneWidget);
+      final field = find.byKey(const Key('floating_search_field'));
+      final submit = find.byKey(const Key('floating_search_icon'));
+      final clear = find.byTooltip('Clear search query');
+      expect(field, findsOneWidget);
       expect(tester.testTextInput.isVisible, isTrue);
-      await tester.enterText(
-        find.byKey(const Key('floating_search_field')),
-        'Zombie',
-      );
-      expect(find.byTooltip('Clear search query'), findsNothing);
-      expect(find.byIcon(Icons.clear), findsNothing);
-      expect(find.byTooltip('Close search'), findsOneWidget);
-      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
-      expect(find.byKey(const Key('floating_search_icon')), findsOneWidget);
-      await tester.tap(find.byTooltip('Close search'));
+      expect(clear, findsNothing);
+      expect(find.byTooltip('Close search'), findsNothing);
+      expect(find.text('Find a karaoke song'), findsNothing);
+      expect(find.text('Search by song title or artist.'), findsNothing);
+      final fieldSize = tester.getSize(field);
+      await tester.enterText(field, 'Zombie');
+      await tester.pumpAndSettle();
+      expect(tester.getSize(field), fieldSize);
+      expect(tester.getSize(clear).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(clear).height, greaterThanOrEqualTo(48));
+      expect(tester.getRect(clear).right, tester.getRect(submit).left);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(clear, findsNothing);
+      expect(search.queries, isEmpty);
+      expect(find.text('Find a karaoke song'), findsNothing);
+      expect(find.text('Enter a song title or artist.'), findsNothing);
+      await tester.enterText(field, 'Zombie');
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(BackdropFilter), findsNothing);
       expect(find.text('Zombie'), findsNothing);
@@ -380,7 +434,7 @@ void main() {
     },
   );
 
-  testWidgets('narrow search keeps one close icon and accepts backspace', (
+  testWidgets('narrow search keeps one clear icon and accepts backspace', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -402,8 +456,9 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
     await tester.pump();
     expect(tester.widget<TextField>(field).controller!.text, 'Zombi');
-    expect(find.byTooltip('Close search'), findsOneWidget);
-    expect(find.byTooltip('Clear search query'), findsNothing);
+    expect(find.byTooltip('Close search'), findsNothing);
+    expect(find.byTooltip('Clear search query'), findsOneWidget);
+    expect(find.byIcon(FontAwesomeIcons.xmark.data), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -436,9 +491,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(tester.getRect(field).bottom, lessThan(640 - 240));
-    expect(find.byTooltip('Close search'), findsOneWidget);
+    expect(find.byTooltip('Close search'), findsNothing);
+    expect(find.byTooltip('Clear search query'), findsOneWidget);
     expect(find.text(result().title), findsOneWidget);
   });
+
+  for (final theme in [KokeThemes.dark, KokeThemes.light]) {
+    testWidgets('compact search keeps full song text at 200% in ${theme.brightness}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final session = _Session(true);
+      addTearDown(session.dispose);
+      final search = _Search()..response = [
+        LiveKaraokeResult(
+          videoId: 'c0mpactUi03',
+          title: 'A Very Long Song Title for a Compact Karaoke Result',
+          description: 'Fixture',
+          channelTitle: 'The Very Long Name of Our Karaoke Channel',
+          searchQuery: 'long title',
+          checkedAt: DateTime.utc(2026, 1, 1),
+        ),
+      ];
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: HomeScreen(sharedSession: session, searchAccess: search),
+      ));
+      await tester.tap(find.byKey(const Key('home_search_bar')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('floating_search_field')),
+        'long title',
+      );
+      await tester.tap(find.byKey(const Key('floating_search_icon')));
+      await tester.pumpAndSettle();
+      final title = find.text(search.response.single.title);
+      final channel = find.text(search.response.single.channelTitle);
+      final favorite = find.byKey(const Key('search-favorite-c0mpactUi03'));
+      final add = find.byTooltip('Add to queue');
+      expect(tester.widget<Text>(title).maxLines, isNull);
+      expect(tester.widget<Text>(channel).maxLines, isNull);
+      expect(tester.getRect(title).bottom, lessThan(tester.getRect(channel).top));
+      expect(tester.getRect(channel).right, lessThan(tester.getRect(favorite).left));
+      final detailsCenter =
+          (tester.getRect(title).top + tester.getRect(channel).bottom) / 2;
+      expect(tester.getCenter(favorite).dy, closeTo(detailsCenter, 1));
+      expect(tester.getCenter(add).dy, closeTo(detailsCenter, 1));
+      expect(tester.getSize(favorite), const Size(48, 48));
+      expect(tester.getSize(add), const Size(48, 48));
+      expect(tester.getRect(favorite).right, lessThanOrEqualTo(tester.getRect(add).left));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('late search response cannot restore dismissed results', (
     tester,
@@ -459,14 +568,14 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('floating_search_icon')));
     await tester.pump();
-    await tester.tap(find.byTooltip('Close search'));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     search.pending!.complete([result()]);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home_search_bar')));
     await tester.pumpAndSettle();
     expect(find.text(result().title), findsNothing);
-    expect(find.text('No karaoke results available.'), findsNothing);
+    expect(find.text('No karaoke results'), findsNothing);
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('floating_search_field')))
@@ -499,7 +608,7 @@ void main() {
     expect(search.queries, ['Zombie']);
     expect(find.text(result().title), findsOneWidget);
     expect(find.text('KaraokeyTV'), findsOneWidget);
-    await tester.tap(find.text('Add to queue'));
+    await tester.tap(find.byTooltip('Add to queue'));
     await tester.pumpAndSettle();
     expect(find.text("Who's singing?"), findsNothing);
     expect(find.byType(TextFormField), findsNothing);
@@ -507,7 +616,10 @@ void main() {
     await tester.pump();
     expect(session.added, ['aS2mCY0o12k']);
     expect(find.text('Added to queue'), findsOneWidget);
-    expect(find.text(result().title), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(ListView), matching: find.text(result().title)),
+      findsOneWidget,
+    );
     expect(find.text('Zombie'), findsWidgets);
     expect(
       find.descendant(of: find.byType(SnackBar), matching: find.text('Zombie')),
@@ -521,7 +633,7 @@ void main() {
     );
     expect(
       tester
-          .widget<Icon>(find.byIcon(Icons.check_circle_outline_rounded))
+          .widget<Icon>(find.byIcon(FontAwesomeIcons.solidCircleCheck.data))
           .color,
       KokeColors.dark.connected,
     );
@@ -543,7 +655,7 @@ void main() {
       findsNothing,
     );
     expect(tester.testTextInput.isVisible, isTrue);
-    await tester.tap(find.text('Add to queue'));
+    await tester.tap(find.byTooltip('Add to queue'));
     await tester.pumpAndSettle();
     expect(find.text("Who's singing?"), findsNothing);
     await tester.tap(find.text('ADD TO QUEUE'));
@@ -554,7 +666,7 @@ void main() {
     expect(find.text('Up next \u00B7 #2'), findsNothing);
     expect(
       tester
-          .widget<Icon>(find.byIcon(Icons.check_circle_outline_rounded))
+          .widget<Icon>(find.byIcon(FontAwesomeIcons.solidCircleCheck.data))
           .color,
       KokeColors.dark.connected,
     );
@@ -579,7 +691,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('floating_search_icon')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add to queue'));
+    await tester.tap(find.byTooltip('Add to queue'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('ADD TO QUEUE'));
     await tester.pump();
@@ -615,7 +727,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('floating_search_icon')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add to queue'));
+    await tester.tap(find.byTooltip('Add to queue'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('ADD TO QUEUE'));
     await tester.pump();
@@ -627,7 +739,7 @@ void main() {
       KokeNotice.border,
     );
     expect(
-      tester.widget<Icon>(find.byIcon(Icons.error_outline_rounded)).color,
+      tester.widget<Icon>(find.byIcon(FontAwesomeIcons.circleExclamation.data)).color,
       KokeNotice.red,
     );
     expect(find.text('Queue is full'), findsOneWidget);
@@ -661,52 +773,110 @@ void main() {
     expect(find.text(result().title), findsOneWidget);
   });
 
-  testWidgets(
-    'empty search uses blue guidance and API failure uses error red',
-    (tester) async {
+  for (final theme in [KokeThemes.dark, KokeThemes.light]) {
+    testWidgets('search states and retry at 200% in ${theme.brightness}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final session = _Session(false);
       final search = _Search();
       addTearDown(session.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: HomeScreen(sharedSession: session, searchAccess: search),
-        ),
-      );
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: HomeScreen(sharedSession: session, searchAccess: search),
+      ));
       await tester.tap(find.byKey(const Key('home_search_bar')));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('floating_search_field')),
-        'Unknown song',
-      );
-      await tester.tap(find.byKey(const Key('floating_search_icon')));
+      expect(find.text('Find a karaoke song'), findsNothing);
+
+      final field = find.byKey(const Key('floating_search_field'));
+      final submit = find.byKey(const Key('floating_search_icon'));
+      await tester.enterText(field, 'Unknown song');
+      await tester.tap(submit);
       await tester.pumpAndSettle();
+      final heading = find.text('No karaoke results');
+      final description = find.text('Try another song title or artist.');
+      final icon = find.byIcon(FontAwesomeIcons.magnifyingGlassMinus.data);
+      final stateIcon = tester.widget<FaIcon>(icon);
+      expect(stateIcon.size, 20);
+      expect(stateIcon.color, theme.extension<KokeColors>()!.cyan);
+      expect(tester.getRect(heading).left - tester.getRect(icon).right, 16);
       expect(
-        tester
-            .widget<Text>(find.text('No karaoke results available.'))
-            .style
-            ?.color,
-        KokeColors.dark.highlight,
+        tester.getCenter(icon).dy,
+        closeTo((tester.getRect(heading).top + tester.getRect(description).bottom) / 2, 1),
       );
+      expect(tester.getRect(description).top - tester.getRect(heading).bottom, 6);
+      expect(tester.widget<Text>(heading).style?.fontSize, 16);
+      expect(tester.widget<Text>(heading).style?.fontWeight, FontWeight.w600);
+      expect(tester.widget<Text>(description).style?.fontSize, 14);
+      expect(tester.widget<Text>(description).style?.fontWeight, FontWeight.w400);
+      expect(find.text('Retry'), findsNothing);
+
+      for (final (kind, heading, canRetry) in [
+        (YouTubeSearchFailure.network, 'Can’t reach YouTube', true),
+        (YouTubeSearchFailure.http, 'Karaoke search is temporarily unavailable.', true),
+        (YouTubeSearchFailure.dailyQuotaExceeded, 'YouTube search limit reached', false),
+        (YouTubeSearchFailure.rateLimited, 'Search is busy', false),
+        (YouTubeSearchFailure.invalidKey, 'YouTube search unavailable', false),
+      ]) {
+        search.pending = Completer<List<LiveKaraokeResult>>();
+        await tester.tap(submit);
+        await tester.pump();
+        search.pending!.completeError(YouTubeSearchException(kind, 'Developer diagnostic'));
+        await tester.pumpAndSettle();
+        expect(find.text(heading), findsOneWidget);
+        expect(find.text('Developer diagnostic'), findsNothing);
+        expect(find.text('Retry'), canRetry ? findsOneWidget : findsNothing);
+        if (kind == YouTubeSearchFailure.network) {
+          final message = find.text('Check your internet connection and try again.');
+          final errorIcon = find.byIcon(FontAwesomeIcons.linkSlash.data);
+          expect(
+            tester.getCenter(errorIcon).dy,
+            closeTo((tester.getRect(find.text(heading)).top + tester.getRect(message).bottom) / 2, 1),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
 
       search.pending = Completer<List<LiveKaraokeResult>>();
-      await tester.enterText(
-        find.byKey(const Key('floating_search_field')),
-        'Another song',
-      );
-      await tester.tap(find.byKey(const Key('floating_search_icon')));
-      search.pending!.completeError(StateError('offline'));
+      await tester.tap(submit);
+      await tester.pump();
+      search.pending!.completeError(const YouTubeSearchException(
+        YouTubeSearchFailure.network, 'Developer diagnostic',
+      ));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<Text>(
-              find.text('Karaoke search is temporarily unavailable.'),
-            )
-            .style
-            ?.color,
-        KokeColors.dark.error,
+      search.pending = null;
+      search.response = [result()];
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text(result().title), findsOneWidget);
+
+      search.pending = Completer<List<LiveKaraokeResult>>();
+      await tester.tap(submit);
+      await tester.pump();
+      expect(find.text('Refreshing results…'), findsOneWidget);
+      expect(find.byKey(const Key('koke_skeleton_search_row')), findsNothing);
+      expect(find.text(result().title), findsOneWidget);
+      search.pending!.completeError(StateError('Fixture failure'));
+      await tester.pumpAndSettle();
+      final savedResults = find.textContaining('Showing previous results.');
+      expect(savedResults, findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(result().title),
+        100,
+        scrollable: find.ancestor(of: savedResults, matching: find.byType(Scrollable)),
       );
-    },
-  );
+      expect(find.text(result().title), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
 
   testWidgets('disconnected phone can search but cannot add to TV queue', (
     tester,
@@ -729,8 +899,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(search.queries, ['Zombie']);
     expect(find.text(result().title), findsOneWidget);
-    final add = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, 'Add to queue'),
+    final add = tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, FontAwesomeIcons.plus.data),
     );
     expect(add.onPressed, isNull);
   });
@@ -754,19 +924,16 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('floating_search_icon')));
       await tester.pumpAndSettle();
+      final add = find.widgetWithIcon(IconButton, FontAwesomeIcons.plus.data);
       expect(
-        tester
-            .widget<TextButton>(find.widgetWithText(TextButton, 'Add to queue'))
-            .onPressed,
+        tester.widget<IconButton>(add).onPressed,
         isNull,
       );
       session.setWritable(true);
       await tester.pump();
       expect(find.text(result().title), findsOneWidget);
       expect(
-        tester
-            .widget<TextButton>(find.widgetWithText(TextButton, 'Add to queue'))
-            .onPressed,
+        tester.widget<IconButton>(add).onPressed,
         isNotNull,
       );
       expect(search.queries, ['Zombie']);

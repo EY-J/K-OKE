@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:koke_mobile/feasibility/shared_session.dart';
@@ -218,7 +219,7 @@ void main() {
   );
 
   testWidgets(
-    'Queue and Remote show skeleton only while a fresh snapshot is pending',
+    'Queue waits for a fresh snapshot while Remote shows reconnecting',
     (tester) async {
       final session = FakeRemoteSession()
         ..state = 'reconnecting'
@@ -247,12 +248,13 @@ void main() {
         find.byKey(const Key('koke_skeleton_queue_row')),
         findsNWidgets(3),
       );
+      expect(find.text('Ready to sing?'), findsNothing);
       session.state = 'joined';
       session.snapshotReady = true;
       session.update(queue: const []);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('koke_skeleton_queue_row')), findsNothing);
-      expect(find.text('No upcoming songs'), findsOneWidget);
+      expect(find.text('Ready to sing?'), findsOneWidget);
 
       session.state = 'reconnecting';
       session.snapshotReady = false;
@@ -268,7 +270,8 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byKey(const Key('koke_skeleton_queue_row')), findsOneWidget);
+      expect(find.text('Reconnecting to TV...'), findsOneWidget);
+      expect(find.byKey(const Key('koke_skeleton_queue_row')), findsNothing);
       session.state = 'joined';
       session.snapshotReady = true;
       session.notifyListeners();
@@ -278,7 +281,7 @@ void main() {
   );
 
   testWidgets(
-    'own queue wait stays readable and follows TV state at narrow widths',
+    'Queue hides wait labels and keeps duration lookup and playback time',
     (tester) async {
       final session = FakeRemoteSession()
         ..items = const [
@@ -313,6 +316,7 @@ void main() {
           'Artist',
         );
       addTearDown(session.dispose);
+      var lookups = 0;
       for (final width in [320.0, 393.0, 430.0]) {
         tester.view.physicalSize = Size(width, 852);
         tester.view.devicePixelRatio = 1;
@@ -322,16 +326,20 @@ void main() {
               session: session,
               onCommand: deliver,
               onClose: () {},
-              durationLookup: (_) async => {
-                'aS2mCY0o12k': 240000,
-                'gKQSNuRQZJ0': 180000,
+              durationLookup: (_) async {
+                lookups++;
+                return {
+                  'aS2mCY0o12k': 240000,
+                  'gKQSNuRQZJ0': 180000,
+                };
               },
             ),
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Est. wait: about 3 min'), findsOneWidget);
-        expect(find.text('Est. wait: about 7 min'), findsOneWidget);
+        expect(find.textContaining('Est. wait'), findsNothing);
+        expect(find.byIcon(FontAwesomeIcons.solidClock.data), findsNothing);
+        expect(find.text('1:00'), findsOneWidget);
         expect(tester.takeException(), isNull, reason: '$width px');
       }
       session.update(
@@ -346,7 +354,9 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Paused · about 7 min after resume'), findsOneWidget);
+      expect(find.textContaining('after resume'), findsNothing);
+      expect(find.text('1:00'), findsOneWidget);
+      expect(lookups, 1);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
     },
@@ -391,7 +401,7 @@ void main() {
     // ignore: avoid_print
     print('QUEUE_ROWS_OPTIMIZED built=$built queue_size=100');
   });
-  testWidgets('twenty repeated long queue entries scroll at 150% text', (
+  testWidgets('twenty repeated long queue entries scroll at 200% text', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -408,6 +418,8 @@ void main() {
           'A Very Long Karaoke Channel Name',
           'Phone A',
           index,
+          'A Performer with a Long Name',
+          'phone-a',
         ),
       );
     addTearDown(session.dispose);
@@ -415,7 +427,7 @@ void main() {
       MaterialApp(
         home: MediaQuery(
           data: MediaQueryData.fromView(tester.view)
-              .copyWith(textScaler: const TextScaler.linear(1.5)),
+              .copyWith(textScaler: const TextScaler.linear(2)),
           child: PhoneQueueScreen(
             session: session,
             onCommand: deliver,
@@ -426,9 +438,21 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    final details = find.byKey(const Key('queue_details_repeat-0'));
+    final actions = find.byKey(const Key('queue_actions_repeat-0'));
+    await tester.scrollUntilVisible(
+      actions,
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      tester.getRect(details).bottom,
+      lessThanOrEqualTo(tester.getRect(actions).top),
+    );
     await tester.scrollUntilVisible(
       find.byKey(const Key('queue_item_repeat-19')),
-      400,
+      500,
+      maxScrolls: 100,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
@@ -488,7 +512,7 @@ void main() {
     expect(remoteTime(playback.positionMs), '0:43');
   });
 
-  testWidgets('idle and disconnected remote shows safe empty state', (
+  testWidgets('reconnecting Remote hides stale playback controls', (
     tester,
   ) async {
     final session = FakeRemoteSession()..state = 'reconnecting';
@@ -503,21 +527,15 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Nothing is playing'), findsOneWidget);
-    expect(find.text('Offline'), findsOneWidget);
-    expect(find.text('Idle'), findsNothing);
-    expect(find.text('0:00'), findsNWidgets(2));
+    expect(find.text('Nothing is playing'), findsNothing);
+    expect(find.text('Reconnecting'), findsOneWidget);
     expect(find.text('Reconnecting to TV...'), findsOneWidget);
     expect(find.byKey(const Key('remote_connection_progress')), findsOneWidget);
-    expect(find.text('Reconnect to the TV to use the remote.'), findsNothing);
-    final play = tester.widget<FilledButton>(
-      find.byKey(const Key('remote_play_pause')),
-    );
-    expect(play.onPressed, isNull);
-    final next = tester.widget<OutlinedButton>(
-      find.byKey(const Key('remote_next')),
-    );
-    expect(next.onPressed, isNull);
+    expect(find.byKey(const Key('remote_now_playing')), findsNothing);
+    expect(find.byKey(const Key('remote_progress')), findsNothing);
+    expect(find.byKey(const Key('remote_primary_controls')), findsNothing);
+    expect(find.byKey(const Key('remote_secondary_controls')), findsNothing);
+    expect(find.byKey(const Key('remote_open_queue')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -558,13 +576,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Old cached song'), findsNothing);
-    expect(find.text('0:00'), findsNWidgets(2));
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const Key('remote_play_pause')))
-          .onPressed,
-      isNull,
-    );
+    expect(find.byKey(const Key('remote_progress')), findsNothing);
+    expect(find.byKey(const Key('remote_play_pause')), findsNothing);
     await tester.ensureVisible(find.byKey(const Key('remote_open_connection')));
     await tester.tap(find.byKey(const Key('remote_open_connection')));
     await tester.pump();
@@ -578,7 +591,7 @@ void main() {
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('OPEN QUEUE (0)'), findsOneWidget);
+    expect(find.text('Open Queue (0)'), findsOneWidget);
   });
 
   for (final light in [false, true]) {
@@ -655,12 +668,7 @@ void main() {
     session.update();
     await tester.pump();
     expect(find.text('Syncing with TV...'), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const Key('remote_play_pause')))
-          .onPressed,
-      isNull,
-    );
+    expect(find.byKey(const Key('remote_play_pause')), findsNothing);
     session.error =
         'TV snapshot unavailable; reconnect to refresh shared controls';
     session.update();
@@ -742,31 +750,26 @@ void main() {
         120,
         scrollable: find.byType(Scrollable).first,
       );
-      final stop = tester.widget<OutlinedButton>(finder);
+      final stop = tester.widget<TextButton>(finder);
       expect(stop.onPressed, isNotNull);
-      expect(stop.style!.backgroundColor!.resolve({}), colors.stopSurface);
+      expect(stop.style!.backgroundColor!.resolve({}), Colors.transparent);
       expect(stop.style!.foregroundColor!.resolve({}), colors.stopForeground);
-      expect(stop.style!.side!.resolve({})!.color, colors.stopBorder);
       expect(
-        stop.style!.backgroundColor!.resolve({WidgetState.pressed}),
-        colors.stopPressedSurface,
+        stop.style!.overlayColor!.resolve({WidgetState.pressed}),
+        isNot(Colors.transparent),
       );
-      final seek = tester.widget<OutlinedButton>(
+      final seek = tester.widget<TextButton>(
         find.byKey(const Key('remote_seek_back')),
       );
-      expect(seek.style!.backgroundColor!.resolve({}), colors.surface);
+      expect(seek.style!.foregroundColor!.resolve({}), colors.remoteSecondaryIcon);
       await tester.tap(finder);
       await tester.pump();
       expect(session.calls, contains('stop'));
       session.writable = false;
       session.update();
       await tester.pump();
-      final disabled = tester.widget<OutlinedButton>(finder);
+      final disabled = tester.widget<TextButton>(finder);
       expect(disabled.onPressed, isNull);
-      expect(
-        disabled.style!.backgroundColor!.resolve({WidgetState.disabled}),
-        colors.stopDisabledSurface,
-      );
       expect(
         disabled.style!.foregroundColor!.resolve({WidgetState.disabled}),
         colors.stopDisabledForeground,
@@ -788,6 +791,7 @@ void main() {
         232000,
         'ABBA',
         'Karaoke channel',
+        'Alex',
       );
     addTearDown(session.dispose);
     var openedQueue = 0;
@@ -804,6 +808,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Dancing Queen'), findsOneWidget);
     expect(find.text('ABBA'), findsOneWidget);
+    expect(find.text('Singing: Alex'), findsOneWidget);
     expect(find.text('Connected'), findsOneWidget);
     expect(find.text('Restart'), findsOneWidget);
     expect(find.text('-10 sec'), findsOneWidget);
@@ -816,11 +821,11 @@ void main() {
           .value,
       closeTo(43000 / 232000, 0.001),
     );
-    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    expect(find.byIcon(FontAwesomeIcons.play.data), findsOneWidget);
     await tester.tap(find.byKey(const Key('remote_play_pause')));
     await tester.pumpAndSettle();
     expect(session.calls, contains('play'));
-    expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+    expect(find.byIcon(FontAwesomeIcons.pause.data), findsOneWidget);
     await tester.tap(find.byKey(const Key('remote_play_pause')));
     await tester.pumpAndSettle();
     expect(session.calls, contains('pause'));
@@ -839,12 +844,12 @@ void main() {
       session.calls,
       containsAll(['replay', 'next', 'seek:-10000', 'seek:10000', 'stop']),
     );
-    await tester.ensureVisible(find.text('OPEN QUEUE (2)'));
-    await tester.tap(find.text('OPEN QUEUE (2)'));
+    await tester.ensureVisible(find.text('Open Queue (2)'));
+    await tester.tap(find.text('Open Queue (2)'));
     expect(openedQueue, 1);
     session.update(queue: [songs.first]);
     await tester.pumpAndSettle();
-    expect(find.text('OPEN QUEUE (1)'), findsOneWidget);
+    expect(find.text('Open Queue (1)'), findsOneWidget);
     expect(find.byKey(const Key('clear_upcoming')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -896,7 +901,7 @@ void main() {
       ),
     );
     expect(find.text('Nothing is playing'), findsOneWidget);
-    expect(find.text('2 songs in queue'), findsOneWidget);
+    expect(find.text('Play the next song from the queue.'), findsOneWidget);
     expect(find.text('Idle'), findsNothing);
     final play = tester.widget<FilledButton>(
       find.byKey(const Key('remote_play_pause')),
@@ -923,16 +928,18 @@ void main() {
         'ABBA',
       );
     addTearDown(session.dispose);
+    var searches = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: PhoneQueueScreen(
           session: session,
           onCommand: deliver,
           onClose: () {},
+          onOpenSearch: () => searches++,
         ),
       ),
     );
-    expect(find.text('UP NEXT'), findsOneWidget);
+    expect(find.text('Up Next'), findsOneWidget);
     expect(find.byKey(const Key('queue_count_badge')), findsOneWidget);
     expect(
       find.descendant(
@@ -946,7 +953,9 @@ void main() {
     expect(find.text('1:00'), findsOneWidget);
     expect(find.text('Zombie'), findsOneWidget);
     expect(find.text('The Cranberries'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('queue_clear_all')));
+    final clearAll = find.byKey(const Key('queue_clear_all'));
+    expect(find.descendant(of: clearAll, matching: find.byType(FaIcon)), findsNothing);
+    await tester.tap(clearAll);
     await tester.pumpAndSettle();
     expect(find.text('Clear upcoming queue?'), findsOneWidget);
     expect(
@@ -964,6 +973,10 @@ void main() {
     expect(session.calls, ['clear']);
     expect(session.playback.title, 'Dancing Queen');
     expect(find.text('No upcoming songs'), findsOneWidget);
+    expect(find.text('Up Next'), findsOneWidget);
+    expect(find.text('Ready to sing?'), findsNothing);
+    await tester.tap(find.text('Search songs'));
+    expect(searches, 1);
     expect(find.byKey(const Key('queue_clear_all')), findsNothing);
     expect(find.byKey(const Key('queue_count_badge')), findsNothing);
     expect(find.text('Queue cleared'), findsOneWidget);
@@ -1000,9 +1013,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('queue idle state is subdued and hides empty controls', (
+  testWidgets('Queue retains received songs when the TV disconnects', (
     tester,
   ) async {
+    final session = FakeRemoteSession()..items = songs;
+    addTearDown(session.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: KokeThemes.dark,
+      home: PhoneQueueScreen(session: session, onCommand: deliver, onClose: () {}),
+    ));
+    expect(find.byKey(const Key('queue_item_one')), findsOneWidget);
+    session.state = 'not joined';
+    session.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('TV not connected'), findsOneWidget);
+    expect(find.text('Ready to sing?'), findsNothing);
+    expect(find.text('Showing the last queue received from your TV.'), findsOneWidget);
+    expect(find.byKey(const Key('queue_item_one')), findsOneWidget);
+    expect(find.byKey(const Key('koke_skeleton_queue_row')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('authoritative empty Queue shows one scrollable prompt at 200% text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 460);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final session = FakeRemoteSession();
     addTearDown(session.dispose);
     await tester.pumpWidget(
@@ -1011,11 +1051,21 @@ void main() {
           session: session,
           onCommand: deliver,
           onClose: () {},
+          onOpenSearch: () {},
+          onOpenSongbook: () {},
         ),
       ),
     );
-    expect(find.text('Nothing is playing'), findsOneWidget);
-    expect(find.text('No upcoming songs'), findsOneWidget);
+    expect(find.text('Ready to sing?'), findsOneWidget);
+    expect(find.text('Add your first song to the queue.'), findsOneWidget);
+    expect(find.text('Nothing is playing'), findsNothing);
+    expect(find.text('No upcoming songs'), findsNothing);
+    expect(find.text('Up Next'), findsNothing);
+    final songbook = find.widgetWithText(TextButton, 'Open Songbook');
+    await tester.ensureVisible(songbook);
+    await tester.pumpAndSettle();
+    expect(songbook.hitTestable(), findsOneWidget);
+    expect(tester.getSize(songbook).height, greaterThanOrEqualTo(48));
     expect(find.byKey(const Key('queue_count_badge')), findsNothing);
     expect(find.byKey(const Key('queue_clear_all')), findsNothing);
     expect(find.text('0:00'), findsNothing);
@@ -1053,6 +1103,84 @@ void main() {
     },
   );
 
+  testWidgets('Queue long song text stays within two lines at 100% and 200%', (
+    tester,
+  ) async {
+    const currentTitle = 'A very long current song title for narrow screens';
+    const upcomingTitle = 'An equally long upcoming song title with an artist';
+    const combinedTitle =
+        'An unknown singer - A very long combined song title for narrow screens';
+    const artist = 'An artist with a very long and completely unabridged name';
+    final session = FakeRemoteSession()
+      ..view = const SharedPlaybackView(
+        1, 'playing', '$currentTitle (Karaoke Version)', 'playing',
+        12000, 180000, artist,
+      )
+      ..items = const [
+        SharedQueueItem(
+          'separate', 'aS2mCY0o12k', '$upcomingTitle (Karaoke Version)',
+          'Karaoke', 'AJ', 0, artist, 'phone-a', 'AJ',
+        ),
+        SharedQueueItem('combined', 'gKQSNuRQZJ0', combinedTitle, '', '', 1),
+      ];
+    addTearDown(session.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 850);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    for (final scale in [1.0, 2.0]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: KokeThemes.dark,
+          home: MediaQuery(
+            data: MediaQueryData.fromView(tester.view)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: PhoneQueueScreen(
+              session: session,
+              onCommand: deliver,
+              onClose: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final current = tester.widget<Text>(find.text(currentTitle));
+      expect(current.style?.fontSize, 16);
+      expect(current.style?.fontWeight, FontWeight.w600);
+      final upcoming = tester.widget<Text>(find.text(upcomingTitle));
+      expect(upcoming.style?.fontSize, 15);
+      expect(upcoming.style?.fontWeight, FontWeight.w500);
+      final artistLabels = tester.widgetList<Text>(find.text(artist));
+      expect(artistLabels, hasLength(2));
+      for (final label in artistLabels) {
+        expect(label.style?.fontSize, 13);
+        expect(label.style?.fontWeight, FontWeight.w400);
+      }
+      for (final text in [current, upcoming, ...artistLabels]) {
+        expect(text.maxLines, 1);
+        expect(text.overflow, TextOverflow.ellipsis);
+      }
+      final combined = tester.widget<Text>(find.text(combinedTitle));
+      expect(combined.maxLines, 2);
+      expect(combined.overflow, TextOverflow.ellipsis);
+      expect(
+        tester.getSemantics(find.text(upcomingTitle)).label,
+        contains('$upcomingTitle (Karaoke Version)'),
+      );
+      final textTop = tester.getTopLeft(find.text('NOW PLAYING')).dy;
+      final textBottom = tester.getBottomLeft(find.text(artist).first).dy;
+      final textCenter = (textTop + textBottom) / 2;
+      expect(
+        tester.getCenter(find.byIcon(FontAwesomeIcons.music.data)).dy,
+        closeTo(textCenter, 1),
+      );
+      expect(tester.getCenter(find.text('0:12')).dy, closeTo(textCenter, 1));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('Queue heading and actions fit supported phone widths', (
     tester,
   ) async {
@@ -1083,18 +1211,18 @@ void main() {
         find.byKey(const Key('queue_up_next_header')),
       );
       final card = tester.getRect(find.byKey(const Key('queue_item_one')));
-      final heading = tester.getRect(find.text('UP NEXT'));
+      final heading = tester.getRect(find.text('Up Next'));
       final badge = tester.getRect(find.byKey(const Key('queue_count_badge')));
       final label = tester.getRect(find.text('Clear all'));
-      expect(heading.left, 18);
+      expect(heading.left, closeTo(card.left + 12, 0.1));
       expect(header.left, closeTo(card.left, 0.1));
       expect(header.right, closeTo(card.right, 0.1));
       expect(header.width, closeTo(width - 36, 0.1));
       expect(badge.left, greaterThan(heading.right));
       expect(action.left, greaterThan(badge.right));
-      expect(action.right, closeTo(width - 18, 0.1));
-      expect(action.right, closeTo(card.right, 0.1));
-      expect(label.right, closeTo(width - 18, 0.1));
+      expect(action.right, closeTo(width - 30, 0.1));
+      expect(action.right, closeTo(card.right - 12, 0.1));
+      expect(label.right, closeTo(width - 30, 0.1));
       expect((action.center.dy - heading.center.dy).abs(), lessThan(1));
       expect((action.center.dy - badge.center.dy).abs(), lessThan(1));
       expect(action.height, greaterThanOrEqualTo(48));
@@ -1110,8 +1238,56 @@ void main() {
     }
   });
 
+  testWidgets('large text gives Remote status and Queue actions their own lines', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final session = FakeRemoteSession()..items = songs;
+    addTearDown(session.dispose);
+
+    for (final theme in [KokeThemes.dark, KokeThemes.light]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: PhoneRemoteScreen(
+          session: session,
+          onCommand: deliver,
+          onOpenQueue: () {},
+          onClose: () {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.text('Connected')).top,
+        greaterThanOrEqualTo(tester.getRect(find.text('Remote')).bottom),
+      );
+
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: PhoneQueueScreen(
+          session: session,
+          onCommand: deliver,
+          onClose: () {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final heading = find.text('Up Next');
+      final clearAll = find.byKey(const Key('queue_clear_all'));
+      final button = tester.getRect(clearAll);
+      expect(tester.widget<Text>(heading).overflow, isNot(TextOverflow.ellipsis));
+      expect(button.top, greaterThanOrEqualTo(tester.getRect(heading).bottom));
+      expect(button.height, greaterThanOrEqualTo(48));
+      expect(clearAll.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets(
-    'Light Queue Clear all reaches the card edge at emulator density',
+    'Light Queue Clear all has a 12 dp inset at emulator density',
     (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.625;
@@ -1137,8 +1313,8 @@ void main() {
       final action = tester.getRect(find.byKey(const Key('queue_clear_all')));
       final label = tester.getRect(find.text('Clear all'));
       expect(header.right, closeTo(card.right, 0.5));
-      expect(action.right, closeTo(card.right, 4));
-      expect(label.right, closeTo(card.right, 4));
+      expect(action.right, closeTo(card.right - 12, 0.5));
+      expect(label.right, closeTo(card.right - 12, 0.5));
       expect(tester.takeException(), isNull);
     },
   );
@@ -1213,6 +1389,15 @@ void main() {
     expect(find.textContaining('Karaoke Songs With Lyrics'), findsNothing);
     expect(find.text('Singing: AJ'), findsNothing);
     expect(find.text('Musisi Karaoke'), findsNothing);
+
+    session.update(playback: const SharedPlaybackView(
+      2, 'next-playback', 'Mystery Song', 'playing', 12000, 180000,
+      '', 'Karaoke channel', 'test',
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Mystery Song'), findsOneWidget);
+    expect(find.text('test'), findsNothing);
+    expect(find.text('0:12'), findsOneWidget);
   });
 
   test(
@@ -1352,7 +1537,7 @@ void main() {
     );
     expect(queueCardDisplay(unknown), (
       title: 'Unknown Singer - Mystery Song',
-      metadata: 'Alex',
+      metadata: '',
     ));
   });
 
@@ -1546,7 +1731,7 @@ void main() {
         );
         final drag = tester.getRect(find.byKey(const Key('queue_drag_own')));
         final remove = tester.getRect(find.byTooltip('Remove your song'));
-        expect(actions.right, closeTo(card.right - 14, 1));
+        expect(actions.right, closeTo(card.right - 16, 1));
         expect(number.right, lessThan(details.left));
         expect(badge.left, greaterThanOrEqualTo(title.right));
         expect(badge.top, closeTo(title.top + 2, 2));
@@ -1571,24 +1756,28 @@ void main() {
         );
         expect(
           tester
-              .widget<Icon>(
-                find.descendant(
-                  of: find.byTooltip('Remove your song'),
-                  matching: find.byIcon(Icons.delete_outline_rounded),
+              .widget<IconButton>(
+                find.byWidgetPredicate(
+                  (widget) => widget is IconButton && widget.tooltip == 'Remove your song',
                 ),
               )
-              .color,
+              .style!
+              .foregroundColor!
+              .resolve({}),
           KokeColors.dark.errorText,
         );
         expect(
           tester
-              .widget<Icon>(find.byIcon(Icons.drag_handle_rounded).first)
+              .widget<Icon>(find.byIcon(FontAwesomeIcons.gripLines.data).first)
               .color,
           KokeColors.dark.muted,
         );
         expect(find.byKey(const Key('queue_you_other')), findsNothing);
         expect(find.text('Singing: AJ'), findsNothing);
         expect(find.text('Singing: Jamie'), findsNothing);
+        expect(find.text('Added by AJ'), findsNothing);
+        expect(find.text('Added by Jamie'), findsOneWidget);
+        expect(find.text('True Faith'), findsOneWidget);
         expect(session.items.first.singerName, 'AJ');
         expect(tester.takeException(), isNull);
       }
@@ -1663,7 +1852,6 @@ void main() {
       );
     addTearDown(session.dispose);
     for (final theme in [KokeThemes.dark, KokeThemes.light]) {
-      final colors = theme.extension<KokeColors>()!;
       for (final (width, height, scale) in [
         (320.0, 568.0, 1.0),
         (320.0, 640.0, 1.0),
@@ -1676,6 +1864,7 @@ void main() {
         (430.0, 932.0, 1.0),
         (320.0, 640.0, 1.5),
         (320.0, 568.0, 1.5),
+        (320.0, 568.0, 2.0),
         (640.0, 360.0, 1.0),
         (800.0, 360.0, 1.0),
       ]) {
@@ -1697,10 +1886,14 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final card = tester.widget<Container>(
-          find.byKey(const Key('remote_now_playing')),
+        final nowPlaying = find.byKey(const Key('remote_now_playing'));
+        expect(
+          tester.widget<Text>(find.descendant(
+            of: nowPlaying,
+            matching: find.text('A Very Long Karaoke Song Title That Must Wrap Safely'),
+          )).textAlign,
+          TextAlign.center,
         );
-        expect((card.decoration! as BoxDecoration).color, colors.surface);
         await tester.scrollUntilVisible(
           find.byKey(const Key('remote_replay')),
           120,
@@ -1712,7 +1905,7 @@ void main() {
         expect(replay.right, lessThan(play.left));
         expect(play.right, lessThan(next.left));
         expect(replay.width, closeTo(next.width, 0.1));
-        expect(play.width, 84);
+        expect(play.width, 80);
         expect(next.right, lessThanOrEqualTo(width - 17));
         await tester.scrollUntilVisible(
           find.byKey(const Key('remote_stop')),
@@ -1728,7 +1921,7 @@ void main() {
         expect(stop.right, lessThan(forward.left));
         expect(back.width, closeTo(stop.width, 0.1));
         expect(stop.width, closeTo(forward.width, 0.1));
-        expect(back.height, greaterThanOrEqualTo(76));
+        expect(back.height, greaterThanOrEqualTo(KokeButtons.target));
         await tester.scrollUntilVisible(
           find.byKey(const Key('remote_open_queue')),
           150,

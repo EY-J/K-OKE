@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'feasibility/shared_session.dart';
 import 'koke_theme.dart';
+import 'koke_ui_tokens.dart';
 
 class InviteSingerSheet extends StatefulWidget {
   const InviteSingerSheet({super.key, required this.session});
@@ -103,7 +105,7 @@ class _InviteSingerSheetState extends State<InviteSingerSheet> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.person_add_alt_1_rounded, color: colors.cyan),
+                  FaIcon(FontAwesomeIcons.userPlus, color: colors.cyan),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -115,7 +117,7 @@ class _InviteSingerSheetState extends State<InviteSingerSheet> {
                   IconButton(
                     tooltip: 'Close invitation',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
+                    icon: const FaIcon(FontAwesomeIcons.xmark),
                   ),
                 ],
               ),
@@ -132,7 +134,7 @@ class _InviteSingerSheetState extends State<InviteSingerSheet> {
                     borderRadius: BorderRadius.circular(12),
                     child: Image.memory(
                       png,
-                      width: 216,
+                      width: 176,
                       fit: BoxFit.contain,
                       filterQuality: FilterQuality.none,
                       semanticLabel: 'Session QR code',
@@ -140,22 +142,35 @@ class _InviteSingerSheetState extends State<InviteSingerSheet> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  'Shared PIN  ${offer.pin}',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(color: colors.cyan),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: KokeSpace.sm,
+                  runSpacing: KokeSpace.xs,
+                  children: [
+                    Text(
+                      'Shared PIN',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    Text(
+                      offer.pin,
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(color: colors.cyan),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Expires in ${_remaining(offer.expiresAt)}',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: colors.muted),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                    fontWeight: KokeType.numericWeight,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'On the same network as the TV, use Upload QR Code in K-OKE. Give your guest the shared PIN separately.',
+                  'Guests on the same Wi-Fi can scan this QR or use Upload QR Code. Share the PIN separately.',
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
@@ -163,18 +178,25 @@ class _InviteSingerSheetState extends State<InviteSingerSheet> {
                   onPressed: _sharing
                       ? null
                       : () => unawaited(_share(offer, png)),
-                  icon: const Icon(Icons.share_outlined),
+                  icon: KokeButtons.activityIcon(
+                    context,
+                    busy: _sharing,
+                    icon: FontAwesomeIcons.shareNodes,
+                    size: 20,
+                  ),
                   label: const Text('Share Invitation'),
                 ),
               ] else ...[
                 if (_error == null)
                   Text(
-                    offer == null ? 'Invitation unavailable.' : 'This invitation has expired or needs to be refreshed.',
+                    offer == null
+                        ? 'Invitation unavailable.'
+                        : 'This invitation has expired.',
                   ),
                 TextButton.icon(
                   key: const Key('renew_singer_invitation'),
                   onPressed: _load,
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: const FaIcon(FontAwesomeIcons.arrowRotateRight),
                   label: Text(offer == null ? 'Try again' : 'Renew Invitation'),
                 ),
               ],

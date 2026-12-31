@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koke_mobile/catalog/migration_001.dart'
+    show catalogSchemaVersion;
 import 'package:koke_mobile/songbook/song_discovery.dart';
 import 'package:koke_mobile/songbook/songbook_repository.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -12,8 +14,7 @@ void main() {
   test(
     'all categories use real distinct source rows and reviewed evidence',
     () async {
-      final asset = await File('assets/songbook/platinum-p59-v2.json')
-          .readAsString();
+      final asset = await File(songbookAssetPath).readAsString();
       final repo = DiscoveryRepository(
         await SongbookRepository.open(
           factory: databaseFactoryFfi,
@@ -37,7 +38,7 @@ void main() {
       ]);
       expect(
         (await repo.db.rawQuery('PRAGMA user_version')).single['user_version'],
-        13,
+        catalogSchemaVersion,
       );
       for (final category in discoveryCategories) {
         if (category.isDynamic) continue;
@@ -104,8 +105,7 @@ void main() {
   test('fresh launches vary, avoid repeats and persist anonymous history', () async {
     final temp = await Directory.systemTemp.createTemp('koke-discovery-');
     final path = '${temp.path}${Platform.pathSeparator}catalog.db';
-    final asset = await File('assets/songbook/platinum-p59-v2.json')
-        .readAsString();
+    final asset = await File(songbookAssetPath).readAsString();
     Future<DiscoveryRepository> open(int seed) async => DiscoveryRepository(
       await SongbookRepository.open(
         factory: databaseFactoryFfi,

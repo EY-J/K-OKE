@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../koke_ui_tokens.dart';
 import '../koke_motion.dart';
 import '../koke_theme.dart';
 import '../koke_skeleton.dart';
+import '../koke_content_state.dart';
 import 'songbook_repository.dart';
 import 'songbook_song_row.dart';
 
@@ -33,11 +35,11 @@ class SongbookSection extends StatefulWidget {
 
 class _SongbookSectionState extends State<SongbookSection> {
   KokeColors get colors => KokeColors.of(context);
-  Color get navy => colors.surface;
   Color get card => colors.surfaceAlt;
   Color get muted => colors.muted;
 
   final text = TextEditingController();
+  final _resultsScroll = ScrollController();
   SongbookReader? repository;
   List<SongbookEntry> entries = const [];
   late String category;
@@ -58,7 +60,12 @@ class _SongbookSectionState extends State<SongbookSection> {
   }
 
   Future<void> _open() async {
-    if (mounted && !loading) setState(() { loading = true; error = null; });
+    if (mounted && !loading) {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+    }
     try {
       final opened = await (widget.openRepository ?? SongbookRepository.open)();
       if (!mounted) {
@@ -67,7 +74,8 @@ class _SongbookSectionState extends State<SongbookSection> {
       }
       repository = opened;
       await _load();
-    } catch (_) {
+    } catch (failure, stack) {
+      songbookDebugFailure('section-open', failure, stack);
       if (mounted) {
         setState(() {
           error = 'Offline songbook could not be opened.';
@@ -86,19 +94,23 @@ class _SongbookSectionState extends State<SongbookSection> {
       error = null;
     });
     try {
+      songbookDebug('browse category=$category page=${page + 1} '
+          'letter-filter=${letter.isNotEmpty} query-filter=${text.text.isNotEmpty}');
       final found = await repo.browse(
         category: category,
         letter: letter,
         query: text.text,
         page: page,
       );
+      songbookDebug('browse-ready page=${page + 1} rows=${found.length}');
       if (mounted && request == generation) {
         setState(() {
           entries = found;
           loading = false;
         });
       }
-    } catch (_) {
+    } catch (failure, stack) {
+      songbookDebugFailure('browse', failure, stack);
       if (mounted && request == generation) {
         setState(() {
           error = 'Could not read this songbook page.';
@@ -109,6 +121,7 @@ class _SongbookSectionState extends State<SongbookSection> {
   }
 
   void _filter({String? newCategory, String? newLetter, int? newPage}) {
+    if (_resultsScroll.hasClients) _resultsScroll.jumpTo(0);
     setState(() {
       category = newCategory ?? category;
       letter = newLetter ?? letter;
@@ -123,7 +136,7 @@ class _SongbookSectionState extends State<SongbookSection> {
     setState(() => _letterSheetOpen = true);
     String? choice;
     try {
-      choice = await showModalBottomSheet<String>(
+      choice = await showKokeBottomSheet<String>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -158,46 +171,50 @@ class _SongbookSectionState extends State<SongbookSection> {
                         )
                       : null,
                 ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: radius,
-                    onTap: () => Navigator.of(sheetContext).pop(value),
-                    child: Center(
-                      child: all
-                          ? Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    label,
-                                    style: sheetText.labelLarge?.copyWith(
-                                      color: chosen
-                                          ? sheetColors.cyan
-                                          : sheetColors.text,
+                child: Semantics(
+                  selected: chosen,
+                  button: true,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: radius,
+                      onTap: () => Navigator.of(sheetContext).pop(value),
+                      child: Center(
+                        child: all
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      label,
+                                      style: sheetText.labelLarge?.copyWith(
+                                        color: chosen
+                                            ? sheetColors.cyan
+                                            : sheetColors.text,
+                                      ),
                                     ),
-                                  ),
-                                  if (chosen)
-                                    Icon(
-                                      Icons.check_rounded,
-                                      color: sheetColors.cyan,
-                                      size: 20,
-                                    ),
-                                ],
+                                    if (chosen)
+                                      FaIcon(
+                                        FontAwesomeIcons.check,
+                                        color: sheetColors.cyan,
+                                        size: 20,
+                                      ),
+                                  ],
+                                ),
+                              )
+                            : Text(
+                                label,
+                                style: sheetText.labelLarge?.copyWith(
+                                  color: chosen
+                                      ? sheetColors.cyan
+                                      : sheetColors.text,
+                                ),
                               ),
-                            )
-                          : Text(
-                              label,
-                              style: sheetText.labelLarge?.copyWith(
-                                color: chosen
-                                    ? sheetColors.cyan
-                                    : sheetColors.text,
-                              ),
-                            ),
+                      ),
                     ),
                   ),
                 ),
@@ -236,9 +253,8 @@ class _SongbookSectionState extends State<SongbookSection> {
                       const SizedBox(height: 4),
                       Text(
                         'Filter songs alphabetically',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: sheetColors.muted,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: sheetColors.muted),
                       ),
                       const SizedBox(height: 16),
                       SizedBox(
@@ -255,7 +271,7 @@ class _SongbookSectionState extends State<SongbookSection> {
                           crossAxisCount: columns,
                           mainAxisSpacing: 7,
                           crossAxisSpacing: 7,
-                          mainAxisExtent: 46,
+                          mainAxisExtent: KokeButtons.target,
                         ),
                         itemBuilder: (context, index) {
                           final value = String.fromCharCode(65 + index);
@@ -282,42 +298,42 @@ class _SongbookSectionState extends State<SongbookSection> {
   void dispose() {
     generation++;
     text.dispose();
+    _resultsScroll.dispose();
     if (repository case final opened?) unawaited(opened.close());
     super.dispose();
   }
 
-  Widget _categoryButton(String value) {
+  Widget _categoryTab(String value) {
     final active = category == value;
-    final fill = active ? colors.primaryAction : card;
-    final border = active ? colors.primaryAction : colors.border;
     return Expanded(
-      child: KokePressScale(
-        child: AnimatedContainer(
-          duration: KokeMotion.duration(context, KokeMotion.standard),
-          curve: KokeMotion.enter,
-          decoration: BoxDecoration(
-            color: fill,
-            border: Border.all(color: border),
-            borderRadius: BorderRadius.circular(9),
+      child: AnimatedContainer(
+        duration: KokeMotion.duration(context, KokeMotion.fast),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              width: 2,
+              color: active ? colors.cyan : Colors.transparent,
+            ),
           ),
+        ),
+        child: Semantics(
+          selected: active,
+          button: true,
           child: InkWell(
             key: Key('songbook-category-${value.toLowerCase()}'),
-            borderRadius: BorderRadius.circular(9),
             onTap: () => _filter(newCategory: value),
-            child: SizedBox(
-              height: 48,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: KokeSpace.xs),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      value,
-                      maxLines: 1,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: active ? colors.onAccent : muted,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                      ),
+            overlayColor: KokeButtonFeedback.overlay(colors.cyan),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: KokeButtons.target),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: KokeSpace.sm),
+                child: Center(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: active ? colors.cyan : muted,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),
                 ),
@@ -329,182 +345,163 @@ class _SongbookSectionState extends State<SongbookSection> {
     );
   }
 
-  Widget _header() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text('SONGBOOK', style: Theme.of(context).textTheme.headlineMedium),
+  Widget _header() {
+    final type = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Songbook', style: type.headlineMedium)),
+            if (widget.onClose != null)
+              IconButton(
+                tooltip: 'Close songbook',
+                onPressed: widget.onClose,
+                icon: FaIcon(FontAwesomeIcons.xmark, size: 20, color: muted),
+              ),
+          ],
+        ),
+        const SizedBox(height: KokeSpace.md),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final value in ['All', 'OPM', 'International'])
+                _categoryTab(value),
+            ],
           ),
-          if (widget.onClose != null)
-            IconButton(
-              tooltip: 'Close songbook',
-              onPressed: widget.onClose,
-              icon: Icon(Icons.close_rounded, color: muted),
+        ),
+        const SizedBox(height: KokeSpace.lg),
+        TextField(
+          controller: text,
+          onChanged: (_) => _filter(),
+          cursorColor: colors.cyan,
+          textAlignVertical: TextAlignVertical.center,
+          style: type.bodyMedium,
+          decoration: InputDecoration(
+            hintText: 'Search title, artist or number',
+            hintMaxLines: 3,
+            hintStyle: type.bodyMedium?.copyWith(color: muted),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: KokeSpace.md,
+              vertical: KokeSpace.sm,
             ),
-        ],
-      ),
-      const SizedBox(height: KokeSpace.lg),
-      Row(
-        children: [
-          _categoryButton('All'),
-          const SizedBox(width: KokeSpace.sm),
-          _categoryButton('OPM'),
-          const SizedBox(width: KokeSpace.sm),
-          _categoryButton('International'),
-        ],
-      ),
-      const SizedBox(height: KokeSpace.md),
-      TextField(
-        controller: text,
-        onChanged: (_) => _filter(),
-        style: TextStyle(color: colors.text),
-        decoration: InputDecoration(
-          hintText: 'Search title, artist or number',
-          hintStyle: TextStyle(color: muted),
-          prefixIcon: Icon(Icons.search_rounded, color: muted),
-          suffixIcon: AnimatedSwitcher(
-            duration: KokeMotion.duration(context, KokeMotion.fast),
-            child: text.text.isEmpty
-                ? const SizedBox.shrink(key: ValueKey('no-clear'))
+            prefixIcon: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: FaIcon(
+                FontAwesomeIcons.magnifyingGlass,
+                size: 20,
+                color: colors.cyan,
+              ),
+            ),
+            suffixIcon: text.text.isEmpty
+                ? null
                 : IconButton(
-                    key: const ValueKey('clear-search'),
                     tooltip: 'Clear songbook search',
                     onPressed: () {
                       text.clear();
                       _filter();
                     },
-                    icon: Icon(Icons.close_rounded, color: muted),
-                  ),
-          ),
-          filled: true,
-          fillColor: card,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9),
-            borderSide: BorderSide.none,
-          ),
-        ),
-      ),
-      const SizedBox(height: KokeSpace.md),
-      KokePressScale(
-        child: Material(
-          color: card,
-          borderRadius: BorderRadius.circular(9),
-          child: InkWell(
-            key: const Key('songbook-letter-filter'),
-            borderRadius: BorderRadius.circular(9),
-            onTap: _chooseLetter,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                KokeSpace.md,
-                KokeSpace.md,
-                KokeSpace.md,
-                KokeSpace.sm,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'FILTER BY FIRST LETTER',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(color: muted),
-                  ),
-                  SizedBox(
-                    height: 48,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            letter.isEmpty ? 'All letters' : letter,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              color: colors.text,
-                            ),
-                          ),
-                        ),
-                        AnimatedContainer(
-                          key: const Key('songbook-letter-chevron-tile'),
-                          duration: KokeMotion.duration(
-                            context,
-                            KokeMotion.fast,
-                          ),
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: colors.letterFilterTile,
-                            border: Border.all(
-                              color: colors.letterFilterBorder,
-                            ),
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: AnimatedRotation(
-                            key: const Key('songbook-letter-chevron-rotation'),
-                            turns: _letterSheetOpen ? .5 : 0,
-                            duration: KokeMotion.duration(
-                              context,
-                              KokeMotion.standard,
-                            ),
-                            curve: KokeMotion.enter,
-                            child: Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: colors.letterFilterIcon,
-                            ),
-                          ),
-                        ),
-                      ],
+                    icon: FaIcon(
+                      FontAwesomeIcons.xmark,
+                      size: 18,
+                      color: muted,
                     ),
                   ),
-                ],
-              ),
+            filled: true,
+            fillColor: card,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(KokeSpace.md),
+              borderSide: BorderSide.none,
             ),
           ),
         ),
-      ),
-      const SizedBox(height: KokeSpace.xl),
-      Divider(color: colors.border, height: 1),
-      const SizedBox(height: KokeSpace.lg),
-      Text('SONG RESULTS', style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: KokeSpace.md),
-      KokeStateTransition(
-        stateKey: loading
-            ? 'loading'
-            : error ?? (entries.isEmpty ? 'empty' : 'results'),
-        child: loading
-            ? entries.isEmpty
-                ? const KokeSkeletonRows(count: 5)
-                : const SizedBox.shrink()
-            : error != null
-            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(error!, style: TextStyle(color: colors.errorText)),
-                TextButton(onPressed: () => unawaited(repository == null ? _open() : _load()),
-                  child: const Text('Retry')),
-              ])
-            : entries.isEmpty
-            ? Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Text(
-                  'No songs match this search.',
-                  style: TextStyle(color: muted),
+        const SizedBox(height: KokeSpace.md),
+        Row(
+          children: [
+            Expanded(child: Text('Songs', style: type.titleLarge)),
+            const SizedBox(width: KokeSpace.sm),
+            Flexible(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Tooltip(
+                  message: 'Filter by first letter',
+                  child: TextButton.icon(
+                    key: const Key('songbook-letter-filter'),
+                    onPressed: _chooseLetter,
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.cyan,
+                      minimumSize: const Size.square(KokeButtons.target),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: KokeSpace.sm,
+                      ),
+                    ),
+                    iconAlignment: IconAlignment.end,
+                    icon: AnimatedRotation(
+                      turns: _letterSheetOpen ? .5 : 0,
+                      duration: KokeMotion.duration(context, KokeMotion.fast),
+                      child: const FaIcon(
+                        FontAwesomeIcons.chevronDown,
+                        size: 12,
+                      ),
+                    ),
+                    label: Text(letter.isEmpty ? 'All letters' : letter),
+                  ),
                 ),
-              )
-            : const SizedBox.shrink(),
-      ),
-    ],
+              ),
+            ),
+          ],
+        ),
+        Divider(height: 1, color: colors.border),
+        const SizedBox(height: KokeSpace.xs),
+      ],
+    );
+  }
+
+  Widget _resultsStatus() {
+    if (loading && entries.isEmpty) {
+      return const KokeSkeletonRows(count: 5, kind: KokeSkeletonKind.songbook);
+    }
+    if (loading) {
+      return Text(
+        'Updating Songbook…',
+        style: Theme.of(context).textTheme.bodySmall,
+      );
+    }
+    if (error != null) {
+      return KokeContentState(
+        icon: FontAwesomeIcons.bookOpen,
+        title: 'Songbook unavailable',
+        description: entries.isEmpty
+            ? 'K-OKE couldn’t open these songs. Try again.'
+            : 'These are the previous results. Try loading this page again.',
+        error: true,
+        onRetry: () {
+          songbookDebug('retry step=${repository == null ? 'open' : 'browse'}');
+          unawaited(repository == null ? _open() : _load());
+        },
+      );
+    }
+    if (entries.isEmpty) {
+      return const KokeContentState(
+        icon: FontAwesomeIcons.magnifyingGlassMinus,
+        title: 'No songs match this search.',
+        description: 'Try a different title, artist, or song number.',
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  Widget _songRow(SongbookEntry entry) => SongbookSongRow(
+    key: ValueKey(entry.id),
+    entry: entry,
+    plain: true,
+    onSearch: () => widget.onSelect(entry),
   );
 
-  Widget _eagerRows() => AnimatedOpacity(
-    duration: KokeMotion.duration(context, KokeMotion.standard),
-    opacity: loading ? .55 : 1,
-    child: Column(
-      children: [
-        for (final entry in entries)
-          SongbookSongRow(
-            key: ValueKey(entry.id),
-            entry: entry,
-            onSearch: () => widget.onSelect(entry),
-          ),
-      ],
-    ),
-  );
+  Widget _eagerRows() =>
+      Column(children: [for (final entry in entries) _songRow(entry)]);
 
   Widget _footer() => Column(
     children: [
@@ -516,7 +513,8 @@ class _SongbookSectionState extends State<SongbookSection> {
               'Page ${page + 1} · ${entries.length} songs',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: muted),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: muted),
             ),
           ),
           IconButton(
@@ -524,14 +522,14 @@ class _SongbookSectionState extends State<SongbookSection> {
             onPressed: page > 0 && !loading
                 ? () => _filter(newPage: page - 1)
                 : null,
-            icon: const Icon(Icons.chevron_left_rounded),
+            icon: const FaIcon(FontAwesomeIcons.chevronLeft),
           ),
           IconButton(
             tooltip: 'Next page',
             onPressed: entries.length == songbookPageSize && !loading
                 ? () => _filter(newPage: page + 1)
                 : null,
-            icon: const Icon(Icons.chevron_right_rounded),
+            icon: const FaIcon(FontAwesomeIcons.chevronRight),
           ),
         ],
       ),
@@ -539,43 +537,49 @@ class _SongbookSectionState extends State<SongbookSection> {
   );
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(
+      KokeSpace.xl,
       KokeSpace.lg,
-      KokeSpace.md,
+      KokeSpace.xl,
       KokeSpace.lg,
-      KokeSpace.lg,
-    ),
-    decoration: BoxDecoration(
-      color: navy,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: colors.border),
     ),
     child: widget.lazyRows
-        ? CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(child: _header()),
-              SliverList.builder(
-                itemCount: entries.length,
-                itemBuilder: (context, index) {
-                  final entry = entries[index];
-                  return AnimatedOpacity(
-                    duration: KokeMotion.duration(context, KokeMotion.standard),
-                    opacity: loading ? .55 : 1,
-                    child: SongbookSongRow(
-                      key: ValueKey(entry.id),
-                      entry: entry,
-                      onSearch: () => widget.onSelect(entry),
-                    ),
-                  );
-                },
-              ),
-              SliverToBoxAdapter(child: _footer()),
-            ],
+        ? LayoutBuilder(
+            builder: (context, constraints) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // On short viewports, the controls can scroll while results
+                // retain a separate scroll area.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: constraints.maxHeight * .65,
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: _header(),
+                  ),
+                ),
+                Expanded(
+                  child: CustomScrollView(
+                    controller: _resultsScroll,
+                    slivers: [
+                      SliverToBoxAdapter(child: _resultsStatus()),
+                      SliverList.builder(
+                        itemCount: entries.length,
+                        itemBuilder: (context, index) =>
+                            _songRow(entries[index]),
+                      ),
+                      SliverToBoxAdapter(child: _footer()),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           )
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [_header(), _eagerRows(), _footer()],
+            children: [_header(), _resultsStatus(), _eagerRows(), _footer()],
           ),
   );
 }

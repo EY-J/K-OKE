@@ -1,6 +1,20 @@
 # K-OKE project context and ChatGPT handoff
 
-## Current device-acceptance pre-release (2026-12-25)
+## Local signed builds for physical acceptance (2026-12-31)
+
+The current local candidates are **Phone 1.0.12 (code 13)** and **TV 0.5.9 (code 10)**. The original Release certificates, application IDs, package versions, manifests, production configuration and bundled fonts and legal assets were verified. Phone APK Songbook v7 is byte-identical to source and contains 52,601 songs. The signed APKs, checksums, notes and installation checklist are in the ignored `releases/2026-12-31/` folder. See [current verification and open acceptance items](../PROJECT_STATUS.md) and the [build guide](11-BUILD-RELEASE.md). The public downloads still point to the earlier acceptance candidates.
+
+Both apps use locally bundled Kanit. The Phone refinements cover the welcome and consent cards, navigation and search, Songbook and Connection modals, My Library, and Queue and Remote. Songbook v7 extends offline artist classification, keeps existing song numbers and IDs, batches updates and skips completed imports. The [catalog guide](../tools/songbook/README.md) records the counts and inputs. The [Live UI guide](107-LIVE-UI-DEVELOPMENT.md) covers TEST emulator detection and automatic direct attachment fallback. Physical installation, multi-Phone LAN testing, live Release YouTube access and sustained playback remain open.
+
+## Phone UI Tasks 1–7 pre-release checkpoint (2026-12-26)
+
+The current published baseline is [Phone 1.0.11 (code 12)](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc2) and [TV 0.5.8 (code 9)](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc1). On the D: checkout, the accumulated local Phone worktree was reviewed against `02d343c`. The two new shared UI files are `mobile_app/lib/koke_content_state.dart` and `mobile_app/lib/song_row.dart`. Include both when preparing the eventual release changeset.
+
+The UI work preserves V2 transport and authentication, reconnect and expiry rules, TV-owned queue and playback, the database and legal storage, and YouTube search, caching and quota behavior. Existing validation includes clean Flutter analysis and 234 passing integrated checks, with all requested widths and text scales in both themes. A new offline reconnect fixture confirmed that a stale invitation cannot be shared and that renewal works. The sheet can describe a reconnect-invalidated offer as expired before its deadline.
+
+The next recommended Phone device-acceptance candidate is **1.0.12 (code 13)**. The version is still 1.0.11+12 in source. Wait for owner approval before the build. Verify the original release signature and in-place upgrade, then test TalkBack, the Android keyboard, native camera and Upload QR, PIN, native share, reconnect, and Queue/Remote with the existing TV Release. Keep UI review screenshots and diagnostic logs local. See [project status](../PROJECT_STATUS.md) for the review evidence and remaining acceptance items.
+
+## Phone 1.0.10 and TV 0.5.8 device-acceptance pre-release (2026-12-25)
 
 [Phone 1.0.10 (code 11) and TV 0.5.8 (code 9)](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc1) were built and published from `1a0d5f66e81525c7921a9efb321f1196c54acf6d` with the original signatures. The upload digests match the verified local APKs, and both download endpoints returned HTTP 200. Flutter analysis, 195 Phone tests, TV Kotlin compilation and 101 TV JVM tests passed. The opt-in socket soak was skipped.
 

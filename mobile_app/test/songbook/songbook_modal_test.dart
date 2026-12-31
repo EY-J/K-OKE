@@ -1,7 +1,11 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koke_mobile/koke_theme.dart';
 import 'package:koke_mobile/main.dart';
 import 'package:koke_mobile/songbook/songbook_modal.dart';
 import 'package:koke_mobile/songbook/songbook_repository.dart';
+import 'package:koke_mobile/songbook/songbook_section.dart';
 import 'package:koke_mobile/songbook/songbook_song_row.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,55 +47,105 @@ class _FakeSongbook implements SongbookReader {
 }
 
 void main() {
-  testWidgets(
-    'Songbook filters and rows fit compact and wide phones at 150% text',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      for (final (width, height) in [
-        (320.0, 640.0),
-        (480.0, 900.0),
-        (640.0, 360.0),
-      ]) {
-        tester.view.physicalSize = Size(width, height);
-        await tester.pumpWidget(
-          MaterialApp(
-            home: MediaQuery(
-              data: MediaQueryData.fromView(tester.view)
-                  .copyWith(textScaler: const TextScaler.linear(1.5)),
-              child: HomeScreen(
-                openSongbookRepository: () async => _FakeSongbook(),
-              ),
-            ),
-          ),
-        );
-        await tester.tap(find.text('Songbook'));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        expect(find.text('All'), findsOneWidget);
-        expect(find.text('OPM'), findsOneWidget);
-        expect(find.text('International'), findsOneWidget);
-        expect(find.byTooltip('Close songbook'), findsOneWidget);
-        await tester.scrollUntilVisible(
-          find.text('Song 00'),
-          150,
-          scrollable: find
-              .descendant(
-                of: find.byType(SongbookModal),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        expect(find.byTooltip('Search karaoke for Song 00'), findsOneWidget);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.byType(SongbookModal), findsNothing);
+  testWidgets('Songbook modal fits compact phones and keyboard at 200% text', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final loader = FontLoader('Kanit');
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+        loader.addFont(rootBundle.load('assets/fonts/Kanit-$weight.ttf'));
       }
-    },
-  );
+      await loader.load();
+    });
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    for (final (width, height, theme) in [
+      (320.0, 640.0, KokeThemes.dark),
+      (360.0, 720.0, KokeThemes.light),
+      (480.0, 900.0, KokeThemes.light),
+      (720.0, 360.0, KokeThemes.dark),
+    ]) {
+      tester.view.physicalSize = Size(width, height);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: HomeScreen(openSongbookRepository: () async => _FakeSongbook()),
+        ),
+      );
+      await tester.tap(find.text('Songbook'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('OPM'), findsOneWidget);
+      expect(find.text('International'), findsOneWidget);
+      expect(find.byTooltip('Close songbook'), findsOneWidget);
+      final panel = find.byType(SongbookModal);
+      final results = find.descendant(
+        of: panel,
+        matching: find.byType(CustomScrollView),
+      );
+      final field = find.descendant(
+        of: panel,
+        matching: find.byType(TextField),
+      );
+      final panelBounds = tester.getRect(find.byType(SongbookSection));
+      final fieldBounds = tester.getRect(field);
+      expect(panelBounds.width, closeTo((width - 32).clamp(0, 640), .5));
+      expect(panelBounds.center.dx, closeTo(width / 2, .5));
+      expect(fieldBounds.left, closeTo(panelBounds.left + 20, .5));
+      expect(fieldBounds.right, closeTo(panelBounds.right - 20, .5));
+      final close = tester.getRect(find.byTooltip('Close songbook'));
+      expect(close.right, lessThanOrEqualTo(fieldBounds.right + .5));
+
+      for (final text in [
+        'Songbook',
+        'All',
+        'OPM',
+        'International',
+        'Search title, artist or number',
+      ]) {
+        final label = find.descendant(of: panel, matching: find.text(text));
+        final labelBounds = tester.getRect(label);
+        expect(labelBounds.left, greaterThanOrEqualTo(fieldBounds.left - .5));
+        expect(labelBounds.right, lessThanOrEqualTo(fieldBounds.right + .5));
+        expect(
+          tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+          isFalse,
+          reason: '$text at $width dp',
+        );
+      }
+
+      if (width == 320) {
+        await tester.ensureVisible(field);
+        await tester.showKeyboard(field);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(field);
+        await tester.pumpAndSettle();
+        expect(field.hitTestable(), findsOneWidget);
+        expect(tester.getSize(results).height, greaterThan(0));
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+      }
+      await tester.scrollUntilVisible(
+        find.text('Song 00'),
+        150,
+        scrollable: find
+            .descendant(of: results, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip('Search karaoke for Song 00'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(SongbookModal), findsNothing);
+    }
+  });
 
   testWidgets('Songbook page builds only visible rows', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -116,22 +170,53 @@ void main() {
   testWidgets(
     'main screen shows one Songbook button and modal closes by X and Back',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final fake = _FakeSongbook();
       await tester.pumpWidget(
         MaterialApp(home: HomeScreen(openSongbookRepository: () async => fake)),
       );
+      final home = tester.state(find.byType(HomeScreen));
       expect(find.text('Songbook'), findsOneWidget);
       expect(find.byType(SongbookModal), findsNothing);
-      expect(find.text('SONGBOOK'), findsNothing);
 
       await tester.tap(find.text('Songbook'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(SongbookModal), findsOneWidget);
-      expect(find.text('SONGBOOK'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SongbookModal),
+          matching: find.text('Songbook'),
+        ),
+        findsOneWidget,
+      );
+      final modal = find.byType(SongbookModal);
+      final route = ModalRoute.of(tester.element(modal))!;
+      expect(route.opaque, isFalse);
+      expect(route.barrierDismissible, isFalse);
+      final bounds = tester.getRect(find.byType(SongbookSection));
+      expect(bounds.left, closeTo(16, .5));
+      expect(bounds.right, closeTo(374, .5));
+      expect(bounds.top, closeTo(12, .5));
+      expect(bounds.bottom, closeTo(832, .5));
+
+      final field = find.descendant(
+        of: modal,
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(field, '0000');
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(6, 6));
+      await tester.pumpAndSettle();
+      expect(modal, findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, '0000');
       await tester.tap(find.byTooltip('Close songbook'));
       await tester.pumpAndSettle();
-      expect(find.byType(SongbookModal), findsNothing);
+      expect(modal, findsNothing);
+      expect(tester.state(find.byType(HomeScreen)), same(home));
 
       await tester.tap(find.text('Songbook'));
       await tester.pumpAndSettle();
@@ -165,6 +250,14 @@ void main() {
           .descendant(of: modalList, matching: find.byType(Scrollable))
           .first;
       final position = tester.state<ScrollableState>(modalScroll).position;
+      final modal = find.byType(SongbookModal);
+      final field = find.descendant(
+        of: modal,
+        matching: find.byType(TextField),
+      );
+      final header = find.byTooltip('Close songbook');
+      final fieldBounds = tester.getRect(field);
+      final headerBounds = tester.getRect(header);
       expect(position.pixels, 0);
       await tester.scrollUntilVisible(
         find.text('Song 49'),
@@ -175,9 +268,9 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(position.pixels, greaterThan(0));
 
-      position.jumpTo(0);
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, '0000');
+      expect(tester.getRect(field), fieldBounds);
+      expect(tester.getRect(header), headerBounds);
+      await tester.enterText(field, '0000');
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.text('Song 00'));

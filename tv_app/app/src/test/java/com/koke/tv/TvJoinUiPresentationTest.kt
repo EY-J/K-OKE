@@ -32,6 +32,21 @@ class TvJoinUiPresentationTest {
         assertTrue(narrow.qrSizeDp <= 123f)
     }
 
+    @Test fun guideFitsCompactColumnIncludingTheReopenAction() {
+        // 2x viewport constraints after reserving the existing header and footer.
+        for (canReopen in listOf(false, true)) {
+            val hd = tvJoinGuideLayout(206f, compact = true, canReopen = canReopen)
+            assertEquals(canReopen, hd.inlineReopen)
+            assertTrue(206f - hd.phonesHeightDp - hd.actionHeightDp - 2 * hd.gapDp >= 108f)
+        }
+
+        val fullHd = tvJoinGuideLayout(352f, compact = false, canReopen = true)
+        assertFalse(fullHd.inlineReopen)
+        assertEquals(94f, fullHd.phonesHeightDp, .01f)
+        assertEquals(46f, fullHd.actionHeightDp, .01f)
+        assertTrue(352f - fullHd.phonesHeightDp - fullHd.actionHeightDp - 42f - 3 * fullHd.gapDp >= 125f)
+    }
+
     private fun invitation(expiry: Long, id: String = "fresh") = JSONObject()
         .put("type", "session.invitation")
         .put("invitation_id", id)

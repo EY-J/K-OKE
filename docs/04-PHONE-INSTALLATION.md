@@ -1,5 +1,7 @@
 # Install K-OKE on an Android phone
 
+For controlled manual testing with the December 31 local candidate, use `releases/2026-12-31/K-OKE-Phone-v1.0.12.apk` and the accompanying local installation guide. Install over an existing compatible Release copy to preserve its data. Allow time for the first Songbook v7 upgrade, then confirm the All count is 52,601 and search works offline.
+
 The Phone app requires **Android 7.0 or newer**. Download the [K-OKE Phone 1.0.11 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc2/K-OKE-PHONE-1.0.11.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc2). The TV APK is a different file and will not replace the Phone app.
 
 ## Install

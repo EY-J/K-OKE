@@ -16,6 +16,7 @@ Start with the [product page](../README.md) for the latest Phone and TV download
 
 - [Current project handoff for ChatGPT](105-CHATGPT-PROJECT-CONTEXT.md)
 - [Developer setup](09-DEVELOPER-SETUP.md) and [build and release signing](11-BUILD-RELEASE.md)
+- [Live Phone and TV UI development](107-LIVE-UI-DEVELOPMENT.md)
 - [Architecture](12-ARCHITECTURE.md), [protocol](05-API-AND-COMMUNICATION.md), [database](04-DATABASE-DESIGN.md), and [security](10-SECURITY-AND-PRIVACY.md)
 - [Architecture decisions](adr/README.md)
 - [Project status and verification](../PROJECT_STATUS.md), [changelog](../CHANGELOG.md), and [agent instructions](../AGENTS.md)

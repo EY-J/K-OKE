@@ -1,10 +1,11 @@
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:koke_mobile/connection_modal.dart';
 import 'package:koke_mobile/connection_tutorial.dart';
 import 'package:koke_mobile/feasibility/shared_session.dart';
+import 'package:koke_mobile/koke_motion.dart';
 import 'package:koke_mobile/koke_theme.dart';
-import 'package:koke_mobile/main.dart';
 
 class _ProfileModalSession extends SharedSessionConnection {
   _ProfileModalSession(this.name) {
@@ -13,6 +14,10 @@ class _ProfileModalSession extends SharedSessionConnection {
   String? name;
   @override
   String? get nickname => name;
+
+  @override
+  bool get canInvite => state == 'joined';
+
   void rename(String updated) {
     name = updated;
     notifyListeners();
@@ -41,7 +46,6 @@ void main() {
           home: ConnectionModal(
             session: session,
             onScanQr: () => scans++,
-            onPasteQr: () {},
             onReconnect: () {},
             onLeave: () {},
             onClose: () {},
@@ -83,7 +87,6 @@ void main() {
             key: ValueKey('$width-$height'),
             session: session,
             onScanQr: () {},
-            onPasteQr: () {},
             onReconnect: () {},
             onEditNickname: () {},
             onLeave: () {},
@@ -92,9 +95,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('connection_illustration')), findsNothing);
       expect(
-        tester.getSize(find.byKey(const Key('connection_illustration'))).height,
-        lessThanOrEqualTo(height * .35 + 1),
+        tester.getBottomLeft(find.byKey(const Key('connection_header'))).dy,
+        lessThan(tester.getRect(find.byKey(const Key('connection_actions'))).top),
       );
       await tester.scrollUntilVisible(
         find.byKey(const Key('connection_actions')),
@@ -107,7 +111,7 @@ void main() {
   });
 
   testWidgets(
-    'connected singer profile card shows initials and edits in place',
+    'connected singer profile shows a microphone and edits in place',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
@@ -122,7 +126,6 @@ void main() {
           home: ConnectionModal(
             session: session,
             onScanQr: () {},
-            onPasteQr: () {},
             onReconnect: () {},
             onEditNickname: () => edits++,
             onLeave: () {},
@@ -136,24 +139,40 @@ void main() {
         140,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('YOUR SINGER NICKNAME'), findsOneWidget);
-      expect(find.text('AJ'), findsWidgets);
+      expect(find.text('Singer nickname'), findsOneWidget);
+      expect(find.text('AJ'), findsOneWidget);
       expect(find.text('Connected'), findsOneWidget);
-      expect(find.text('Successfully connected to your TV.'), findsOneWidget);
+      expect(find.text('Connected'), findsOneWidget);
       expect(find.text('Nickname: AJ · Edit'), findsNothing);
-      expect(find.byKey(const Key('connection_singer_avatar')), findsOneWidget);
-      final status = find.byKey(const Key('connection_status_card'));
-      expect(
-        tester.getRect(status).contains(tester.getRect(card).center),
-        isTrue,
+      final mic = find.descendant(
+        of: card,
+        matching: find.byIcon(FontAwesomeIcons.microphone.data),
       );
+      final micIcon = tester.widget<FaIcon>(mic);
+      expect(micIcon.color, KokeColors.dark.cyan);
+      expect(micIcon.size, 20);
+      final row = find.byKey(const Key('connection_nickname_row'));
+      final rowRect = tester.getRect(row);
+      final labelRect = tester.getRect(find.text('Singer nickname'));
+      expect(labelRect.left, rowRect.left);
+      expect(rowRect.top - labelRect.bottom, 8);
       expect(
-        find.descendant(of: status, matching: find.byType(Divider)),
-        findsOneWidget,
+        (tester.widget<DecoratedBox>(row).decoration as BoxDecoration).color,
+        KokeColors.dark.surface,
       );
+      final label = tester.widget<Text>(find.text('Singer nickname'));
+      expect(label.style?.color, KokeColors.dark.muted);
+      expect(label.style?.fontSize, 13);
+      expect(label.style?.fontWeight, FontWeight.w400);
+      final name = tester.widget<Text>(find.text('AJ'));
+      expect(name.style?.fontSize, 16);
+      expect(name.style?.fontWeight, FontWeight.w600);
+      final status = find.byKey(const Key('connection_details'));
+      expect(tester.getRect(status).contains(tester.getRect(card).center), isTrue);
       expect(
-        tester.getTopLeft(card).dy,
-        greaterThan(tester.getTopLeft(status).dy),
+        tester.getTopLeft(card).dy -
+            tester.getBottomLeft(find.byKey(const Key('connection_header'))).dy,
+        16,
       );
       final actions = find.byKey(const Key('connection_actions'));
       await tester.scrollUntilVisible(
@@ -162,76 +181,37 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(tester.getBottomLeft(status).dy, lessThan(tester.getTopLeft(actions).dy));
+      final invite = find.byKey(const Key('invite_a_singer'));
+      expect(tester.getRect(invite).top - tester.getRect(card).bottom, 20);
+      expect(tester.getRect(actions).top - tester.getRect(invite).bottom, 12);
       final edit = tester.getRect(
         find.byKey(const Key('connection_edit_nickname')),
       );
       expect(edit.width, greaterThanOrEqualTo(48));
       expect(edit.height, greaterThanOrEqualTo(48));
+      expect(rowRect.right - edit.right, 16);
       await tester.tap(find.byKey(const Key('connection_edit_nickname')));
       expect(edits, 1);
       session.rename('Jamie');
       await tester.pump();
       expect(find.text('Jamie'), findsOneWidget);
+
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const longNickname = 'A singer with a long nickname';
+      session.rename(longNickname);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.text(longNickname)).height,
+        greaterThan(2 * 16 * 1.35),
+      );
+      expect(
+        tester.getCenter(find.byKey(const Key('connection_edit_nickname'))).dy,
+        tester.getCenter(find.text(longNickname)).dy,
+      );
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('emulator pairing dialog fits short screen with keyboard', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    tester.view.viewInsets = const FakeViewPadding(bottom: 240);
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetViewInsets);
-    final session = SharedSessionConnection();
-    addTearDown(session.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
-          data: MediaQueryData.fromView(tester.view)
-              .copyWith(textScaler: const TextScaler.linear(1.5)),
-          child: HomeScreen(sharedSession: session),
-        ),
-      ),
-    );
-    await tester.ensureVisible(find.text('Connection'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Connection'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ConnectionModal), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Paste Invitation JSON'),
-      100,
-      scrollable: find
-          .descendant(
-            of: find.byType(ConnectionModal),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    final paste = find.text('Paste Invitation JSON');
-    await tester.ensureVisible(paste);
-    await tester.pumpAndSettle();
-    await tester.tap(paste.hitTestable());
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(AlertDialog, 'Paste Invitation JSON'), findsOneWidget);
-    final qrField = tester.widget<TextField>(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
-      ),
-    );
-    expect(qrField.autocorrect, isFalse);
-    expect(qrField.enableSuggestions, isFalse);
-    expect(qrField.smartDashesType, SmartDashesType.disabled);
-    expect(qrField.smartQuotesType, SmartQuotesType.disabled);
-    expect(find.text('Cancel'), findsOneWidget);
-    expect(find.text('Connect'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('scan animation settles and connected visual replaces it', (
     tester,
   ) async {
@@ -242,20 +222,15 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 1200));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Scan the QR code shown on your TV to connect.'),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey(false)), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: ConnectionTutorial(joined: true))),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.text("Your phone is connected. You're ready to sing!"),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey(false)), findsNothing);
+    expect(find.byKey(const ValueKey(true)), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -275,7 +250,6 @@ void main() {
         home: ConnectionModal(
           session: session,
           onScanQr: () {},
-          onPasteQr: () {},
           onReconnect: () {},
           onLeave: () {},
           onClose: () {},
@@ -303,10 +277,10 @@ void main() {
     addTearDown(session.dispose);
     await tester.pumpWidget(
       MaterialApp(
+        theme: KokeThemes.dark,
         home: ConnectionModal(
           session: session,
           onScanQr: () {},
-          onPasteQr: () {},
           onReconnect: () {},
           onLeave: () {},
           onClose: () {},
@@ -327,27 +301,33 @@ void main() {
       final scanRect = tester.getRect(scan);
       final leaveRect = tester.getRect(leave);
       expect(scanRect.width, closeTo(leaveRect.width, 0.1));
-      expect(scanRect.height, closeTo(48, 0.1));
-      expect(leaveRect.height, closeTo(48, 0.1));
+      expect(scanRect.height, inInclusiveRange(48, 52));
+      expect(leaveRect.height, closeTo(scanRect.height, 0.1));
       expect(scanRect.top, closeTo(leaveRect.top, 0.1));
-      expect(leaveRect.left - scanRect.right, closeTo(10, 0.1));
+      expect(leaveRect.left - scanRect.right, closeTo(12, 0.1));
       expect(scanRect.left, greaterThanOrEqualTo(0));
       expect(leaveRect.right, lessThanOrEqualTo(width));
 
       final scanIcon = tester.getRect(
         find.descendant(
           of: scan,
-          matching: find.byIcon(Icons.qr_code_scanner_rounded),
+          matching: find.byIcon(FontAwesomeIcons.qrcode.data),
         ),
       );
       final scanLabel = tester.getRect(find.text('Scan TV QR'));
       final leaveIcon = tester.getRect(
         find.descendant(
           of: leave,
-          matching: find.byIcon(Icons.link_off_rounded),
+          matching: find.byIcon(FontAwesomeIcons.linkSlash.data),
         ),
       );
       final leaveLabel = tester.getRect(find.text('Unpair'));
+      expect(scanIcon.height, 22);
+      expect(leaveIcon.height, 20);
+      expect(scanLabel.left - scanIcon.right, closeTo(8, 0.5));
+      expect(leaveLabel.left - leaveIcon.right, closeTo(8, 0.5));
+      expect(scanIcon.center.dy, closeTo(scanLabel.center.dy, 1));
+      expect(leaveIcon.center.dy, closeTo(leaveLabel.center.dy, 1));
       expect(
         (scanIcon.left + scanLabel.right) / 2,
         closeTo(scanRect.center.dx, 1),
@@ -376,7 +356,6 @@ void main() {
             child: ConnectionModal(
               session: session,
               onScanQr: () {},
-              onPasteQr: () {},
               onReconnect: () {},
               onLeave: () {},
               onClose: () {},
@@ -389,13 +368,20 @@ void main() {
         150,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Unpair'), findsOneWidget);
+      final scan = find.widgetWithText(OutlinedButton, 'Scan TV QR');
+      final unpair = find.widgetWithText(OutlinedButton, 'Unpair');
+      expect(tester.getSize(scan).height, greaterThan(48));
+      expect(tester.getSize(scan), tester.getSize(unpair));
+      expect(
+        tester.widget<Text>(find.text('Scan TV QR')).overflow,
+        isNull,
+      );
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'unpaired actions align; only Scan is enabled and uses muted blue',
+    'unpaired Scan is full width and Unpair is hidden',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -410,7 +396,6 @@ void main() {
           home: ConnectionModal(
             session: session,
             onScanQr: () {},
-            onPasteQr: () {},
             onReconnect: () {},
             onLeave: () {},
             onClose: () {},
@@ -419,38 +404,18 @@ void main() {
       );
       final scan = find.widgetWithText(FilledButton, 'Scan TV QR');
       final button = tester.widget<FilledButton>(scan);
-      final unpair = find.widgetWithText(OutlinedButton, 'Unpair');
-      expect(
-        tester.getSize(scan).width,
-        closeTo(tester.getSize(unpair).width, 0.1),
-      );
-      expect(tester.getSize(scan).height, inInclusiveRange(44, 48));
-      expect(tester.getSize(unpair).height, 48);
-      expect(tester.getTopLeft(scan).dy, tester.getTopLeft(unpair).dy);
+      expect(find.text('Unpair'), findsNothing);
+      expect(tester.getSize(scan).width, closeTo(318, .1));
+      expect(tester.getSize(scan).height, greaterThanOrEqualTo(48));
       expect(button.onPressed, isNotNull);
-      final unpairButton = tester.widget<OutlinedButton>(unpair);
-      expect(unpairButton.onPressed, isNull);
-      final unpairStyle = unpairButton.style!;
-      expect(unpairStyle.backgroundColor!.resolve({}), Colors.transparent);
-      expect(
-        unpairStyle.side!.resolve({})!.color,
-        isNot(unpairStyle.side!.resolve({WidgetState.disabled})!.color),
-      );
-      expect(
-        unpairStyle.overlayColor!.resolve({
-          WidgetState.disabled,
-          WidgetState.pressed,
-        }),
-        Colors.transparent,
-      );
       final style = button.style!;
       final background = style.backgroundColor!.resolve({})!;
       final foreground = style.foregroundColor!.resolve({})!;
       final contrast =
           (foreground.computeLuminance() + .05) /
           (background.computeLuminance() + .05);
-      expect(background, KokeColors.dark.navigationTile);
-      expect(foreground, KokeColors.dark.cyan);
+      expect(background, KokeColors.dark.primaryAction);
+      expect(foreground, KokeColors.dark.onAccent);
       expect(contrast < 1 ? 1 / contrast : contrast, greaterThanOrEqualTo(4.5));
       expect(
         style.backgroundColor!.resolve({WidgetState.disabled}),
@@ -466,14 +431,34 @@ void main() {
       );
       expect(find.text('Reconnect TV'), findsNothing);
       expect(find.text('Not paired'), findsOneWidget);
-      expect(find.text('Connect to your TV to get started.'), findsOneWidget);
-      expect(find.text('Paste Invitation JSON'), findsOneWidget);
+      expect(find.text('Scan the QR code shown on your TV to connect.'), findsOneWidget);
+      expect(find.text('Paste Invitation JSON'), findsNothing);
+      final list = tester.widget<ListView>(find.byType(ListView));
       expect(
-        tester
-            .getCenter(find.widgetWithText(TextButton, 'Paste Invitation JSON'))
-            .dx,
-        closeTo(195, 1),
+        (list.childrenDelegate as SliverChildListDelegate).children.last.key,
+        const Key('connection_actions'),
       );
+      expect(list.padding, const EdgeInsets.fromLTRB(20, 8, 20, 24));
+      final body = find.byType(ListView);
+      final bounds = tester.getRect(body);
+      expect(bounds.left, closeTo(16, .5));
+      expect(bounds.right, closeTo(374, .5));
+      expect(bounds.center.dy, closeTo(422, .5));
+      expect(bounds.height, lessThan(600));
+
+      final header = tester.getRect(find.byKey(const Key('connection_header')));
+      final close = find.byTooltip('Close connection');
+      final closeBounds = tester.getRect(close);
+      expect(closeBounds.right, closeTo(header.right, .5));
+      expect(closeBounds.top, closeTo(header.top, .5));
+      expect(closeBounds.size, const Size(48, 48));
+      expect(tester.widget<FaIcon>(find.byIcon(FontAwesomeIcons.xmark.data)).size, 20);
+
+      session.state = 'joining';
+      session.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(body).height, lessThan(bounds.height));
+      expect(tester.getCenter(body).dy, closeTo(422, .5));
     },
   );
 
@@ -483,14 +468,12 @@ void main() {
     final session = SharedSessionConnection();
     addTearDown(session.dispose);
     var scans = 0;
-    var pastes = 0;
     var closes = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: ConnectionModal(
           session: session,
           onScanQr: () => scans++,
-          onPasteQr: () => pastes++,
           onReconnect: () {},
           onLeave: () {},
           onClose: () => closes++,
@@ -498,22 +481,29 @@ void main() {
       ),
     );
     expect(find.text('Not connected'), findsNothing);
-    expect(find.byKey(const Key('connection_status_dot')), findsNothing);
-    expect(find.text('CONNECT TO TV'), findsOneWidget);
+    final dot = find.byKey(const Key('connection_status_dot'));
+    expect(tester.widget<FaIcon>(dot).color, KokeColors.dark.muted);
+    expect(find.text('Not paired'), findsOneWidget);
+    expect(find.byKey(const Key('connection_details')), findsNothing);
     expect(
       find.text('Scan the QR code shown on your TV to connect.'),
       findsOneWidget,
     );
     expect(find.textContaining('Status:'), findsNothing);
     expect(find.textContaining('Connected phones:'), findsNothing);
-    await tester.tap(find.text('Scan TV QR'));
-    await tester.scrollUntilVisible(
-      find.text('Paste Invitation JSON'),
-      150,
-      scrollable: find.byType(Scrollable).first,
+    final header = tester.getRect(find.byKey(const Key('connection_header')));
+    final tutorial = tester.getRect(find.byType(ConnectionTutorial));
+    final instruction = tester.getRect(
+      find.text('Scan the QR code shown on your TV to connect.'),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Paste Invitation JSON'));
+    final actions = tester.getRect(find.byKey(const Key('connection_actions')));
+    expect(tutorial.top - header.bottom, closeTo(16, .01));
+    expect(instruction.top - tutorial.bottom, closeTo(12, .01));
+    expect(actions.top - instruction.bottom, closeTo(16, .01));
+    expect(tutorial.center.dx, closeTo(actions.center.dx, .01));
+    await tester.ensureVisible(find.text('Scan TV QR'));
+    await tester.pump();
+    await tester.tap(find.text('Scan TV QR'));
     await tester.scrollUntilVisible(
       find.byTooltip('Close connection'),
       -150,
@@ -522,7 +512,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close connection'));
     expect(scans, 1);
-    expect(pastes, 1);
     expect(closes, 1);
     expect(tester.takeException(), isNull);
   });
@@ -554,7 +543,6 @@ void main() {
         home: ConnectionModal(
           session: session,
           onScanQr: () => scans++,
-          onPasteQr: () {},
           onReconnect: () => reconnects++,
           onLeave: () => leaves++,
           onClose: () {},
@@ -573,33 +561,54 @@ void main() {
         0.1,
       ),
     );
-    expect(tester.getSize(scan).height, inInclusiveRange(44, 48));
+    expect(tester.getSize(scan).height, greaterThanOrEqualTo(48));
     expect(tester.widget<FilledButton>(scan).onPressed, isNotNull);
     expect(
-      tester.getTopLeft(find.text('Unpair')).dy,
-      closeTo(tester.getTopLeft(find.text('Scan TV QR')).dy, 1),
+      tester.getCenter(find.text('Unpair')).dy,
+      closeTo(tester.getCenter(find.text('Scan TV QR')).dy, 1),
     );
-    expect(find.text('Reconnecting to your TV...'), findsOneWidget);
+    expect(find.text('Reconnecting'), findsOneWidget);
     session.state = 'not joined';
     session.notifyListeners();
     await tester.pumpAndSettle();
-    expect(find.text('TV not connected'), findsOneWidget);
+    expect(find.text('Paired but offline'), findsOneWidget);
+    expect(find.textContaining('192.0.2.1'), findsNothing);
+    expect(
+      tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Unpair')).onPressed,
+      isNotNull,
+    );
+    expect(
+      tester.widget<FaIcon>(find.byKey(const Key('connection_status_dot'))).color,
+      KokeColors.dark.errorText,
+    );
     session.state = 'reconnecting';
     session.notifyListeners();
     await tester.pumpAndSettle();
     await tester.tap(scan);
     expect(scans, 1);
-    await tester.tap(find.text('Unpair'));
+    final unpair = find.widgetWithText(OutlinedButton, 'Unpair');
+    await tester.tap(unpair);
+    await tester.pumpAndSettle();
+    expect(find.text('Unpair this phone?'), findsOneWidget);
+    expect(leaves, 0);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(leaves, 0);
+    await tester.tap(unpair);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Unpair'));
+    await tester.pumpAndSettle();
     expect(leaves, 1);
     expect(reconnects, 0);
 
     session.error = 'Connection refused';
     session.notifyListeners();
     await tester.pump();
-    expect(find.text('Unable to connect'), findsOneWidget);
-    expect(find.text('Please try again.'), findsOneWidget);
+    expect(find.text('Paired but offline'), findsOneWidget);
+    expect(find.textContaining('192.0.2.1'), findsNothing);
+    expect(find.text('Check that your TV is on and on the same Wi-Fi.'), findsOneWidget);
     expect(
-      tester.widget<Text>(find.text('Unable to connect')).style?.color,
+      tester.widget<Text>(find.text('Paired but offline')).style?.color,
       KokeColors.dark.text,
     );
     session.error = null;
@@ -612,21 +621,28 @@ void main() {
     session.notifyListeners();
     await tester.pumpAndSettle();
     expect(find.text('Connected'), findsOneWidget);
-    expect(find.text('Successfully connected to your TV.'), findsOneWidget);
+    expect(find.textContaining('192.0.2.1'), findsNothing);
     expect(find.text('Reconnect TV'), findsNothing);
-    expect(find.byKey(const Key('connection_status_dot')), findsNothing);
+    expect(
+      tester.widget<FaIcon>(find.byKey(const Key('connection_status_dot'))).color,
+      KokeColors.dark.connected,
+    );
     await tester.ensureVisible(find.text('Unpair'));
     await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(find.widgetWithText(OutlinedButton, 'Scan TV QR')).dy,
       tester.getTopLeft(find.widgetWithText(OutlinedButton, 'Unpair')).dy,
     );
-    await tester.tap(find.text('Unpair'));
+    await tester.tap(unpair);
+    await tester.pumpAndSettle();
+    expect(find.text('Unpair this phone?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Unpair'));
+    await tester.pumpAndSettle();
     expect(leaves, 2);
   });
 
   testWidgets(
-    'retryable connection error shows an icon action inside the card',
+    'retryable connection error shows an icon action beside the details',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;
@@ -651,7 +667,6 @@ void main() {
           home: ConnectionModal(
             session: session,
             onScanQr: () {},
-            onPasteQr: () {},
             onReconnect: () {
               retries++;
               session.state = 'reconnecting';
@@ -664,8 +679,9 @@ void main() {
         ),
       );
       final retry = find.byKey(const Key('connection_reconnect_icon'));
-      final card = find.byKey(const Key('connection_status_card'));
-      expect(find.text('Unable to connect'), findsOneWidget);
+      final card = find.byKey(const Key('connection_details'));
+      expect(find.text('Paired but offline'), findsOneWidget);
+    expect(find.textContaining('192.0.2.1'), findsNothing);
       expect(find.byTooltip('Reconnect to TV'), findsOneWidget);
       expect(find.text('Reconnect to TV'), findsNothing);
       expect(tester.widget<IconButton>(retry).onPressed, isNotNull);
@@ -678,7 +694,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(retries, 1);
       expect(retry, findsNothing);
-      expect(find.text('Reconnecting to your TV...'), findsOneWidget);
+      expect(find.text('Reconnecting'), findsOneWidget);
       session.error = 'Connection refused';
       session.notifyListeners();
       await tester.pumpAndSettle();
@@ -688,7 +704,7 @@ void main() {
       session.notifyListeners();
       await tester.pumpAndSettle();
       expect(retry, findsNothing);
-      expect(find.text('Successfully connected to your TV.'), findsOneWidget);
+      expect(find.text('Connected'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -705,7 +721,6 @@ void main() {
         home: ConnectionModal(
           session: session,
           onScanQr: () {},
-          onPasteQr: () {},
           onReconnect: () {},
           onLeave: () {},
           onClose: () {},
@@ -757,7 +772,6 @@ void main() {
         home: ConnectionModal(
           session: session,
           onScanQr: () {},
-          onPasteQr: () {},
           onReconnect: () {},
           onLeave: () {},
           onClose: () {},
@@ -768,7 +782,7 @@ void main() {
       (
         'TimeoutException after 0:00:06',
         'Unable to connect',
-        'Please try again.',
+        'Check that your TV is on and on the same Wi-Fi.',
       ),
       (
         'Shared-session QR expired; scan the current TV QR',
@@ -780,7 +794,7 @@ void main() {
         'Unable to join',
         'Check the TV PIN, or scan a new QR code from your TV.',
       ),
-      ('Incorrect PIN', 'Incorrect PIN', 'Incorrect PIN. Please try again.'),
+      ('Incorrect PIN', 'Incorrect PIN', 'Use the Shared PIN shown on your TV.'),
       (
         'TV certificate changed',
         'Secure connection needs attention',
@@ -805,7 +819,7 @@ void main() {
   });
 
   testWidgets(
-    'Light Mode status card uses theme surfaces and neutral unpaired color',
+    'Light Mode uses a muted status dot without an unpaired card',
     (tester) async {
       final session = SharedSessionConnection();
       addTearDown(session.dispose);
@@ -815,31 +829,19 @@ void main() {
           home: ConnectionModal(
             session: session,
             onScanQr: () {},
-            onPasteQr: () {},
             onReconnect: () {},
             onLeave: () {},
             onClose: () {},
           ),
         ),
       );
-      final card = find.byKey(const Key('connection_status_card'));
-      expect(find.text('Not paired'), findsOneWidget);
-      expect(
-        tester.widget<Container>(card).decoration,
-        isA<BoxDecoration>().having(
-          (d) => d.color,
-          'color',
-          KokeColors.light.surface,
-        ),
-      );
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Unpair'),
-            )
-            .onPressed,
-        isNull,
-      );
+      final label = find.text('Not paired');
+      final dot = find.byKey(const Key('connection_status_dot'));
+      expect(label, findsOneWidget);
+      expect(tester.widget<FaIcon>(dot).color, KokeColors.light.muted);
+      expect(tester.widget<Text>(label).style!.fontWeight, FontWeight.w500);
+      expect(find.byKey(const Key('connection_details')), findsNothing);
+      expect(find.text('Unpair'), findsNothing);
     },
   );
 
@@ -851,21 +853,26 @@ void main() {
         home: ConnectionModal(
           session: session,
           onScanQr: () {},
-          onPasteQr: () {},
           onReconnect: () {},
           onLeave: () {},
           onClose: () {},
         ),
       ),
     );
-    expect(find.text('Connecting to your TV...'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Connecting'), findsOneWidget);
+    final dot = find.byKey(const Key('connection_status_dot'));
+    expect(
+      tester.widget<FaIcon>(dot).color,
+      KokeNotice.accent(KokeNoticeTone.warning),
+    );
+    expect(find.byType(ConnectionTutorial), findsNothing);
     session.state = 'join failed';
     session.error = 'Connection timed out';
     session.notifyListeners();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.widget<FaIcon>(dot).color, KokeColors.dark.muted);
     expect(find.text('Unable to connect'), findsOneWidget);
+    expect(find.byType(ConnectionTutorial), findsNothing);
   });
 }

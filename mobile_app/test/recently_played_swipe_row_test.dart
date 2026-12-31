@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:koke_mobile/recently_played_swipe_row.dart';
@@ -119,6 +120,45 @@ void main() {
     await tester.tap(find.byKey(const Key('delete_history_p1')));
     await tester.pumpAndSettle();
     expect(deletes, 1);
+  });
+
+  testWidgets('screen reader can reveal Delete without deleting a song', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final open = ValueNotifier<String?>(null);
+    addTearDown(open.dispose);
+    var deletes = 0;
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RecentlyPlayedSwipeRow(
+              playbackId: 'accessible',
+              openPlaybackId: open,
+              onDelete: () => deletes++,
+              child: const ListTile(title: Text('First song')),
+            ),
+          ),
+        ),
+      );
+      expect(find.bySemanticsLabel('Delete'), findsNothing);
+      final row = tester.getSemantics(find.byType(RecentlyPlayedSwipeRow));
+      const reveal = CustomSemanticsAction(label: 'Show Delete action');
+      row.owner!.performAction(
+        row.id,
+        SemanticsAction.customAction,
+        CustomSemanticsAction.getIdentifier(reveal),
+      );
+      await tester.pumpAndSettle();
+      expect(open.value, 'accessible');
+      expect(deletes, 0);
+      expect(find.bySemanticsLabel('Delete'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('delete_history_accessible')));
+      expect(deletes, 1);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('revealing Delete keeps row height on a narrow phone', (

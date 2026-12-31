@@ -75,6 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -105,6 +107,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.ceil
@@ -863,7 +866,7 @@ private fun TvHome(activity: MainActivity) {
                         Spacer(Modifier.height(10.dp))
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF30455E)))
                         Spacer(Modifier.height(12.dp))
-                        Label("CONNECTED DEVICES", 12, Cyan, FontWeight.Bold)
+                        Label("CONNECTED DEVICES", 12, Cyan, FontWeight.SemiBold)
                         Spacer(Modifier.height(8.dp))
                         Column(Modifier.fillMaxWidth().weight(1f, fill = false)
                             .verticalScroll(rememberScrollState()),
@@ -875,9 +878,11 @@ private fun TvHome(activity: MainActivity) {
                                 val revokeFocus = remember(phone.id) { FocusRequester() }
                                 Row(Modifier.fillMaxWidth().height(47.dp).padding(horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    Label(phone.name, 15, Color.White, FontWeight.Bold)
-                                    Spacer(Modifier.weight(1f))
-                                    Label(if (phone.connected) "Online" else "Offline", 11, Muted)
+                                    Label(phone.name, 15, Color.White, FontWeight.Medium,
+                                        modifier = Modifier.weight(1f), maxLines = 1)
+                                    Spacer(Modifier.width(8.dp))
+                                    Label(if (phone.connected) "Online" else "Offline", 11, Muted,
+                                        FontWeight.Medium)
                                     Spacer(Modifier.width(12.dp))
                                     TvJoinAction("REVOKE", false, Modifier.width(92.dp).height(34.dp),
                                         revokeFocus, {}, destructive = true, textSize = 11) {
@@ -951,7 +956,7 @@ private fun TvQueueWaitingDialog(activity: MainActivity, onDismiss: () -> Unit,
                 Label(if (current?.current == null) "Nothing is playing"
                     else "${current.status.uppercase(Locale.US)} · ${stageSongDisplay(
                         current.current.title, current.current.artist, current.current.channel).first}",
-                    12, Muted)
+                    12, Muted, FontWeight.Medium, maxLines = 2)
                 Spacer(Modifier.height(13.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF30455E)))
                 Spacer(Modifier.height(10.dp))
@@ -969,18 +974,17 @@ private fun TvQueueWaitingDialog(activity: MainActivity, onDismiss: () -> Unit,
                             .padding(horizontal = 9.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Label(String.format(Locale.US, "%02d", index + 1), 13, Cyan,
-                                FontWeight.Bold)
+                                FontWeight.Medium)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                BasicText(row.title, maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = TextStyle(color = Color.White, fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold))
-                                (row.artist ?: row.singer)?.let { Label(it, 11, Muted) }
+                                Label(row.title, 15, Color.White, FontWeight.SemiBold, maxLines = 2)
+                                (row.artist ?: row.singer)?.let {
+                                    Label(it, 11, Muted, FontWeight.Medium, maxLines = 1)
+                                }
                             }
                             Spacer(Modifier.width(8.dp))
-                            BasicText(row.waitLabel, modifier = Modifier.width(126.dp), maxLines = 2,
-                                style = TextStyle(color = Cyan, fontSize = 11.sp))
+                            Label(row.waitLabel, 11, Cyan, FontWeight.Medium,
+                                modifier = Modifier.width(126.dp), maxLines = 2)
                         }
                     }
                 }
@@ -1077,11 +1081,11 @@ private fun JoinSharedSessionContent(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Label("K-OKE", 27, Color(0xFFF1F5FA), FontWeight.Black)
+                        Label("K-OKE", 27, Color(0xFFF1F5FA), FontWeight.Bold)
                         Spacer(Modifier.width(9.dp))
                         IdleBrandAccent(activity)
                     }
-                    Label("YOUR KARAOKE EXPERIENCE STARTS HERE", 10, Color(0xFFAABBD0))
+                    Label("YOUR KARAOKE EXPERIENCE STARTS HERE", 10, Color(0xFFAABBD0), FontWeight.Medium)
                 }
                 Spacer(Modifier.weight(1f))
                 if (ui.showSkeleton) {
@@ -1089,7 +1093,7 @@ private fun JoinSharedSessionContent(
                 } else {
                     Label(if (activity.v2SessionOpen) "SESSION OPEN" else "SESSION CLOSED",
                         12, if (activity.v2SessionOpen) Color(0xFF48C6A5) else Color(0xFFAABBD0),
-                        FontWeight.Bold)
+                        FontWeight.Medium)
                 }
             }
             Spacer(Modifier.height(if (compact) 14.dp else 22.dp))
@@ -1113,7 +1117,7 @@ private fun JoinSharedSessionContent(
                                 .background(Color.White).padding(5.dp)) { QrImage(ui.qrPayload, qrSize) }
                         }
                         Column(Modifier.weight(1f)) {
-                            Label("SHARED PIN", 13, Color(0xFFAABBD0), FontWeight.Bold)
+                            Label("SHARED PIN", 13, Color(0xFFAABBD0), FontWeight.Medium)
                             Spacer(Modifier.height(8.dp))
                             if (ui.showSkeleton) {
                                 TvJoinSkeletonBlock(Modifier.fillMaxWidth(.85f)
@@ -1123,60 +1127,69 @@ private fun JoinSharedSessionContent(
                             } else {
                                 Label(ui.pinLabel, if (compact) 29 else 38, Color(0xFF67B9D8), FontWeight.Bold)
                                 Spacer(Modifier.height(12.dp))
-                                Label(ui.expiryLabel, 13, Color(0xFFAABBD0))
+                                Label(ui.expiryLabel, 13, Color(0xFFAABBD0), FontWeight.Medium)
                             }
                         }
                     }
                     Spacer(Modifier.weight(1f))
                 }
-                Column(Modifier.weight(.9f).fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
-                    Row(Modifier.fillMaxWidth().height(if (compact) 84.dp else 94.dp)
-                        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B2B43))
-                        .border(1.dp, Color(0xFF34465E), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        WaitingPhoneIcon()
-                        Spacer(Modifier.width(12.dp))
-                        if (ui.showSkeleton) {
-                            TvJoinSkeletonBlock(Modifier.width(39.dp).height(37.dp), 6.dp, shimmer)
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                TvJoinSkeletonBlock(Modifier.fillMaxWidth(.90f).height(14.dp), 5.dp, shimmer)
-                                Spacer(Modifier.height(5.dp))
-                                TvJoinSkeletonBlock(Modifier.fillMaxWidth(.70f).height(12.dp), 5.dp, shimmer)
+                BoxWithConstraints(Modifier.weight(.9f).fillMaxHeight()) {
+                    val guideLayout = tvJoinGuideLayout(maxHeight.value, compact, canReopen)
+                    val actionHeight = guideLayout.actionHeightDp.dp
+                    val actionTextSize = if (guideLayout.inlineReopen) 10 else layout.actionTextSp
+                    Column(Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(guideLayout.gapDp.dp)) {
+                        Row(Modifier.fillMaxWidth().height(guideLayout.phonesHeightDp.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B2B43))
+                            .border(1.dp, Color(0xFF34465E), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            WaitingPhoneIcon()
+                            Spacer(Modifier.width(12.dp))
+                            if (ui.showSkeleton) {
+                                TvJoinSkeletonBlock(Modifier.width(39.dp).height(37.dp), 6.dp, shimmer)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    TvJoinSkeletonBlock(Modifier.fillMaxWidth(.90f).height(14.dp), 5.dp, shimmer)
+                                    Spacer(Modifier.height(5.dp))
+                                    TvJoinSkeletonBlock(Modifier.fillMaxWidth(.70f).height(12.dp), 5.dp, shimmer)
+                                }
+                            } else {
+                                Label(String.format(Locale.US, "%02d", ui.connectedCount),
+                                    if (compact) 32 else 36, Color(0xFF67B9D8), FontWeight.Bold)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Label(if (ui.connectedCount == 1) "PHONE CONNECTED" else "PHONES CONNECTED",
+                                        12, Color(0xFFF1F5FA), FontWeight.Medium)
+                                    Spacer(Modifier.height(3.dp))
+                                    Label(if (ui.connectedCount == 0) "Waiting for a phone to join"
+                                        else "Ready to sing together", 11,
+                                        if (ui.connectedCount == 0) Muted else Color(0xFF48C6A5), FontWeight.Medium)
+                                }
                             }
-                        } else {
-                            Label(String.format(Locale.US, "%02d", ui.connectedCount),
-                                if (compact) 32 else 36, Color(0xFF67B9D8), FontWeight.Bold)
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Label(if (ui.connectedCount == 1) "PHONE CONNECTED" else "PHONES CONNECTED",
-                                    12, Color(0xFFF1F5FA), FontWeight.Bold)
-                                Spacer(Modifier.height(3.dp))
-                                Label(if (ui.connectedCount == 0) "Waiting for a phone to join"
-                                    else "Ready to sing together", 11,
-                                    if (ui.connectedCount == 0) Muted else Color(0xFF48C6A5))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TvJoinAction("NEW INVITATION", false, Modifier.weight(1f).height(actionHeight),
+                                focusers[10], { onFocused(10) }, textSize = actionTextSize) {
+                                onNewInvitation()
+                            }
+                            TvJoinAction("MANAGE PHONES", false, Modifier.weight(1f).height(actionHeight),
+                                focusers[12], { onFocused(12) }, textSize = actionTextSize) {
+                                onConnectedPhones()
+                            }
+                            if (guideLayout.inlineReopen) {
+                                TvJoinAction("OPEN SHARED SESSION", false,
+                                    Modifier.weight(1f).height(actionHeight),
+                                    focusers[11], { onFocused(11) }, textSize = actionTextSize) { onReopen() }
                             }
                         }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TvJoinAction("NEW INVITATION", false, Modifier.weight(1f).height(46.dp),
-                            focusers[10], { onFocused(10) }, textSize = layout.actionTextSp) {
-                            onNewInvitation()
+                        if (canReopen && !guideLayout.inlineReopen) {
+                            TvJoinAction("OPEN SHARED SESSION", false,
+                                Modifier.fillMaxWidth().height(42.dp),
+                                focusers[11], { onFocused(11) }) { onReopen() }
                         }
-                        TvJoinAction("MANAGE PHONES", false, Modifier.weight(1f).height(46.dp),
-                            focusers[12], { onFocused(12) }, textSize = layout.actionTextSp) {
-                            onConnectedPhones()
-                        }
+                        QuickConnectionGuide(Modifier.weight(1f))
                     }
-                    if (canReopen) {
-                        TvJoinAction("OPEN SHARED SESSION", false,
-                            Modifier.fillMaxWidth().height(42.dp),
-                            focusers[11], { onFocused(11) }) { onReopen() }
-                    }
-                    QuickConnectionGuide(compact)
                 }
             }
             Spacer(Modifier.height(if (compact) 11.dp else 16.dp))
@@ -1231,49 +1244,46 @@ private fun TvFooterTextAction(title: String, requester: FocusRequester,
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
         .clickable(role = Role.Button, onClick = onClick)
         .padding(horizontal = 7.dp, vertical = 5.dp)) {
-        BasicText(title, style = TextStyle(
-            color = Cyan,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
+        BasicText(title, style = TvTypography.style(14, Cyan, FontWeight.SemiBold).copy(
             textDecoration = if (focused) TextDecoration.Underline else TextDecoration.None,
         ))
     }
 }
 
 @Composable
-private fun QuickConnectionGuide(compact: Boolean) {
+private fun QuickConnectionGuide(modifier: Modifier) {
     val steps = listOf(
         Triple(GuideIcon.PHONE, "Open K-OKE", "Tap Connection on your phone"),
-        Triple(GuideIcon.SCAN, "Scan the QR code", "Use your phone's camera"),
-        Triple(GuideIcon.KEY, "Enter the shared PIN", "You're ready to sing!"),
+        Triple(GuideIcon.SCAN, "Scan the QR code", "Tap Scan TV QR"),
+        Triple(GuideIcon.KEY, "Enter the PIN", "Use the six-digit PIN shown"),
     )
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-        .background(Color(0xFF17263C))
-        .border(1.dp, Color(0xFF30455E), RoundedCornerShape(12.dp))
-        .padding(horizontal = if (compact) 12.dp else 16.dp,
-            vertical = if (compact) 10.dp else 14.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp)) {
-        BasicText("Connect in 3 steps", style = TextStyle(
-            color = Muted,
-            fontSize = (if (compact) 13 else 15).sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = (if (compact) 16 else 19).sp))
-        for ((icon, title, subtitle) in steps) {
-            Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 35.dp else 44.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                QuickGuideIcon(icon, if (compact) 24.dp else 28.dp)
-                Column(Modifier.weight(1f)) {
-                    BasicText(title, style = TextStyle(
-                        color = Color(0xFFF1F5FA),
-                        fontSize = (if (compact) 13 else 15).sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = (if (compact) 16 else 19).sp))
-                    Spacer(Modifier.height(2.dp))
-                    BasicText(subtitle, style = TextStyle(
-                        color = Muted,
-                        fontSize = (if (compact) 11 else 12).sp,
-                        lineHeight = (if (compact) 14 else 16).sp))
+    val shape = RoundedCornerShape(12.dp)
+    BoxWithConstraints(modifier.fillMaxWidth().clip(shape)
+        .background(Color(0xFF17263C)).border(1.dp, Color(0xFF30455E), shape)) {
+        val compact = maxHeight < 132.dp || maxWidth < 230.dp
+        val lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+        val titleStyle = TvTypography.style(
+            if (compact) 12 else 14, Color(0xFFF1F5FA), FontWeight.SemiBold,
+            lineHeight = (if (compact) 13 else 16).sp,
+        ).copy(lineHeightStyle = lineHeightStyle)
+        val subtitleStyle = TvTypography.style(
+            if (compact) 11 else 12, Muted,
+            lineHeight = (if (compact) 12 else 15).sp,
+            letterSpacing = if (compact) (-0.04f).em else TextUnit.Unspecified,
+        ).copy(lineHeightStyle = lineHeightStyle)
+        Column(Modifier.fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = if (maxHeight < 160.dp) 8.dp else 16.dp),
+            verticalArrangement = Arrangement.SpaceBetween) {
+            BasicText("Connect in 3 steps", style = titleStyle.copy(color = Muted))
+            for ((icon, title, subtitle) in steps) {
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    QuickGuideIcon(icon, if (compact) 20.dp else 28.dp)
+                    Column(Modifier.weight(1f)) {
+                        BasicText(title, style = titleStyle)
+                        BasicText(subtitle, style = subtitleStyle)
+                    }
                 }
             }
         }
@@ -1356,7 +1366,7 @@ private fun TvJoinAction(title: String, primary: Boolean, modifier: Modifier,
             if (focused) Cyan else Color(0xFF34465E), shape)
         .clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Label(title, textSize, if (destructive) Destructive else if (primary && !focused) Navy
-            else Color(0xFFF1F5FA), FontWeight.Bold)
+            else Color(0xFFF1F5FA), FontWeight.SemiBold)
     }
 }
 @Composable
@@ -1414,7 +1424,7 @@ private fun Tile(title: String, subtitle: String, accent: Color, modifier: Modif
             if (focused) Cyan else Color(0xFF315174)), shape)
         .clickable(onClick = onClick).padding(horizontal = 17.dp, vertical = 9.dp)) {
         Column {
-            Label(title, 17, if (focused) Color.White else accent, FontWeight.Bold)
+            Label(title, 17, if (focused) Color.White else accent, FontWeight.SemiBold)
             Spacer(Modifier.height(3.dp))
             Label(subtitle, 11, Muted)
         }
@@ -1422,8 +1432,21 @@ private fun Tile(title: String, subtitle: String, accent: Color, modifier: Modif
 }
 
 @Composable
-private fun Label(value: String, size: Int, color: Color, weight: FontWeight = FontWeight.Normal) {
-    BasicText(value, style = TextStyle(color = color, fontSize = size.sp, fontWeight = weight))
+private fun Label(
+    value: String,
+    size: Int,
+    color: Color,
+    weight: FontWeight = FontWeight.Normal,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    BasicText(
+        value,
+        modifier = modifier,
+        style = TvTypography.style(size, color, weight),
+        maxLines = maxLines,
+        overflow = if (maxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+    )
 }
 
 private enum class TvLegalDocument(val title: String, val asset: String) {
@@ -1518,7 +1541,7 @@ private fun TvLegalScreen(activity: MainActivity, consentRequired: Boolean, onCl
                 Spacer(Modifier.height(length(14)))
                 BasicText(
                     "K-OKE uses YouTube to find and play videos.\nOther singers can see your nickname and song choices.",
-                    style = TextStyle(color = Muted, fontSize = font(23).sp, lineHeight = font(32).sp),
+                    style = TvTypography.style(font(23), Muted, lineHeight = font(32).sp),
                 )
                 Spacer(Modifier.height(length(33)))
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(length(20))) {
@@ -1534,7 +1557,10 @@ private fun TvLegalScreen(activity: MainActivity, consentRequired: Boolean, onCl
                                 horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                                 TvLegalIcon(choice, length(24))
                                 Box(Modifier.weight(1f)) {
-                                    Label(choice.title, font(21), Color.White, FontWeight.SemiBold)
+                                    BasicText(choice.title, style = TvTypography.style(
+                                        font(21), Color.White, FontWeight.SemiBold,
+                                        letterSpacing = if (scale < 0.55f) (-0.05f).em
+                                            else TextUnit.Unspecified))
                                 }
                                 TvLegalChevron()
                             }
@@ -1552,7 +1578,7 @@ private fun TvLegalScreen(activity: MainActivity, consentRequired: Boolean, onCl
                                     error = "Unable to save agreement. Try again."
                                 }
                             }) {
-                            Label("Continue", font(21), if (canContinue) Navy else Muted, FontWeight.Bold)
+                            Label("Continue", font(21), if (canContinue) Navy else Muted, FontWeight.SemiBold)
                         }
                         TvLegalAction(Modifier.weight(1f).heightIn(min = actionHeight),
                             style = TvLegalActionStyle.OUTLINED, onClick = { activity.finish() }) {
@@ -1580,12 +1606,12 @@ private fun TvLegalScreen(activity: MainActivity, consentRequired: Boolean, onCl
                     }) {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(length(12))) {
-                        Label("YouTube, Google & support", font(20), Muted)
+                        Label("YouTube, Google & support", font(20), Muted, FontWeight.SemiBold)
                         TvLegalChevron()
                     }
                 }
                 Spacer(Modifier.width(length(16)))
-                Label("Policy version $TV_LEGAL_VERSION", font(17), Muted)
+                Label("Policy version $TV_LEGAL_VERSION", font(17), Muted, FontWeight.Medium)
             }
         }
     }
@@ -1605,7 +1631,7 @@ private fun TvLegalSupport(error: String?, onBack: () -> Unit, onLink: (String) 
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 TvLegalAction(Modifier.heightIn(min = 38.dp).focusRequester(backFocus), onClick = onBack) {
-                    Label("Back", 15, Color.White, FontWeight.Bold)
+                    Label("Back", 15, Color.White, FontWeight.SemiBold)
                 }
                 Box(Modifier.weight(1f)) {
                     Label("YouTube, Google & support", if (compact) 22 else 30, Color.White, FontWeight.Bold)
@@ -1614,15 +1640,15 @@ private fun TvLegalSupport(error: String?, onBack: () -> Unit, onLink: (String) 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TvLegalAction(Modifier.weight(1f).heightIn(min = 42.dp),
                     onClick = { onLink(TV_YOUTUBE_TERMS) }) {
-                    Label("YouTube Terms", bodySize, Color.White, FontWeight.Medium)
+                    Label("YouTube Terms", bodySize, Color.White, FontWeight.SemiBold)
                 }
                 TvLegalAction(Modifier.weight(1.3f).heightIn(min = 42.dp),
                     onClick = { onLink(TV_GOOGLE_PRIVACY) }) {
-                    Label("Google Privacy Policy", bodySize, Color.White, FontWeight.Medium)
+                    Label("Google Privacy Policy", bodySize, Color.White, FontWeight.SemiBold)
                 }
                 TvLegalAction(Modifier.weight(0.9f).heightIn(min = 42.dp),
                     onClick = { onLink("mailto:$TV_LEGAL_CONTACT") }) {
-                    Label("Email K-OKE", bodySize, Color.White, FontWeight.Medium)
+                    Label("Email K-OKE", bodySize, Color.White, FontWeight.SemiBold)
                 }
             }
             Label("Privacy, support and data deletion: $TV_LEGAL_CONTACT", bodySize, Muted)
@@ -1853,7 +1879,7 @@ private fun TvLegalReader(
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TvLegalReaderArrow(18.dp)
-                        Label("Back", if (compact) 15 else 17, Color.White, FontWeight.Bold)
+                        Label("Back", if (compact) 15 else 17, Color.White, FontWeight.SemiBold)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically,
@@ -1868,7 +1894,7 @@ private fun TvLegalReader(
                 Box(Modifier.weight(1f)) {
                     Label(document.title, if (compact) 31 else 38, Color.White, FontWeight.Bold)
                 }
-                Label("Version $TV_LEGAL_VERSION", if (compact) 13 else 15, Muted)
+                Label("Version $TV_LEGAL_VERSION", if (compact) 13 else 15, Muted, FontWeight.Medium)
             }
             Spacer(Modifier.height(if (compact) 14.dp else 24.dp))
             error?.let {
@@ -1914,11 +1940,11 @@ private fun TvLegalReader(
                     }
                 }
                 Spacer(Modifier.width(9.dp))
-                Label(if (useFallback) "Scroll" else "Change page", if (compact) 13 else 15, Muted)
+                Label(if (useFallback) "Scroll" else "Change page", if (compact) 13 else 15, Muted, FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
                 TvLegalPageProgress(page, count, Modifier.width(if (compact) 62.dp else 100.dp))
                 Spacer(Modifier.width(12.dp))
-                Label("Page ${page + 1} of $count", if (compact) 13 else 15, Muted)
+                Label("Page ${page + 1} of $count", if (compact) 13 else 15, Muted, FontWeight.Medium)
             }
         }
     }
@@ -1927,13 +1953,12 @@ private fun TvLegalReader(
 private data class TvLegalReaderBlock(val text: AnnotatedString, val heading: Boolean)
 private data class TvLegalReaderLayout(val pages: List<List<TvLegalPagePart>>, val styles: List<TextStyle>)
 
-private fun tvLegalReaderTextStyle(heading: Boolean, bodySize: Int) = TextStyle(
+private fun tvLegalReaderTextStyle(heading: Boolean, bodySize: Int) = TvTypography.style(
+    size = if (heading) bodySize + 2 else bodySize,
     color = if (heading) Cyan else Color(0xFFE3EDF8),
-    fontSize = (if (heading) bodySize + 2 else bodySize).sp,
+    weight = if (heading) FontWeight.SemiBold else FontWeight.Normal,
     lineHeight = (bodySize + 8).sp,
-    fontWeight = if (heading) FontWeight.Bold else FontWeight.Normal,
-    lineBreak = LineBreak.Simple,
-)
+).copy(lineBreak = LineBreak.Simple)
 
 @Composable
 private fun TvLegalReaderArrow(iconSize: Dp, rotation: Float = 0f) {
@@ -1981,7 +2006,7 @@ private fun tvLegalAnnotatedText(source: String, onLink: (String) -> Unit) = bui
                 ),
                 linkInteractionListener = { onLink(uri) })) { append(label) }
         } else {
-            if (bold) pop() else pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+            if (bold) pop() else pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold))
             bold = !bold
         }
         cursor = match.range.last + 1

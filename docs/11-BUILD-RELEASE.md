@@ -1,6 +1,12 @@
 # Build and verify Android APKs
 
-## Current device-acceptance release (2026-12-18)
+## Local device-acceptance builds (2026-12-31)
+
+Phone 1.0.12 (code 13) and TV 0.5.9 (code 10) are the signed candidates for physical testing. The local `releases/2026-12-31/` folder holds the two APKs, checksums, release notes and the device test guide. Back up both Phone Release output paths and the TV Release output before a rebuild. Keep APKs and local release records outside Git.
+
+Use the production signing helper below, then verify the package IDs, versions, SHA-256 and original certificates before copying the files. Check that the APKs are non-debuggable, that both contain the licensed Kanit fonts, and that the only active Phone Songbook asset is v7 with 52,601 entries and a matching source hash. The TV uses its active LAN IPv4 address on port 8766 on physical hardware. Confirm live Release YouTube access and physical playback during acceptance. The published downloads remain the earlier candidates.
+
+## Previous device-acceptance release (2026-12-18)
 
 Phone 1.0.9 (code 10, `com.koke.mobile`) and TV 0.5.7 (code 8, `com.koke.tv`) are published in the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.18-rc1). Both original release signing identities, manifest versions, packaged legal documents and uploaded SHA-256 hashes were verified. The physical Xiaomi TV and the two repaired emulators have passed installation and launch checks; full device acceptance remains pending.
 
@@ -21,6 +27,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-tv-with-youtub
 ```
 
 Debug APKs use debug signing and must not be published as production artifacts.
+
+For persistent Flutter Hot Reload and Android Studio Live Edit, see [Live Phone and TV UI development](107-LIVE-UI-DEVELOPMENT.md).
 
 ## Production signing and local builds
 

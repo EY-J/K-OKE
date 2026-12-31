@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'koke_motion.dart';
 import 'koke_theme.dart';
 import 'koke_ui_tokens.dart';
+import 'song_row.dart';
 
-enum KokeSkeletonKind { song, search, library, queue }
+enum KokeSkeletonKind { song, songbook, search, library, queue }
 
 /// One restrained shimmer per visible group, rather than one ticker per row.
 class KokeSkeletonRows extends StatelessWidget {
@@ -23,9 +24,9 @@ class KokeSkeletonRows extends StatelessWidget {
     child: Column(
       children: [
         for (var index = 0; index < count; index++) ...[
-          if (index > 0 &&
-              (kind == KokeSkeletonKind.search ||
-                  kind == KokeSkeletonKind.queue))
+          if (index > 0 && kind == KokeSkeletonKind.search)
+            const SizedBox(height: 1)
+          else if (index > 0 && kind == KokeSkeletonKind.queue)
             const SizedBox(height: KokeSpace.sm),
           _SkeletonRow(kind: kind),
         ],
@@ -40,9 +41,9 @@ class KokeHomeSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cardHeight = (MediaQuery.textScalerOf(context).scale(64) + 24)
-        .clamp(88.0, double.infinity)
-        .toDouble();
+    final scaler = MediaQuery.textScalerOf(context);
+    final cardHeight = KokeHomeCard.height(scaler);
+    final singleColumn = KokeHomeCard.prefersSingleColumn(scaler);
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -71,26 +72,47 @@ class KokeHomeSkeleton extends StatelessWidget {
                       const SizedBox(height: 20),
                       for (var row = 0; row < 2; row++) ...[
                         if (row > 0) const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _Block(height: cardHeight, radius: 15),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _Block(height: cardHeight, radius: 15),
-                            ),
-                          ],
-                        ),
+                        if (singleColumn) ...[
+                          _Block(height: cardHeight, radius: KokeHomeCard.radius),
+                          const SizedBox(height: KokeSpace.md),
+                          _Block(height: cardHeight, radius: KokeHomeCard.radius),
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _Block(
+                                  height: cardHeight,
+                                  radius: KokeHomeCard.radius,
+                                ),
+                              ),
+                              const SizedBox(width: KokeSpace.md),
+                              Expanded(
+                                child: _Block(
+                                  height: cardHeight,
+                                  radius: KokeHomeCard.radius,
+                                ),
+                              ),
+                            ],
+                          ),
                       ],
                       const SizedBox(height: 24),
-                      const Row(
-                        children: [
-                          _Block(width: 134, height: 18),
-                          Spacer(),
-                          _Block(width: 84, height: 16),
-                        ],
-                      ),
+                      if (singleColumn)
+                        const Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _Block(width: 134, height: 18),
+                            SizedBox(height: KokeSpace.md),
+                            _Block(width: 84, height: 16),
+                          ],
+                        )
+                      else
+                        const Row(
+                          children: [
+                            _Block(width: 134, height: 18),
+                            Spacer(),
+                            _Block(width: 84, height: 16),
+                          ],
+                        ),
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(16),
@@ -151,7 +173,7 @@ class _SkeletonShimmerState extends State<_SkeletonShimmer>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController shimmer = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1800),
+    duration: const Duration(milliseconds: 2200),
   );
   late bool foreground =
       WidgetsBinding.instance.lifecycleState == null ||
@@ -199,7 +221,7 @@ class _SkeletonShimmerState extends State<_SkeletonShimmer>
   Widget build(BuildContext context) {
     final colors = KokeColors.of(context);
     final base = colors.surfaceAlt;
-    final highlight = Color.lerp(base, colors.muted, .12)!;
+    final highlight = Color.lerp(base, colors.muted, .09)!;
     return Semantics(
       label: widget.label,
       child: ExcludeSemantics(
@@ -238,86 +260,115 @@ class _SkeletonRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final search = kind == KokeSkeletonKind.search;
     final library = kind == KokeSkeletonKind.library;
-    final song = kind == KokeSkeletonKind.song;
+    final songbook = kind == KokeSkeletonKind.songbook;
     final queue = kind == KokeSkeletonKind.queue;
-    final leading = search
-        ? 24.0
-        : library
-        ? 48.0
-        : song
-        ? 38.0
-        : 40.0;
+    final textTheme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final title = textTheme.titleMedium!;
+    final metadata = (songbook ? textTheme.bodyMedium : textTheme.bodySmall)!;
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FractionallySizedBox(
+          widthFactor: .82,
+          alignment: Alignment.centerLeft,
+          child: _Block(
+            height: scaler.scale(title.fontSize!) * (title.height ?? 1.3),
+          ),
+        ),
+        const SizedBox(height: KokeSpace.xs),
+        FractionallySizedBox(
+          widthFactor: .56,
+          alignment: Alignment.centerLeft,
+          child: _Block(
+            height: scaler.scale(metadata.fontSize!) * (metadata.height ?? 1.4),
+          ),
+        ),
+      ],
+    );
+    final leading = songbook
+        ? Container(
+            width: 56,
+            padding: const EdgeInsetsDirectional.only(start: KokeSpace.md),
+            alignment: AlignmentDirectional.centerStart,
+            child: const _Block(width: 36, height: 14, radius: 4),
+          )
+        : _Block(
+            width: switch (kind) {
+              KokeSkeletonKind.library => 48,
+              KokeSkeletonKind.queue => 28,
+              _ => 36,
+            },
+            height: queue ? 28 : 36,
+            radius: KokeSpace.sm,
+          );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!songbook)
+          const SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(child: _Block(width: 20, height: 20, radius: 10)),
+          ),
+        if (search)
+          const SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(child: _Block(width: 22, height: 22, radius: 5)),
+          )
+        else if (!queue)
+          const SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(child: _Block(width: 24, height: 24, radius: 12)),
+          ),
+      ],
+    );
+    if (search) {
+      return Padding(
+        key: const Key('koke_skeleton_search_row'),
+        padding: const EdgeInsetsDirectional.only(
+          start: KokeSpace.lg,
+          top: KokeSpace.md,
+          bottom: KokeSpace.md,
+        ),
+        child: Row(
+          children: [
+            Expanded(child: details),
+            const SizedBox(width: KokeSpace.xs),
+            actions,
+          ],
+        ),
+      );
+    }
     return Container(
       key: Key('koke_skeleton_${kind.name}_row'),
-      constraints: BoxConstraints(
-        minHeight: queue
-            ? 76
-            : search || library
-            ? 72
-            : 65,
+      constraints: library ? const BoxConstraints(minHeight: 72) : null,
+      padding: EdgeInsets.symmetric(
+        horizontal: queue
+            ? KokeSpace.md
+            : library
+            ? KokeSpace.lg
+            : 0,
+        vertical: queue || songbook ? KokeSpace.md : KokeSpace.sm,
       ),
-      padding: search
-          ? const EdgeInsets.fromLTRB(12, 12, 8, 12)
-          : library
-          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
-          : queue
-          ? const EdgeInsets.all(10)
-          : const EdgeInsets.symmetric(vertical: 8),
-      decoration: search
-          ? BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white24),
+      child: queue || songbook
+          ? SongCardLayout(
+              minInlineWidth: songbook ? SongCardLayout.songbookInlineWidth : 0,
+              leading: leading,
+              details: details,
+              actions: actions,
             )
-          : null,
-      child: Row(
-        children: [
-          _Block(width: leading, height: song ? 36 : leading, radius: 10),
-          SizedBox(width: search ? 8 : 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          : Row(
               children: [
-                FractionallySizedBox(
-                  widthFactor: .82,
-                  alignment: Alignment.centerLeft,
-                  child: _Block(height: 15),
-                ),
-                SizedBox(height: 6),
-                FractionallySizedBox(
-                  widthFactor: .56,
-                  alignment: Alignment.centerLeft,
-                  child: _Block(height: 11),
-                ),
+                leading,
+                const SizedBox(width: KokeSpace.sm),
+                Expanded(child: details),
+
+                actions,
               ],
             ),
-          ),
-          if (search || library || song) ...[
-            const SizedBox(
-              width: 48,
-              child: Center(child: _Block(width: 22, height: 22, radius: 11)),
-            ),
-            if (search)
-              const SizedBox(
-                width: 72,
-                child: Center(child: _Block(width: 64, height: 28, radius: 14)),
-              )
-            else
-              SizedBox(
-                width: 48,
-                child: Center(
-                  child: _Block(
-                    width: song ? 44 : 22,
-                    height: song ? 44 : 22,
-                    radius: song ? 22 : 11,
-                  ),
-                ),
-              ),
-          ] else ...[
-            const SizedBox(width: 12),
-            const _Block(width: 34, height: 34, radius: 17),
-          ],
-        ],
-      ),
     );
   }
 }

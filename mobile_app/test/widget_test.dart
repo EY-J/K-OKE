@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:koke_mobile/connection_modal.dart';
 import 'package:koke_mobile/main.dart';
 import 'package:koke_mobile/remote_screens.dart';
 import 'package:koke_mobile/feasibility/shared_session.dart';
@@ -39,6 +42,45 @@ void main() {
     expect(find.text('JOINED'), findsNothing);
   });
 
+  testWidgets('Home reflects connection phases without moving the card', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final session = SharedSessionConnection();
+    addTearDown(session.dispose);
+    final saved = SharedCredential(
+      'fixture-tv', 'fixture-session', 'fixture-phone', 'fixture-only',
+      Uri.parse('wss://192.0.2.1:8766'),
+      DateTime.now().add(const Duration(hours: 1)),
+      null,
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: KokeThemes.light,
+      home: HomeScreen(sharedSession: session),
+    ));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const Key('home-action-connection'));
+    final original = tester.getRect(card);
+    for (final (state, paired, label) in [
+      ('not joined', false, 'Connect to TV'),
+      ('joining', false, 'Connecting'),
+      ('reconnecting', true, 'Reconnecting'),
+      ('not joined', true, 'Paired offline'),
+      ('joined', true, 'Connected'),
+    ]) {
+      session.state = state;
+      session.credential = paired ? saved : null;
+      session.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: card, matching: find.text(label)), findsOneWidget);
+      expect(tester.getRect(card), original);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('top search uses the existing karaoke search handler', (
     tester,
   ) async {
@@ -53,42 +95,53 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('floating_search_icon')));
     await tester.pump();
-    expect(find.text('Enter a song title or artist.'), findsOneWidget);
+    expect(find.byKey(const Key('floating_search_field')), findsOneWidget);
+    expect(find.text('Enter a song title or artist.'), findsNothing);
+    expect(find.byTooltip('Clear search query'), findsNothing);
   });
 
   testWidgets('four home actions share compact horizontal styling', (
     tester,
   ) async {
+    await tester.runAsync(() async {
+      final kanit = FontLoader('Kanit');
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+        kanit.addFont(rootBundle.load('assets/fonts/Kanit-$weight.ttf'));
+      }
+      await kanit.load();
+    });
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final session = SharedSessionConnection();
     addTearDown(session.dispose);
     const actions = <String, String>{
-      'Songbook': 'Browse songs',
-      'Remote': 'Control playback',
-      'Queue': 'Upcoming songs',
-      'Connection': 'Join or manage TV',
+      'Songbook': 'Browse',
+      'Remote': 'Playback',
+      'Queue': 'Up next',
+      'Connection': 'Connect to TV',
     };
     for (final width in [320.0, 360.0, 393.0, 430.0]) {
       tester.view.physicalSize = Size(width, 720);
       await tester.pumpWidget(
-        MaterialApp(home: HomeScreen(sharedSession: session)),
+        MaterialApp(
+          theme: KokeThemes.dark,
+          home: HomeScreen(sharedSession: session),
+        ),
       );
       await tester.pumpAndSettle();
       for (final action in actions.entries) {
         final card = find.byKey(Key('home-action-${action.key.toLowerCase()}'));
         expect(card, findsOneWidget);
-        expect(tester.getSize(card).height, 88);
-        expect(
-          tester
-              .widget<Material>(
-                find.ancestor(of: card, matching: find.byType(Material)).first,
-              )
-              .color,
-          KokeColors.dark.surface,
+        expect(tester.getSize(card).height, 84);
+        final material = tester.widget<Material>(
+          find.ancestor(of: card, matching: find.byType(Material)).first,
         );
-        final icon = find.descendant(of: card, matching: find.byType(Icon));
+        expect(material.color, KokeColors.dark.surface);
+        final shape = material.shape! as RoundedRectangleBorder;
+        expect(shape.borderRadius, BorderRadius.circular(16));
+        expect(shape.side.color, KokeColors.dark.border);
+        final icon = find.descendant(of: card, matching: find.byType(FaIcon));
         final title = find.descendant(
           of: card,
           matching: find.text(action.key),
@@ -99,7 +152,7 @@ void main() {
         );
         expect(title, findsOneWidget);
         expect(subtitle, findsOneWidget);
-        expect(tester.widget<Icon>(icon).size, 23);
+        expect(tester.widget<Icon>(icon).size, 22);
         expect(tester.widget<Icon>(icon).color, KokeColors.dark.navigationIcon);
         expect(
           tester.getRect(icon).right,
@@ -130,7 +183,7 @@ void main() {
     );
     expect(find.byKey(const Key('home_search_bar')), findsOneWidget);
     expect(find.text('Scan TV QR'), findsNothing);
-    expect(find.text('CONNECT TO TV'), findsNothing);
+    expect(find.text('Not paired'), findsNothing);
     expect(find.text('Songbook'), findsOneWidget);
     expect(find.text('Remote'), findsOneWidget);
     expect(find.text('Queue'), findsOneWidget);
@@ -140,25 +193,48 @@ void main() {
       tester.getTopLeft(find.byKey(const Key('home_search_bar'))).dy,
       lessThan(tester.getTopLeft(find.text('Songbook')).dy),
     );
-    await tester.tap(find.text('Connection'));
+    final connection = find.byKey(const Key('home-action-connection'));
+    await tester.tap(connection);
+    await tester.tap(connection, warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(find.text('CONNECT TO TV'), findsOneWidget);
+    final modal = find.byType(ConnectionModal);
+    expect(modal, findsOneWidget);
+    final route = ModalRoute.of(tester.element(modal))!;
+    expect(route.opaque, isFalse);
+    expect(route.barrierDismissible, isTrue);
+    expect(find.text('Not paired'), findsOneWidget);
     expect(find.text('Scan TV QR'), findsOneWidget);
-    expect(find.text('Paste Invitation JSON'), findsOneWidget);
+    expect(find.text('Paste Invitation JSON'), findsNothing);
     await tester.tap(find.byTooltip('Close connection'));
     await tester.pumpAndSettle();
-    expect(find.text('CONNECT TO TV'), findsNothing);
+    expect(find.text('Not paired'), findsNothing);
     await tester.tap(find.text('Connection'));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('CONNECT TO TV'), findsNothing);
+    expect(find.text('Not paired'), findsNothing);
+    await tester.tap(connection);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(modal, findsNothing);
+    expect(connection, findsOneWidget);
     await tester.tap(find.text('Remote'));
     await tester.pumpAndSettle();
-    expect(find.text('TV Remote'), findsOneWidget);
-    expect(find.text('Nothing is playing'), findsOneWidget);
+    final remote = find.byType(PhoneRemoteScreen);
+    expect(remote, findsOneWidget);
+    expect(find.text('TV not connected'), findsOneWidget);
+    expect(find.text('Nothing is playing'), findsNothing);
     expect(find.text('SHARED QUEUE AND REMOTE'), findsNothing);
-    await tester.tap(find.byTooltip('Close remote'));
+    await tester.tap(find.byKey(const Key('remote_open_connection')));
+    await tester.pumpAndSettle();
+    expect(modal, findsOneWidget);
+    expect(find.text('Scan TV QR'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(modal, findsNothing);
+    expect(ModalRoute.of(tester.element(remote))?.isCurrent, isTrue);
+    await tester.tap(find.descendant(of: remote, matching: find.byTooltip('Back')));
     await tester.pumpAndSettle();
     expect(find.text('Remote'), findsOneWidget);
     await tester.tap(find.text('Remote'));
@@ -173,11 +249,14 @@ void main() {
           )
           .first,
     );
-    expect(find.text('OPEN QUEUE (0)'), findsOneWidget);
+    expect(find.text('Open Queue (0)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('remote_open_queue')));
     await tester.pumpAndSettle();
-    expect(find.text('No upcoming songs'), findsOneWidget);
-    await tester.tap(find.byTooltip('Close queue'));
+    expect(find.text('Open Connection to see the shared queue.'), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: find.byType(PhoneQueueScreen),
+      matching: find.byTooltip('Back'),
+    ));
     await tester.pumpAndSettle();
     expect(find.byType(PhoneRemoteScreen), findsOneWidget);
     expect(
@@ -186,57 +265,29 @@ void main() {
     );
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('TV Remote'), findsNothing);
+    expect(remote, findsNothing);
     await tester.tap(find.text('Queue'));
     await tester.pumpAndSettle();
-    expect(find.text('No upcoming songs'), findsOneWidget);
-    await tester.tap(find.byTooltip('Close queue'));
+    expect(find.text('Open Connection to see the shared queue.'), findsOneWidget);
+    await tester.tap(find.text('Open Connection'));
     await tester.pumpAndSettle();
-    expect(find.text('SONGBOOK'), findsNothing);
+    expect(modal, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(modal, findsNothing);
+    expect(find.byType(PhoneQueueScreen), findsOneWidget);
+    await tester.tap(find.descendant(
+      of: find.byType(PhoneQueueScreen),
+      matching: find.byTooltip('Back'),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Close songbook'), findsNothing);
     expect(find.byKey(const Key('home_search_bar')), findsOneWidget);
     expect(find.text('SHARED QUEUE AND REMOTE'), findsNothing);
-    expect(find.text('Add to queue'), findsNothing);
+    expect(find.byTooltip('Add to queue'), findsNothing);
   });
 
-  testWidgets(
-    'debug invitation paste retains malformed input for correction',
-    (tester) async {
-      await tester.pumpWidget(const KokeApp(legalStore: AcceptedLegalStore(), onboardingStore: CompletedOnboardingStore()));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Connection'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Paste Invitation JSON'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Paste Invitation JSON'));
-      await tester.pumpAndSettle();
-      expect(find.text('Paste Invitation JSON'), findsNWidgets(2));
-      await tester.enterText(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextField),
-        ),
-        'invalid',
-      );
-      await tester.tap(find.text('Connect'));
-      await tester.pumpAndSettle();
-      expect(find.text('Invalid or expired invitation. Paste the current TV QR JSON.'), findsOneWidget);
-      expect(find.byType(AlertDialog), findsOneWidget);
-      final field = find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.byType(TextField),
-      );
-      expect(tester.widget<TextField>(field).controller!.text, 'invalid');
-      await tester.enterText(field, '{"type":"session.invitation"}');
-      await tester.pump();
-      expect(find.text('Invalid or expired invitation. Paste the current TV QR JSON.'), findsNothing);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('valid debug paste reaches the normal PIN and join flow', (tester) async {
+  testWidgets('scanner result reaches the normal PIN and join flow', (tester) async {
     final session = _RecordingJoinSession();
     addTearDown(session.dispose);
     final invitation = jsonEncode({
@@ -251,21 +302,59 @@ void main() {
       'token': base64Url.encode(List<int>.filled(32, 7)).replaceAll('=', ''),
       'expires_at_ms': DateTime.now().toUtc().add(const Duration(minutes: 10)).millisecondsSinceEpoch,
     });
-    await tester.pumpWidget(MaterialApp(home: HomeScreen(sharedSession: session)));
+    await tester.pumpWidget(
+      MaterialApp(theme: KokeThemes.dark, home: HomeScreen(sharedSession: session)),
+    );
     await tester.tap(find.text('Connection'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Paste Invitation JSON'));
-    await tester.tap(find.text('Paste Invitation JSON'));
+    final scan = find.text('Scan TV QR');
+    await tester.ensureVisible(scan);
     await tester.pumpAndSettle();
-    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), invitation);
-    await tester.tap(find.text('Connect'));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final modal = find.byType(ConnectionModal);
+    final modalElement = tester.element(modal);
+    await tester.tap(scan);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(tester.element(modal), same(modalElement));
+    expect(find.text('Not paired'), findsOneWidget);
+    expect(find.text('Join TV session'), findsNothing);
+
+    await tester.tap(scan);
+    // Supply the scanner route's result before mounting its native camera.
+    navigator.pop(invitation);
     await tester.pumpAndSettle();
     expect(find.text('Join TV session'), findsOneWidget);
-    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '123456');
-    await tester.tap(find.text('Join'));
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    final input = tester.widget<TextField>(field);
+    expect(input.obscureText, isTrue);
+    expect(input.maxLength, 6);
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '123456');
+    final join = find.widgetWithText(FilledButton, 'Join');
+    expect(tester.getRect(join).bottom, lessThanOrEqualTo(440));
+    await tester.tap(join);
     await tester.pumpAndSettle();
     expect(session.joinedInvitation?.tvId, 'tv-test');
     expect(session.submittedPin, '123456');
+    expect(tester.element(modal), same(modalElement));
+    expect(find.text('Connected'), findsWidgets);
+    await tester.tap(find.byTooltip('Close connection'));
+    await tester.pumpAndSettle();
+    expect(modal, findsNothing);
+    expect(session.state, 'joined');
     expect(tester.takeException(), isNull);
   });
 }

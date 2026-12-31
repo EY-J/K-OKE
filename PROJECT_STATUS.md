@@ -1,5 +1,105 @@
 # K-OKE project status
 
+## New Year's Eve pre-release audit (2026-12-31)
+
+**GO for local signed device-acceptance APK generation and controlled physical testing. Physical event readiness remains pending.** Recommended candidates are Phone 1.0.12 (code 13, already configured locally) and TV 0.5.9 (code 10, proposed for the local TV changes after published 0.5.8). No version or application source changes were made.
+
+- **PASS — Targeted validation.** 104 Phone tests passed across pairing and invitations, Remote, the personal library, YouTube error handling, and request budgets. TV Kotlin compilation and 87 targeted JVM tests passed, including simulated QR/PIN joining, concurrent singers, queue ownership and edits, replay protection, reconnect, automatic progression, transport controls, and error recovery. The optional ten-minute socket soak was skipped.
+- **PASS — Emulator and v7 evidence.** TEST resumed the same Phone process and restored the open Songbook after backgrounding. The available Android event buffers for TEST and TEST_TV contained no K-OKE crash or ANR entries. The prior v7 install verified 52,601 Android SQLite entries, offline searches, a warm restart without reimport, Recently Played preservation, and saved pairing reconnection. Current Songbook selection remains wired into karaoke search.
+- **PASS — Release preflight.** Both original certificates and Gradle signing validations passed. Both Git-ignored YouTube inputs passed local format checks. The physical TV invitation route advertises its Wi-Fi or Ethernet IPv4 address over WSS on port 8766. The emulator address uses a separate bridge. Android minimums are API 24 for Phone and API 23 for TV. Release API authorization and live quota were outside the local format check.
+- **MINOR ISSUE — Debug startup performance.** The previous v5-to-v7 upgrade on TEST took 53.3 seconds and peaked at 518 MiB sampled PSS, with startup frame misses. Warm opens were about 154–157 ms. Measure the first upgrade on the intended lower-memory Phone.
+- **REQUIRES PHYSICAL DEVICE TESTING.** ADB saw only the two emulators. Accept signed in-place upgrades, fresh QR/PIN, native invite/share, two-phone queue operation, reconnect after a network interruption, and Unpair/re-pair with a test participant. Check live Release search and independent TV verification with an authorized video. Measure actual picture and sound, control and queue continuity with the Phone minimized or offline, normal TV sleep settings (source has no explicit keep-screen-on flag), and extended playback, memory and quota behavior. No Release APK build, physical installation, live YouTube requests or publication occurred.
+
+## Phone Songbook v7 Extended 02A
+
+The active Phone asset has 52,601 songs and 52,610 references. All 19,730 v6 songs and classifications are preserved. The Extended CSV yielded 32,871 new songs from 40,534 candidates. The 7,663 excluded rows comprise 28 confirmed duplicates, 285 invalid records, 7,324 unclassified records, and 26 ambiguous records. The local review file is artifacts/songbook-audit/v7-excluded-candidates.csv.
+
+The OPM tab contains 3,168 songs, including 124 Visayan and 37 Ilocano entries. International has 47,344, and the 2,089 legacy Needs review entries remain available in All. The next available K-OKE number is 144121. The [catalog guide](tools/songbook/README.md#current-v7-phone-catalog) documents deterministic regeneration.
+
+The final catalog and exclusion CSV reproduced byte for byte. Focused Dart analysis, classifier checks, host SQLite upgrades from v5 and v6, and warm-open validation passed. Host SQLite measured a 5.06 s cold open and import, a 10 ms warm open with zero asset loads, and 4.00 s and 4.21 s upgrades.
+
+## Local signed device-acceptance builds (2026-12-31)
+
+Phone **1.0.12 (code 13)** and TV **0.5.9 (code 10)** were built with the original Release certificates. Both APKs are single-file, non-debuggable installations. The Android manifest permissions, bundled Kanit fonts and licenses, legal and production assets, and local YouTube configuration were verified. The Phone package contains exactly one active catalog, Songbook v7, which matches the source byte for byte and contains 52,601 songs. No live YouTube request was made.
+
+The local copies are `releases/2026-12-31/K-OKE-Phone-v1.0.12.apk` and `releases/2026-12-31/K-OKE-TV-v0.5.9.apk`. The same ignored folder holds SHA-256 checksums, release notes and the physical test guide. Previous signed outputs were copied into `releases/backup/2026-12-31-before-release-20261231-210505/` before the builds and rechecked by SHA-256. The verified Phone APK is 79,240,691 bytes with SHA-256 `4C20C0528BC1C2D02760DE476A91B13A6D974855A046AB56B878593F53545A41`. The TV APK is 7,790,686 bytes with SHA-256 `EBAA58F7C7D6F19D088A2EDEB4D1ED0218EFBE5D4846185F4525AFC16E0B8345`. The audit below records 104 passing Phone tests and 87 passing TV tests. Physical-device acceptance and live Release YouTube verification are pending.
+
+The Phone 1.0.12 Debug APK was verified against the v7 source asset and installed in place on TEST (emulator-5554). Android SQLite loaded 52,601 songs and 52,610 references, retained all 19,730 original records and their references, and applied all 3,838 v6 reclassifications. Saved pairing and nickname survived and the phone reconnected to the TV. Recently Played and archived review rows matched the pre-upgrade snapshot. Favorites remained empty. Discover history retained 47 rows and its exposure counters changed during launch.
+
+On TEST, category and alphabetical filters, the requested offline searches, filtered first and last page controls, and offline restart passed. The unfiltered last page contained one row in a direct query against the installed SQLite data. Restart reused the catalog. Normal Live Preview and Hot Reload passed, as did direct fallback and Hot Reload after forcing the discovery timeout in memory.
+
+The one-time upgrade took 53.3 seconds. The first modal page after import took about 603 ms in app logs, and two warm opens took 154-157 ms. Sampled peak PSS reached 518 MiB and peak process RSS reached 659 MiB. The restarted Debug process used about 328 MiB PSS on Home and with Songbook open. Android reported 187 missed frame deadlines in 223 recorded frames during startup and scripted navigation, with no K-OKE ANR or fatal-process entries. The debug emulator readings warrant lower-memory Android profiling before another expansion. No runtime optimization was made.
+
+The guarded Debug APK grew from 212,864,761 to 212,867,497 bytes.
+
+## Phone Songbook v6 classification
+
+V6 classifies 1,612 legacy songs as OPM and 2,226 as International. The 19,730 song IDs, printed numbers and source references are preserved. Classification coverage increased from 69.96% to 89.41%, leaving 2,089 entries in the local review CSV at `artifacts/songbook-audit/v6-unresolved-classifications.csv`.
+
+All shows 19,730 songs. OPM shows 3,164, including 124 Visayan and 37 Ilocano entries with their original internal categories. International shows 14,477. The SQLite upgrade updates legacy classification fields without replacing song rows or changing the schema. See the [offline classification workflow](tools/songbook/README.md#current-v6-phone-catalog).
+
+## Phone Songbook v5 recovery
+
+The v5 offline catalog has 19,730 songs and 19,739 references. It retains all 16,777 v4 entries and adds 2,922 previously unclassified songs and 31 songs with verified performer corrections. Printed Platinum numbers remain intact. The next K-OKE number is 111250.
+
+The five v5 categories are 1,391 OPM, 12,251 International, 124 Visayan, 37 Ilocano, and 5,927 Needs review. The last three categories total 6,088 and come from the original Platinum Volume 59 catalog. All includes the five categories across its pages. The OPM and International tabs select their exact category values.
+
+The reusable offline registry records artist origin and source evidence. The local ignored review CSV at `artifacts/songbook-audit/v5-unresolved.csv` contains 2,070 entries requiring more evidence. Three additional duplicates discovered during recovery were excluded separately from the review queue. The two original normalized duplicates were also kept excluded. See the [Songbook tooling guide](tools/songbook/README.md) for the reproducible import and checks.
+
+Targeted Flutter analysis, four Songbook database tests and three classifier tests passed. The v5 catalog and review CSV replay matched byte for byte. A synthetic future-import fixture verified classification and number continuation. The fresh Phone 1.0.12 Debug APK included a byte-for-byte copy of v5 and installed in place on TEST (emulator-5554). The installed SQLite group counts matched all five categories and the focused Flutter test matched every paginated All, OPM, and International result to its catalog ID. On TEST, the three tabs, alphabet filter, pagination, offline searches, and offline restart passed. Saved pairing reconnected, the visible nickname and library screens matched the baseline, and the library and archived review rows matched the pre-upgrade snapshot. Favorites was empty before and after.
+
+## Multi-provider Phone Songbook expansion
+
+The previous v4 asset includes 16,777 songs. Of 13,310 supplied candidates, 8,309 were added, 2 matched existing songs, 34 were invalid and 4,965 are listed in the [review audit](tools/songbook/priority-audit.json). New song numbers run from 100000 through 108308. The v3 catalog upgrade retains existing rows, numbers, Favorites, Recently Played, Discover history and review decisions. Seven focused tests passed, including six-digit rendering at 200% text scale. The TEST Phone Debug emulator loaded all 16,777 songs after an in-place upgrade and passed category, pagination, alphabetical filter and offline search checks. It reopened the catalog after an offline process restart without repeating the import.
+
+The import replay reproduced both catalog assets and both review reports byte for byte. The 5,028-row gap consists of 4,974 unclassified candidates, 18 possible matches requiring review, 34 rejected performer records, and two normalized duplicates. All 7,637 Volume 59 songs remain. The ignored local review CSV is at `artifacts/songbook-audit/v4-recoverable-exclusions.csv`.
+
+## Offline Phone Songbook expansion
+
+The v3 catalog includes 831 new songs for 8,468 total. The [merge audit](tools/songbook/additions-review.json) records 27 candidates held for classification review. The catalog update preserves the Volume 59 rows and inserts new rows transactionally. Six focused tests passed, including search, SQLite integrity, existing database upgrade, repeated imports, and Discover. Installation and device acceptance are pending.
+
+## Phone live UI attachment (2026-12-31)
+
+The [live UI helper](docs/107-LIVE-UI-DEVELOPMENT.md#phone-setup-and-daily-use) detects the TEST Phone AVD and falls back to the Dart VM URL for the current K-OKE process after a 20-second automatic attach timeout. The existing Phone YouTube configuration is supported. On TEST, the fallback connected and Hot Reload, Hot Restart, and Detach passed. Explicit target checks passed on Phone and TV.
+
+## Live UI development setup (2026-12-28)
+
+Added a guarded Debug deploy and Flutter attach launcher and the [live UI development guide](docs/107-LIVE-UI-DEVELOPMENT.md). The guide covers persistent Hot Reload and Hot Restart for Phone, Compose Live Edit and Apply Changes for TV, packaged WebView asset updates, and app-specific diagnostics.
+
+Read-only checks identified both running devices as Release targets. Test_Phone_1 has Phone 1.0.12 and Television_1080p has TV 0.5.7. The launcher refused a mismatched device role and refused to install or attach over the Release Phone. End-to-end live updates need an approved target with no K-OKE installation or a compatible Debug build. Existing apps, ADB forwards, application IDs and signing configuration were preserved.
+
+## Phone Kanit typography migration (2026-12-28)
+
+The Phone now bundles Kanit Regular (400), Medium (500), SemiBold (600), and Bold (700) with its SIL Open Font License 1.1. The fonts come from [this Google Fonts revision](https://github.com/google/fonts/tree/ce1dc756e1fdd58eec3dfa6a1955786a2a311868/ofl/kanit). The shared Flutter text theme keeps the existing font sizes and uses Roboto and Android glyph fallback. The centered Home cards and the established layouts remain in place.
+
+Flutter analysis found no issues. The Phone widget run passed 225 tests, including the 24 combinations of 320, 360, 393, and 430 dp widths, 100%, 150%, and 200% text scaling, and both themes. The local comparison images are under `artifacts/ui-review/kanit/`. This is a source and widget validation checkpoint. A signed build, installation, and on-device review are pending approval.
+
+## Phone 1.0.12 centered Home cards preview (2026-12-28)
+
+Installed the signed Phone-only UI preview in place on Test_Phone_1. Version 1.0.12 (code 13), the Release signing identity, package UID and first-install timestamp were preserved. The installed APK matched the new build, and Home opened with all four centered cards. No TV or public release change.
+
+- Current local APK at `mobile_app/build/app/outputs/flutter-apk/app-release.apk`. SHA-256 `069C0AEFD7A7591155C4E90CC1BD0B1E8128B25D69FEA742548F7664238A427D`.
+- The earlier APK documented below is archived at `mobile_app/build/local-preview/K-OKE-PHONE-1.0.12-before-card-centering.apk`.
+
+## Phone 1.0.12 local device-acceptance build (2026-12-28)
+
+Built signed `com.koke.mobile` 1.0.12 (code 13) on December 26 and installed it in place on the existing `Test_Phone_1` on December 28. The APK uses APK Signature Scheme v2 and the trusted Phone Release certificate. Android upgraded the local 1.0.10 (code 11) preview while retaining the package UID and original first-install timestamp.
+
+- APK at `mobile_app/build/app/outputs/flutter-apk/app-release.apk`. Size 73,482,534 bytes. SHA-256 `1B913E402A9B52CF664EBA7DE41571ECD44A7A3AD282D470BCBBAE2E2010A175`.
+- Home and the updated navigation rendered in the existing dark theme. Consent remained accepted. Favorites and Recently Played opened. Favorites was empty before and after the upgrade. Recently Played and the saved singer nickname could not be compared after the session expired.
+- Android showed a Wait prompt on the first launch after the emulator boot. The app recovered after Wait, and a second cold launch showed Home normally. The Phone fatal-crash buffer had no K-OKE entries.
+- The existing `Television_1080p` emulator ran TV 0.5.7 (code 8). The Phone reached that TV using the saved pairing and received the existing 24-hour session-expiry response. The app retired the expired credential through the normal flow. Fresh pairing, shared queue and Remote acceptance, and testing with TV 0.5.8 remain pending. No TV APK was built or installed. This Phone APK has not been published.
+
+## Phone UI pre-release review (2026-12-26)
+
+Reviewed the full Tasks 1–7 Phone worktree against published Phone 1.0.11 (code 12). The candidate includes centralized Inter typography and button roles, shared song rows and content states, more consistent navigation and spacing, clearer Connection status, and responsive and accessible layouts. Both new shared widgets, `mobile_app/lib/koke_content_state.dart` and `mobile_app/lib/song_row.dart`, are used by the candidate and belong in the eventual release changeset.
+
+- Source review found no release-blocking change to the V2 wire protocol, certificate-pinned authentication, reconnect and session lifecycle, TV-owned queue or playback, database schema or repositories, or YouTube request and cache handling. The presentation layer now includes a confirmation before Unpair, safer search status copy and explicit retry actions. Their handlers still use the existing paths.
+- Reused Task 7's clean Flutter analysis, 234 passing integrated UI checks (including the 24 viewport, text-scale and theme combinations), six final focused checks and the representative accessibility checks. One additional offline widget check confirmed that reconnect hides the old invitation and that renewal restores sharing. No live YouTube requests or device testing were needed for this review.
+- Checked all 136 UI review captures offline with OCR and QR detection and screened 11 UI review logs for sensitive markers. No decodable QR, credentials or real pairing data were found in those artifacts. Displayed example network addresses use documentation ranges. Review artifacts are Git-ignored.
+- **Low-severity finding:** If reconnect makes an invitation unusable before its timestamp expires, the open sheet can still say it expired. The old QR and PIN are hidden and `Renew Invitation` works. The wording is recorded for follow-up.
+- **Release readiness:** Ready to prepare a Phone-only device-acceptance candidate after owner approval. Recommended version is **1.0.12 (code 13)**. The checked-in version and public download stay at 1.0.11 (code 12), with TV at 0.5.8 (code 9). Pending checks include an in-place signed upgrade, Android TalkBack and keyboard behavior, camera and Upload QR with PIN, native sharing and renewal, saved-session reconnect, shared Queue/Remote and playback with TV 0.5.8. The broader compliance follow-ups remain tracked in the [project handoff](docs/105-CHATGPT-PROJECT-CONTEXT.md).
+
 ## Phone 1.0.11 onboarding device-acceptance pre-release
 
 [Published Phone 1.0.11 (code 12)](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc2) from commit `1320fd7d748c8ddf2f70d4b99d1c4c1b29d54b88`. The original signing certificate and in-place upgrade compatibility were verified. Flutter analysis and 33 focused tests passed. The GitHub APK hash matches the local build, and the public download returned HTTP 200. Fresh-install testing on physical Android phones is pending. The TV download stays at 0.5.8.

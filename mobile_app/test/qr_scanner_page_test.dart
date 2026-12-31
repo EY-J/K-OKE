@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:koke_mobile/koke_theme.dart';
+import 'package:koke_mobile/koke_ui_tokens.dart';
 import 'package:koke_mobile/qr_scanner_page.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -30,6 +33,14 @@ BarcodeCapture qrCodes(Iterable<String> values) => BarcodeCapture(
 );
 
 void main() {
+  setUpAll(() async {
+    final loader = FontLoader(KokeType.fontFamily);
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+      loader.addFont(rootBundle.load('assets/fonts/Kanit-$weight.ttf'));
+    }
+    await loader.load();
+  });
+
   Widget page({
     ThemeData? theme,
     Widget Function(ValueChanged<String>)? previewBuilder,
@@ -50,16 +61,13 @@ void main() {
   ) async {
     await tester.pumpWidget(page());
 
-    expect(find.text('Scan TV session QR'), findsOneWidget);
-    expect(find.text('Align the TV QR inside the frame'), findsOneWidget);
+    expect(find.text('Scan TV QR'), findsOneWidget);
+    expect(find.text('Center the TV QR'), findsOneWidget);
     expect(find.byKey(const Key('scanner_viewfinder')), findsOneWidget);
     expect(find.byKey(const Key('scanner_guidance_card')), findsOneWidget);
-    expect(find.textContaining('Shared PIN when prompted'), findsOneWidget);
+    expect(find.textContaining('Shared PIN'), findsOneWidget);
     expect(find.text('Upload QR Code'), findsOneWidget);
-    expect(
-      find.text('Select a QR code image from your gallery.'),
-      findsOneWidget,
-    );
+
     expect(find.byType(ColoredBox), findsWidgets);
     expect(tester.takeException(), isNull);
   });
@@ -69,9 +77,9 @@ void main() {
     (tester) async {
       await tester.pumpWidget(page(theme: KokeThemes.light));
       for (final label in [
-        'Scan TV session QR',
-        'Align the TV QR inside the frame',
-        'Point your camera at the QR shown on the TV.',
+        'Scan TV QR',
+        'Center the TV QR',
+        'Next, enter the Shared PIN.',
       ]) {
         expect(
           tester.widget<Text>(find.text(label)).style?.color,
@@ -107,6 +115,33 @@ void main() {
       } else {
         expect(frame.right, lessThan(guide.left));
       }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (size, theme) in [
+    (const Size(320, 480), KokeThemes.light),
+    (const Size(640, 360), KokeThemes.dark),
+  ]) {
+    testWidgets('scanner frame and upload remain separate at 200% on $size', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(page(theme: theme));
+      final frame = tester.getRect(find.byKey(const Key('scanner_viewfinder')));
+      final guide = tester.getRect(
+        find.byKey(const Key('scanner_guidance_card')),
+      );
+      final upload = tester.getRect(find.byKey(const Key('upload_qr_code')));
+      expect(frame.width, greaterThan(80));
+      expect(frame.overlaps(guide), isFalse);
+      expect(frame.overlaps(upload), isFalse);
+      expect(guide.overlaps(upload), isFalse);
+      expect(upload.height, greaterThanOrEqualTo(48));
+      expect(upload.bottom, lessThanOrEqualTo(size.height));
       expect(tester.takeException(), isNull);
     });
   }
@@ -268,6 +303,12 @@ void main() {
   testWidgets(
     'cancel and image failure restore camera and prevent duplicate picks',
     (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final pending = Completer<String?>();
       var picks = 0;
       await tester.pumpWidget(
@@ -317,6 +358,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('No QR code found'), findsOneWidget);
       expect(find.byKey(const Key('camera_preview')), findsOneWidget);
+      final retry = find.byKey(const Key('upload_qr_code'));
+      final notice = tester.getRect(find.byType(SnackBar));
+      expect(notice.bottom, lessThanOrEqualTo(tester.getRect(retry).top));
+      expect(retry.hitTestable(), findsOneWidget);
     },
   );
 

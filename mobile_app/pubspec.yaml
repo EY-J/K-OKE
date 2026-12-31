@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.11+12
+version: 1.0.12+13
 
 environment:
   sdk: ^3.14.0
@@ -37,6 +37,7 @@ dependencies:
   image_picker_platform_interface: ^2.11.2
   sqflite: ^2.4.6
   crypto: ^3.0.8
+  font_awesome_flutter: 11.0.0
 
 dev_dependencies:
   flutter_test:
@@ -65,12 +66,19 @@ flutter:
     - assets/branding/K-OKE-header.png
     - assets/privacy.md
     - assets/terms.md
-    - assets/songbook/platinum-p59-v2.json
-    - assets/fonts/OFL-Inter.txt
+    - assets/songbook/koke-songbook-v7.json
+    - assets/fonts/OFL-Kanit.txt
   fonts:
-    - family: Inter
+    - family: Kanit
       fonts:
-        - asset: assets/fonts/Inter.ttf
+        - asset: assets/fonts/Kanit-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Kanit-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Kanit-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Kanit-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

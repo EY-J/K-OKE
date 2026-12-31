@@ -1,3 +1,6 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'koke_theme.dart';
@@ -45,11 +48,11 @@ abstract final class KokeNotice {
     KokeNoticeTone.error => colors.error,
   };
 
-  static IconData icon(KokeNoticeTone tone) => switch (tone) {
-    KokeNoticeTone.success => Icons.check_circle_outline_rounded,
-    KokeNoticeTone.warning => Icons.warning_amber_rounded,
-    KokeNoticeTone.error => Icons.error_outline_rounded,
-    KokeNoticeTone.info => Icons.info_outline_rounded,
+  static FaIconData icon(KokeNoticeTone tone) => switch (tone) {
+    KokeNoticeTone.success => FontAwesomeIcons.solidCircleCheck,
+    KokeNoticeTone.warning => FontAwesomeIcons.triangleExclamation,
+    KokeNoticeTone.error => FontAwesomeIcons.circleExclamation,
+    KokeNoticeTone.info => FontAwesomeIcons.circleInfo,
   };
 
   static Duration duration(KokeNoticeTone tone) => switch (tone) {
@@ -223,7 +226,12 @@ abstract final class KokeNotice {
             mainAxisAlignment: MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Icon(icon(tone), color: noticeAccent, size: 21),
+              SizedBox.square(
+                dimension: 21,
+                child: Center(
+                  child: FaIcon(icon(tone), color: noticeAccent, size: 21),
+                ),
+              ),
               const SizedBox(width: iconGap),
               Expanded(
                 child: DefaultTextStyle.merge(
@@ -312,34 +320,141 @@ class KokeStateTransition extends StatelessWidget {
   );
 }
 
-/// Full-screen modal transition shared by Songbook, Remote, Queue and Connect.
-Future<T?> showKokeScreen<T>(BuildContext context, WidgetBuilder builder) =>
-    showGeneralDialog<T>(
+final _modalBlur = ImageFilter.blur(sigmaX: 6, sigmaY: 6);
+
+mixin _KokeModalBarrier<T> on ModalRoute<T> {
+  bool get blurBackground => true;
+
+  @override
+  Widget buildModalBarrier() {
+    final barrier = super.buildModalBarrier();
+    // Covered routes keep their scrims and dismissal behavior without adding blur.
+    if (!blurBackground || !isCurrent || offstage) return barrier;
+    return ClipRect(child: BackdropFilter(filter: _modalBlur, child: barrier));
+  }
+}
+
+class _KokeScreenRoute<T> extends RawDialogRoute<T> with _KokeModalBarrier<T> {
+  _KokeScreenRoute({
+    required super.pageBuilder,
+    required super.transitionDuration,
+    required super.transitionBuilder,
+    required super.barrierDismissible,
+    required this.blurBackground,
+  }) : super(barrierLabel: 'Close screen');
+
+  @override
+  final bool blurBackground;
+}
+
+class _KokeDialogRoute<T> extends DialogRoute<T> with _KokeModalBarrier<T> {
+  _KokeDialogRoute({
+    required super.context,
+    required super.builder,
+    required super.themes,
+    required super.barrierColor,
+    required super.barrierDismissible,
+  }) : super(traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop);
+}
+
+class _KokeSheetRoute<T> extends ModalBottomSheetRoute<T>
+    with _KokeModalBarrier<T> {
+  _KokeSheetRoute({
+    required super.builder,
+    required super.capturedThemes,
+    required super.isScrollControlled,
+    required super.useSafeArea,
+    required super.showDragHandle,
+    required super.backgroundColor,
+    required super.shape,
+    required super.clipBehavior,
+    required super.barrierLabel,
+    required super.barrierOnTapHint,
+    required super.modalBarrierColor,
+  });
+}
+
+Future<T?> showKokeDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return navigator.push(
+    _KokeDialogRoute<T>(
       context: context,
-      barrierLabel: 'Close screen',
-      barrierDismissible: false,
-      transitionDuration: KokeMotion.duration(context, KokeMotion.screen),
-      pageBuilder: (routeContext, _, _) => builder(routeContext),
-      transitionBuilder: (routeContext, animation, _, child) => FadeTransition(
-        opacity: animation,
-        child: KokeMotion.reduced(routeContext)
-            ? child
-            : SlideTransition(
-                position:
-                    Tween<Offset>(
-                      begin: const Offset(0, .045),
-                      end: Offset.zero,
-                    ).animate(
-                      CurvedAnimation(
-                        parent: animation,
-                        curve: KokeMotion.enter,
-                        reverseCurve: KokeMotion.exit,
-                      ),
+      builder: builder,
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      barrierColor: DialogTheme.of(context).barrierColor ??
+          Theme.of(context).dialogTheme.barrierColor ??
+          Colors.black54,
+      barrierDismissible: barrierDismissible,
+    ),
+  );
+}
+
+Future<T?> showKokeBottomSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool useSafeArea = false,
+  bool? showDragHandle,
+  Color? backgroundColor,
+  ShapeBorder? shape,
+  Clip? clipBehavior,
+}) {
+  final navigator = Navigator.of(context);
+  final localizations = MaterialLocalizations.of(context);
+  return navigator.push(
+    _KokeSheetRoute<T>(
+      builder: builder,
+      capturedThemes: InheritedTheme.capture(from: context, to: navigator.context),
+      isScrollControlled: isScrollControlled,
+      useSafeArea: useSafeArea,
+      showDragHandle: showDragHandle,
+      backgroundColor: backgroundColor,
+      shape: shape,
+      clipBehavior: clipBehavior,
+      barrierLabel: localizations.scrimLabel,
+      barrierOnTapHint: localizations.scrimOnTapHint(localizations.bottomSheetLabel),
+      modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
+    ),
+  );
+}
+
+/// Shared transition for K-OKE dialogs and full-screen modals.
+Future<T?> showKokeScreen<T>(
+  BuildContext context,
+  WidgetBuilder builder, {
+  bool barrierDismissible = false,
+  bool blurBackground = true,
+}) => Navigator.of(context, rootNavigator: true).push(
+  _KokeScreenRoute<T>(
+    barrierDismissible: barrierDismissible,
+    blurBackground: blurBackground,
+    transitionDuration: KokeMotion.duration(context, KokeMotion.screen),
+    pageBuilder: (routeContext, _, _) => builder(routeContext),
+    transitionBuilder: (routeContext, animation, _, child) => FadeTransition(
+      opacity: animation,
+      child: KokeMotion.reduced(routeContext)
+          ? child
+          : SlideTransition(
+              position:
+                  Tween<Offset>(
+                    begin: const Offset(0, .045),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: KokeMotion.enter,
+                      reverseCurve: KokeMotion.exit,
                     ),
-                child: child,
-              ),
-      ),
-    );
+                  ),
+              child: child,
+            ),
+    ),
+  ),
+);
 
 PageRoute<T> kokePageRoute<T>(BuildContext context, WidgetBuilder builder) =>
     PageRouteBuilder<T>(

@@ -1,12 +1,17 @@
 import 'dart:async';
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'connection_modal.dart' show ConnectionPhase;
 import 'feasibility/shared_session.dart';
 import 'queue_wait_estimate.dart';
 import 'koke_motion.dart';
 import 'koke_theme.dart';
 import 'koke_skeleton.dart';
+import 'koke_content_state.dart';
+import 'koke_ui_tokens.dart';
+import 'song_row.dart';
 import 'songbook/songbook_repository.dart';
 import 'songbook/song_display.dart';
 
@@ -33,12 +38,7 @@ String remoteTime(int milliseconds) {
     channel: item.channel,
     catalogMatch: catalogMatch,
   );
-  return (
-    title: display.title,
-    metadata: display.artist.isNotEmpty
-        ? display.artist
-        : item.singerName.trim(),
-  );
+  return (title: display.title, metadata: display.artist);
 }
 
 /// Split either video-title order only when the offline catalog confirms the
@@ -116,7 +116,7 @@ class _RemoteConnectionMessage {
 
   final String title;
   final String description;
-  final IconData icon;
+  final FaIconData icon;
   final String? action;
   final bool progress;
   final bool failure;
@@ -135,7 +135,7 @@ class _RemoteConnectionMessage {
       return const _RemoteConnectionMessage(
         'Secure connection needs attention',
         'Open Connection and join again with a fresh TV invitation.',
-        Icons.verified_user_outlined,
+        FontAwesomeIcons.shieldHalved,
         action: 'Open Connection',
         failure: true,
       );
@@ -145,7 +145,7 @@ class _RemoteConnectionMessage {
         return const _RemoteConnectionMessage(
           'Unable to sync with TV',
           'Open Connection to refresh the latest TV playback state.',
-          Icons.sync_problem_rounded,
+          FontAwesomeIcons.triangleExclamation,
           action: 'Open Connection',
           failure: true,
         );
@@ -154,7 +154,7 @@ class _RemoteConnectionMessage {
         return const _RemoteConnectionMessage(
           'Syncing with TV...',
           'Waiting for the latest playback state from your TV.',
-          Icons.sync_rounded,
+          FontAwesomeIcons.arrowsRotate,
           action: 'Open Connection',
           progress: true,
         );
@@ -162,39 +162,44 @@ class _RemoteConnectionMessage {
       return const _RemoteConnectionMessage(
         'Shared controls unavailable',
         'TV shared controls are awaiting owner activation.',
-        Icons.tv_off_rounded,
+        FontAwesomeIcons.plugCircleXmark,
       );
     }
     if (error.isNotEmpty) {
       return const _RemoteConnectionMessage(
         'Unable to connect',
         'Make sure your phone and TV are connected to the same Wi-Fi network.',
-        Icons.wifi_off_rounded,
+        FontAwesomeIcons.linkSlash,
         action: 'Open Connection',
         failure: true,
       );
     }
-    if (session.state == 'reconnecting' || session.state == 'joining') {
-      return const _RemoteConnectionMessage(
-        'Reconnecting to TV...',
+    final phase = ConnectionPhase.from(session);
+    if (phase == ConnectionPhase.reconnecting ||
+        phase == ConnectionPhase.connecting) {
+      return _RemoteConnectionMessage(
+        phase == ConnectionPhase.connecting
+            ? 'Connecting to TV...'
+            : 'Reconnecting to TV...',
         'Make sure your TV is turned on and connected to Wi-Fi.',
-        Icons.wifi_find_rounded,
+        FontAwesomeIcons.wifi,
         progress: true,
       );
     }
     return const _RemoteConnectionMessage(
       'TV not connected',
       'Connect to your TV to start controlling playback.',
-      Icons.tv_off_rounded,
+      FontAwesomeIcons.plugCircleXmark,
       action: 'Connect to TV',
     );
   }
 }
 
 Future<bool> _confirmClear(BuildContext context, {int? remoteCount}) async =>
-    await showDialog<bool>(
+    await showKokeDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
+        scrollable: true,
         title: Text(
           remoteCount == null
               ? 'Clear upcoming queue?'
@@ -213,6 +218,7 @@ Future<bool> _confirmClear(BuildContext context, {int? remoteCount}) async =>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
+            style: KokeButtons.destructiveFilled(dialog),
             child: Text(remoteCount == null ? 'CLEAR QUEUE' : 'Clear upcoming'),
           ),
         ],
@@ -223,69 +229,37 @@ Future<bool> _confirmClear(BuildContext context, {int? remoteCount}) async =>
 Widget _action({
   required BuildContext context,
   required Key key,
-  required IconData icon,
+  required FaIconData icon,
   required String label,
   required bool enabled,
   required VoidCallback onTap,
-  double height = 78,
-  Color? accent,
   bool stopStyle = false,
 }) {
   final colors = KokeColors.of(context);
-  final baseStyle = OutlinedButton.styleFrom(
-    minimumSize: Size.fromHeight(height),
-    foregroundColor: accent ?? colors.remoteSecondaryIcon,
-    backgroundColor: colors.surface,
-    side: BorderSide(color: colors.border),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-  );
-  final style = stopStyle
-      ? baseStyle.copyWith(
-          animationDuration: KokeMotion.duration(
-            context,
-            KokeButtonFeedback.transition,
-          ),
-          backgroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
-            if (states.contains(WidgetState.disabled)) {
-              return colors.stopDisabledSurface;
-            }
-            return states.contains(WidgetState.pressed)
-                ? colors.stopPressedSurface
-                : colors.stopSurface;
-          }),
-          foregroundColor: WidgetStateProperty.resolveWith<Color?>(
-            (states) => states.contains(WidgetState.disabled)
-                ? colors.stopDisabledForeground
-                : colors.stopForeground,
-          ),
-          side: WidgetStateProperty.resolveWith<BorderSide?>(
-            (states) => BorderSide(
-              color: states.contains(WidgetState.disabled)
-                  ? colors.stopDisabledBorder
-                  : colors.stopBorder,
-            ),
-          ),
-          overlayColor: KokeButtonFeedback.overlay(colors.stopForeground),
-        )
-      : baseStyle;
+  final accent = stopStyle ? colors.stopForeground : colors.remoteSecondaryIcon;
   return KokePressScale(
     enabled: enabled,
-    child: OutlinedButton(
+    child: TextButton(
       key: key,
       onPressed: enabled ? onTap : null,
-      style: style,
+      style: TextButton.styleFrom(
+        minimumSize: const Size.fromHeight(KokeButtons.target),
+        foregroundColor: accent,
+        disabledForegroundColor: stopStyle
+            ? colors.stopDisabledForeground
+            : colors.muted.withValues(alpha: 0.65),
+        backgroundColor: Colors.transparent,
+        padding: const EdgeInsets.symmetric(
+          horizontal: KokeSpace.xs,
+          vertical: KokeSpace.sm,
+        ),
+      ).copyWith(overlayColor: KokeButtonFeedback.overlay(accent)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 23),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
+          FaIcon(icon, size: 23),
+          const SizedBox(height: KokeSpace.xs),
+          Text(label, textAlign: TextAlign.center),
         ],
       ),
     ),
@@ -326,80 +300,51 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
     }
   }
 
-  Widget connectionCard(
+  Widget connectionPrompt(
     BuildContext context,
     _RemoteConnectionMessage message,
   ) {
     final colors = KokeColors.of(context);
+    final type = Theme.of(context).textTheme;
     final accent = message.failure ? colors.errorText : colors.cyan;
-    return Container(
+    return Column(
       key: const Key('remote_connection_status'),
-      margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: colors.surfaceAlt,
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(message.icon, color: accent, size: 21),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  message.title,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(color: colors.text),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  message.description,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: colors.muted),
-                ),
-                if (message.progress) ...[
-                  const SizedBox(height: 9),
-                  SizedBox(
-                    width: 90,
-                    child: LinearProgressIndicator(
-                      key: const Key('remote_connection_progress'),
-                      value: KokeMotion.reduced(context) ? 0.5 : null,
-                      minHeight: 2,
-                      color: colors.cyan,
-                      backgroundColor: colors.surfaceAlt,
-                    ),
-                  ),
-                ],
-                if (message.action != null &&
-                    widget.onOpenConnection != null) ...[
-                  const SizedBox(height: 9),
-                  TextButton(
-                    key: const Key('remote_open_connection'),
-                    onPressed: openConnection,
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.cyan,
-                      padding: const EdgeInsets.symmetric(horizontal: 0),
-                    ),
-                    child: Text(message.action!),
-                  ),
-                ],
-              ],
+      children: [
+        FaIcon(message.icon, size: 30, color: accent),
+        const SizedBox(height: KokeSpace.lg),
+        Text(
+          message.title,
+          textAlign: TextAlign.center,
+          style: type.titleLarge?.copyWith(color: colors.text),
+        ),
+        const SizedBox(height: KokeSpace.sm),
+        Text(
+          message.description,
+          textAlign: TextAlign.center,
+          style: type.bodyMedium?.copyWith(color: colors.muted),
+        ),
+        if (message.progress) ...[
+          const SizedBox(height: KokeSpace.lg),
+          SizedBox(
+            width: 90,
+            child: LinearProgressIndicator(
+              key: const Key('remote_connection_progress'),
+              value: KokeMotion.reduced(context) ? 0.5 : null,
+              minHeight: 2,
+              color: colors.cyan,
+              backgroundColor: colors.surfaceAlt,
             ),
           ),
         ],
-      ),
+        if (message.action != null && widget.onOpenConnection != null) ...[
+          const SizedBox(height: KokeSpace.lg),
+          FilledButton(
+            key: const Key('remote_open_connection'),
+            onPressed: openConnection,
+            child: Text(message.action!, textAlign: TextAlign.center),
+          ),
+        ],
+      ],
     );
   }
 
@@ -423,402 +368,347 @@ class _PhoneRemoteScreenState extends State<PhoneRemoteScreen> {
       final authoritative = connected && session.hasAuthoritativeSnapshot;
       final connectionMessage = _RemoteConnectionMessage.forSession(session);
       final current = authoritative && playback.title != null;
-      final awaitingSnapshot =
-          session.credential != null &&
-          !session.hasAuthoritativeSnapshot &&
-          playback.title == null &&
-          session.upcoming.isEmpty &&
-          const {'joining', 'reconnecting', 'joined'}.contains(session.state);
       final playing = current && playback.status == 'playing';
+      final canPlayPause =
+          !busy && (playing ? session.canWrite : _playEnabled(session));
+      final canAdvance = session.canWrite && session.upcoming.isNotEmpty;
+      final canSeek = session.canWrite && current && playback.durationMs > 0;
+      final queueCount = authoritative ? session.upcoming.length : 0;
+      final artist = playback.artist.isNotEmpty
+          ? playback.artist
+          : playback.channel;
+      final singer = playback.singerName.trim();
       final progress = current && playback.durationMs > 0
           ? (playback.positionMs / playback.durationMs)
                 .clamp(0.0, 1.0)
                 .toDouble()
           : 0.0;
+      final colors = KokeColors.of(context);
+      final type = Theme.of(context).textTheme;
+      final secondary = type.bodyMedium?.copyWith(color: colors.muted);
+      final phase = ConnectionPhase.from(session);
+      final (statusLabel, dotColor) = switch (phase) {
+        ConnectionPhase.connected => ('Connected', colors.connected),
+        ConnectionPhase.connecting || ConnectionPhase.reconnecting => (
+          phase.label,
+          KokeNotice.accent(KokeNoticeTone.warning, colors: colors),
+        ),
+        ConnectionPhase.notPaired ||
+        ConnectionPhase.pairedOffline => ('Offline', colors.muted),
+      };
+      final stackedHeader = MediaQuery.textScalerOf(context).scale(16) >= 24;
+      final status = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FaIcon(FontAwesomeIcons.solidCircle, size: 7, color: dotColor),
+          const SizedBox(width: KokeSpace.sm),
+          Flexible(
+            child: Text(
+              statusLabel,
+              style: type.labelMedium?.copyWith(color: colors.muted),
+            ),
+          ),
+        ],
+      );
       return Scaffold(
-        backgroundColor: KokeColors.of(context).background,
+        backgroundColor: colors.background,
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+                padding: const EdgeInsets.fromLTRB(
+                  KokeSpace.xl,
+                  KokeSpace.sm,
+                  KokeSpace.xl,
+                  KokeSpace.xxl,
+                ),
                 children: [
                   Row(
                     children: [
                       IconButton(
-                        tooltip: 'Close remote',
+                        tooltip: 'Back',
                         onPressed: widget.onClose,
-                        icon: Icon(Icons.close_rounded),
+                        icon: FaIcon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? FontAwesomeIcons.arrowRight
+                              : FontAwesomeIcons.arrowLeft,
+                          size: 20,
+                        ),
                       ),
-                      Icon(
-                        Icons.tv_rounded,
-                        color: KokeColors.of(context).cyan,
-                      ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: KokeSpace.xs),
                       Expanded(
-                        child: Text(
-                          'TV Remote',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
+                        child: Text('Remote', style: type.headlineMedium),
                       ),
-                      Icon(
-                        Icons.circle_rounded,
-                        size: 10,
-                        color: connected
-                            ? KokeColors.of(context).cyan
-                            : KokeColors.of(context).muted,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        connected ? 'Connected' : 'Offline',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: connected
-                              ? KokeColors.of(context).cyan
-                              : KokeColors.of(context).muted,
-                        ),
-                      ),
+                      if (!stackedHeader) status,
                     ],
                   ),
-                  const SizedBox(height: 18),
-                  KokeStateTransition(
-                    stateKey: current
-                        ? (playback.playbackId ?? 'current-song')
-                        : awaitingSnapshot
-                        ? 'awaiting-snapshot'
-                        : 'no-current-song',
-                    child: awaitingSnapshot
-                        ? const KokeSkeletonRows(
-                            count: 1,
-                            kind: KokeSkeletonKind.queue,
-                          )
-                        : Container(
-                            key: const Key('remote_now_playing'),
-                            constraints: const BoxConstraints(minHeight: 104),
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: KokeColors.of(context).surface,
-                              borderRadius: BorderRadius.circular(17),
-                              border: Border.all(
-                                color: KokeColors.of(context).border,
+                  if (stackedHeader)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: status,
+                    ),
+                  const SizedBox(height: KokeSpace.xxl),
+                  if (current) ...[
+                    KokeStateTransition(
+                      stateKey: playback.playbackId ?? 'current-song',
+                      child: Column(
+                        key: const Key('remote_now_playing'),
+                        children: [
+                          Text(
+                            'NOW PLAYING',
+                            style: type.labelMedium?.copyWith(
+                              color: colors.muted,
+                            ),
+                          ),
+                          const SizedBox(height: KokeSpace.sm),
+                          Text(
+                            playback.title!,
+                            textAlign: TextAlign.center,
+                            style: type.titleLarge,
+                          ),
+                          if (artist.isNotEmpty) ...[
+                            const SizedBox(height: KokeSpace.xs),
+                            Text(
+                              artist,
+                              textAlign: TextAlign.center,
+                              style: secondary,
+                            ),
+                          ],
+                          if (singer.isNotEmpty) ...[
+                            const SizedBox(height: KokeSpace.xs),
+                            Text(
+                              'Singing: $singer',
+                              textAlign: TextAlign.center,
+                              style: type.bodySmall?.copyWith(
+                                color: colors.muted,
                               ),
                             ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    color: KokeColors.of(context).surfaceAlt,
-                                    borderRadius: BorderRadius.circular(11),
-                                  ),
-                                  child: Icon(
-                                    Icons.music_note_rounded,
-                                    color: KokeColors.of(context).highlight,
-                                    size: 27,
-                                  ),
-                                ),
-                                const SizedBox(width: 13),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'NOW PLAYING',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: KokeColors.of(context)
-                                                  .muted,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        current
-                                            ? playback.title!
-                                            : 'Nothing is playing',
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              color: KokeColors.of(context)
-                                                  .text,
-                                            ),
-                                      ),
-                                      if (current &&
-                                          (playback.artist.isNotEmpty ||
-                                              playback.channel.isNotEmpty))
-                                        Text(
-                                          playback.artist.isNotEmpty
-                                              ? playback.artist
-                                              : playback.channel,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall
-                                              ?.copyWith(
-                                                color: KokeColors.of(context)
-                                                    .muted,
-                                              ),
-                                        ),
-                                      if (authoritative &&
-                                          !current &&
-                                          session.upcoming.isNotEmpty)
-                                        Text(
-                                          '${session.upcoming.length} ${session.upcoming.length == 1 ? 'song' : 'songs'} in queue',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall
-                                              ?.copyWith(
-                                                color: KokeColors.of(context)
-                                                    .muted,
-                                              ),
-                                        ),
-                                      if (current)
-                                        KokeStateTransition(
-                                          stateKey: playback.status,
-                                          child: Text(
-                                            _status(playback.status),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      playback.status == 'error'
-                                                      ? KokeColors.of(context)
-                                                            .errorText
-                                                      : KokeColors.of(context)
-                                                            .cyan,
-                                                ),
-                                          ),
-                                        ),
-                                      if (current &&
-                                          const {
-                                            'loading',
-                                            'buffering',
-                                            'requested_play',
-                                          }.contains(playback.status))
-                                        Padding(
-                                          padding: EdgeInsets.only(top: 5),
-                                          child: SizedBox(
-                                            width: 14,
-                                            height: 14,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                          ],
+                          const SizedBox(height: KokeSpace.sm),
+                          KokeStateTransition(
+                            stateKey: playback.status,
+                            child: Text(
+                              _status(playback.status),
+                              style: type.bodySmall?.copyWith(
+                                color: playback.status == 'error'
+                                    ? colors.errorText
+                                    : colors.cyan,
+                              ),
                             ),
                           ),
-                  ),
-                  const SizedBox(height: 15),
-                  Container(
-                    key: const Key('remote_progress'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 13,
+                          if (const {
+                            'loading',
+                            'buffering',
+                            'requested_play',
+                          }.contains(playback.status))
+                            Padding(
+                              padding: const EdgeInsets.only(top: KokeSpace.xs),
+                              child: SizedBox.square(
+                                dimension: 14,
+                                child: CircularProgressIndicator(
+                                  value: KokeMotion.reduced(context)
+                                      ? 0.5
+                                      : null,
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                    decoration: BoxDecoration(
-                      color: KokeColors.of(context).surface,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
+                    const SizedBox(height: KokeSpace.xl),
+                    Column(
+                      key: const Key('remote_progress'),
                       children: [
-                        Text(
-                          current ? remoteTime(playback.positionMs) : '0:00',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: KokeColors.of(context).muted),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TweenAnimationBuilder<double>(
-                            duration: KokeMotion.duration(
-                              context,
-                              KokeMotion.standard,
-                            ),
-                            tween: Tween(begin: 0, end: progress),
-                            builder: (context, value, _) =>
-                                LinearProgressIndicator(
-                                  value: value,
-                                  minHeight: 6,
-                                  color: current
-                                      ? KokeColors.of(context).cyan
-                                      : KokeColors.of(context).muted,
-                                  backgroundColor: KokeColors.of(context)
-                                      .surfaceAlt,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
+                        TweenAnimationBuilder<double>(
+                          duration: KokeMotion.duration(
+                            context,
+                            KokeMotion.standard,
                           ),
+                          tween: Tween(begin: 0, end: progress),
+                          builder: (context, value, _) =>
+                              LinearProgressIndicator(
+                                value: value,
+                                minHeight: 6,
+                                color: colors.cyan,
+                                backgroundColor: colors.surfaceAlt,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
                         ),
-                        const SizedBox(width: 10),
-                        Text(
-                          current ? remoteTime(playback.durationMs) : '0:00',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: KokeColors.of(context).muted),
+                        const SizedBox(height: KokeSpace.sm),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                remoteTime(playback.positionMs),
+                                style: type.bodySmall?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ),
+                            Flexible(
+                              child: Text(
+                                remoteTime(playback.durationMs),
+                                style: type.bodySmall?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ),
-                  if (connectionMessage != null)
-                    connectionCard(context, connectionMessage),
-                  const SizedBox(height: 22),
-                  Row(
-                    key: const Key('remote_primary_controls'),
-                    children: [
-                      Expanded(
-                        child: _action(
-                          context: context,
-                          key: const Key('remote_replay'),
-                          icon: Icons.replay_rounded,
-                          label: 'Restart',
-                          height: 82,
-                          enabled: session.canWrite && current && !busy,
-                          onTap: () => send(session.replay),
+                  ] else if (authoritative) ...[
+                    Text(
+                      'Nothing is playing',
+                      textAlign: TextAlign.center,
+                      style: type.titleLarge,
+                    ),
+                    const SizedBox(height: KokeSpace.sm),
+                    Text(
+                      canAdvance
+                          ? 'Play the next song from the queue.'
+                          : 'Open the queue to see upcoming songs.',
+                      textAlign: TextAlign.center,
+                      style: secondary,
+                    ),
+                  ],
+                  if (connectionMessage != null) ...[
+                    if (authoritative) const SizedBox(height: KokeSpace.xl),
+                    connectionPrompt(context, connectionMessage),
+                  ],
+                  if (current || (authoritative && canAdvance)) ...[
+                    const SizedBox(height: KokeSpace.xxl),
+                    Row(
+                      key: const Key('remote_primary_controls'),
+                      children: [
+                        Expanded(
+                          child: _action(
+                            context: context,
+                            key: const Key('remote_replay'),
+                            icon: FontAwesomeIcons.arrowRotateLeft,
+                            label: 'Restart',
+                            enabled: session.canWrite && current && !busy,
+                            onTap: () => send(session.replay),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 84,
-                        height: 84,
-                        child: KokePressScale(
-                          enabled: !busy && session.canWrite,
-                          child: FilledButton(
-                            key: const Key('remote_play_pause'),
-                            onPressed:
-                                !busy &&
-                                    (playing
-                                        ? session.canWrite
-                                        : _playEnabled(session))
-                                ? () => send(
-                                    playing ? session.pause : session.play,
-                                  )
-                                : null,
-                            style: FilledButton.styleFrom(
-                              shape: const CircleBorder(),
-                              backgroundColor: KokeColors.of(context).cyan,
-                              foregroundColor: KokeColors.of(context)
-                                  .background,
-                              padding: EdgeInsets.zero,
-                            ),
-                            child: AnimatedSwitcher(
-                              duration: KokeMotion.duration(
-                                context,
-                                KokeMotion.fast,
+                        const SizedBox(width: KokeSpace.sm),
+                        Expanded(
+                          child: Center(
+                            child: SizedBox.square(
+                              dimension: 80,
+                              child: KokePressScale(
+                                enabled: canPlayPause,
+                                child: FilledButton(
+                                  key: const Key('remote_play_pause'),
+                                  onPressed: canPlayPause
+                                      ? () => send(
+                                          playing
+                                              ? session.pause
+                                              : session.play,
+                                        )
+                                      : null,
+                                  style: FilledButton.styleFrom(
+                                    shape: const CircleBorder(),
+                                    backgroundColor: colors.cyan,
+                                    foregroundColor: colors.onAccent,
+                                    padding: EdgeInsets.zero,
+                                  ),
+                                  child: AnimatedSwitcher(
+                                    duration: KokeMotion.duration(
+                                      context,
+                                      KokeMotion.fast,
+                                    ),
+                                    child: FaIcon(
+                                      key: ValueKey(playing),
+                                      playing
+                                          ? FontAwesomeIcons.pause
+                                          : FontAwesomeIcons.play,
+                                      size: 34,
+                                      semanticLabel: playing ? 'Pause' : 'Play',
+                                    ),
+                                  ),
+                                ),
                               ),
-                              child: Icon(
-                                key: ValueKey(playing),
-                                playing
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                size: 34,
-                                semanticLabel: playing ? 'Pause' : 'Play',
-                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _action(
-                          context: context,
-                          key: const Key('remote_next'),
-                          icon: Icons.skip_next_rounded,
-                          label: 'Next',
-                          height: 82,
-                          enabled:
-                              session.canWrite &&
-                              session.upcoming.isNotEmpty &&
-                              !busy,
-                          onTap: () => send(session.next),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    key: const Key('remote_secondary_controls'),
-                    children: [
-                      Expanded(
-                        child: _action(
-                          context: context,
-                          key: const Key('remote_seek_back'),
-                          icon: Icons.fast_rewind_rounded,
-                          label: '-10 sec',
-                          enabled:
-                              session.canWrite &&
-                              current &&
-                              playback.durationMs > 0 &&
-                              !busy,
-                          onTap: () => send(() => session.seek(-10000)),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _action(
-                          context: context,
-                          key: const Key('remote_stop'),
-                          icon: Icons.stop_rounded,
-                          label: 'Stop',
-                          stopStyle: true,
-                          enabled: session.canWrite && current && !busy,
-                          onTap: () => send(session.stop),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _action(
-                          context: context,
-                          key: const Key('remote_seek_forward'),
-                          icon: Icons.fast_forward_rounded,
-                          label: '+10 sec',
-                          enabled:
-                              session.canWrite &&
-                              current &&
-                              playback.durationMs > 0 &&
-                              !busy,
-                          onTap: () => send(() => session.seek(10000)),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  SizedBox(
-                    width: double.infinity,
-                    child: KokePressScale(
-                      child: OutlinedButton.icon(
-                        key: const Key('remote_open_queue'),
-                        onPressed: widget.onOpenQueue,
-                        icon: Icon(Icons.queue_music_rounded, size: 20),
-                        label: AnimatedSwitcher(
-                          duration: KokeMotion.duration(
-                            context,
-                            KokeMotion.fast,
-                          ),
-                          child: Text(
-                            'OPEN QUEUE (${authoritative ? session.upcoming.length : 0})',
-                            key: ValueKey(
-                              authoritative ? session.upcoming.length : 0,
-                            ),
+                        const SizedBox(width: KokeSpace.sm),
+                        Expanded(
+                          child: _action(
+                            context: context,
+                            key: const Key('remote_next'),
+                            icon: FontAwesomeIcons.forwardStep,
+                            label: 'Next',
+                            enabled: canAdvance && !busy,
+                            onTap: () => send(session.next),
                           ),
                         ),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(50),
-                          foregroundColor: KokeColors.of(context).cyan,
-                          side: BorderSide(
-                            color: KokeColors.of(context).border,
+                      ],
+                    ),
+                  ],
+                  if (current) ...[
+                    const SizedBox(height: KokeSpace.lg),
+                    Row(
+                      key: const Key('remote_secondary_controls'),
+                      children: [
+                        Expanded(
+                          child: _action(
+                            context: context,
+                            key: const Key('remote_seek_back'),
+                            icon: FontAwesomeIcons.backward,
+                            label: '-10 sec',
+                            enabled: canSeek && !busy,
+                            onTap: () => send(() => session.seek(-10000)),
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                        ),
+                        const SizedBox(width: KokeSpace.sm),
+                        Expanded(
+                          child: _action(
+                            context: context,
+                            key: const Key('remote_stop'),
+                            icon: FontAwesomeIcons.stop,
+                            label: 'Stop',
+                            stopStyle: true,
+                            enabled: session.canWrite && current && !busy,
+                            onTap: () => send(session.stop),
                           ),
+                        ),
+                        const SizedBox(width: KokeSpace.sm),
+                        Expanded(
+                          child: _action(
+                            context: context,
+                            key: const Key('remote_seek_forward'),
+                            icon: FontAwesomeIcons.forward,
+                            label: '+10 sec',
+                            enabled: canSeek && !busy,
+                            onTap: () => send(() => session.seek(10000)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: KokeSpace.xxl),
+                  KokePressScale(
+                    child: OutlinedButton.icon(
+                      key: const Key('remote_open_queue'),
+                      onPressed: widget.onOpenQueue,
+                      icon: FaIcon(FontAwesomeIcons.listUl, size: 20),
+                      label: AnimatedSwitcher(
+                        duration: KokeMotion.duration(context, KokeMotion.fast),
+                        child: Text(
+                          'Open Queue ($queueCount)',
+                          key: ValueKey(queueCount),
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        foregroundColor: colors.cyan,
+                        side: BorderSide(color: colors.border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(KokeSpace.lg),
                         ),
                       ),
                     ),
@@ -839,6 +729,9 @@ class PhoneQueueScreen extends StatefulWidget {
     required this.session,
     required this.onCommand,
     required this.onClose,
+    this.onOpenSearch,
+    this.onOpenSongbook,
+    this.onOpenConnection,
     this.openRepository,
     this.durationLookup,
     this.durationCache,
@@ -847,6 +740,9 @@ class PhoneQueueScreen extends StatefulWidget {
   final SharedSessionConnection session;
   final RemoteCommand onCommand;
   final VoidCallback onClose;
+  final VoidCallback? onOpenSearch;
+  final VoidCallback? onOpenSongbook;
+  final VoidCallback? onOpenConnection;
   final Future<SongbookReader> Function()? openRepository;
   final QueueDurationLookup? durationLookup;
   final QueueDurationCache? durationCache;
@@ -1128,12 +1024,63 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
     await send(() => widget.session.reorderUpcoming(ids));
   }
 
+  Widget _readyToSing(BuildContext context) {
+    final colors = KokeColors.of(context);
+    final type = Theme.of(context).textTheme;
+    return Align(
+      alignment: const Alignment(0, -.28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FaIcon(FontAwesomeIcons.listUl, size: 52, color: colors.cyan),
+          const SizedBox(height: KokeSpace.xxl),
+          Text(
+            'Ready to sing?',
+            textAlign: TextAlign.center,
+            style: type.headlineSmall,
+          ),
+          const SizedBox(height: KokeSpace.sm),
+          Text(
+            'Add your first song to the queue.',
+            textAlign: TextAlign.center,
+            style: type.bodyMedium?.copyWith(color: colors.muted),
+          ),
+          if (widget.onOpenSearch != null) ...[
+            const SizedBox(height: KokeSpace.xxl),
+            FilledButton.icon(
+              icon: const FaIcon(FontAwesomeIcons.magnifyingGlass, size: 20),
+              label: const Text('Search songs', textAlign: TextAlign.center),
+              style: KokeButtons.primary(colors),
+              onPressed: widget.onOpenSearch,
+            ),
+          ],
+          if (widget.onOpenSongbook != null) ...[
+            const SizedBox(height: KokeSpace.md),
+            TextButton(
+              onPressed: widget.onOpenSongbook,
+              style: KokeButtons.text(colors),
+              child: const Text('Open Songbook', textAlign: TextAlign.center),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.session,
     builder: (context, _) {
       final session = widget.session;
       final playback = session.playback;
+      final noUpcoming = session.upcoming.isEmpty;
+      final readyToSing =
+          session.hasAuthoritativeSnapshot &&
+          session.state == 'joined' &&
+          playback.title == null &&
+          playback.playbackId == null &&
+          playback.status == 'idle' &&
+          noUpcoming;
       final currentDisplay = playback.title == null
           ? null
           : songDisplay(
@@ -1141,22 +1088,14 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
               artist: playback.artist,
               channel: playback.channel,
             );
-      final currentArtist = currentDisplay == null
-          ? ''
-          : (currentDisplay.artist.isNotEmpty
-                ? currentDisplay.artist
-                : playback.singerName.trim());
-      final durations =
-          (widget.durationLookup == null ? widget.durationCache : null)
-              ?.currentDurations(
-                session.upcoming.map((item) => item.videoId),
-              ) ??
-          _durations;
+      final stackedHeader = MediaQuery.textScalerOf(context).scale(16) >= 32;
+      final currentArtist = currentDisplay?.artist ?? '';
       final awaitingSnapshot =
           session.credential != null &&
           !session.hasAuthoritativeSnapshot &&
           playback.title == null &&
           session.upcoming.isEmpty &&
+          (session.state != 'joined' || session.error == null) &&
           const {'joining', 'reconnecting', 'joined'}.contains(session.state);
       return Scaffold(
         backgroundColor: KokeColors.of(context).background,
@@ -1167,19 +1106,22 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      KokeSpace.xl, KokeSpace.sm, KokeSpace.xl, 0,
+                    ),
                     child: Row(
                       children: [
                         IconButton(
-                          tooltip: 'Close queue',
+                          tooltip: 'Back',
                           onPressed: widget.onClose,
-                          icon: Icon(Icons.close_rounded),
+                          icon: FaIcon(
+                            Directionality.of(context) == TextDirection.rtl
+                                ? FontAwesomeIcons.arrowRight
+                                : FontAwesomeIcons.arrowLeft,
+                            size: 20,
+                          ),
                         ),
-                        Icon(
-                          Icons.queue_music_rounded,
-                          color: KokeColors.of(context).cyan,
-                        ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: KokeSpace.xs),
                         Expanded(
                           child: Text(
                             'Queue',
@@ -1191,266 +1133,244 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                   ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+                      padding: EdgeInsets.fromLTRB(
+                        readyToSing ? KokeSpace.xxl : 18,
+                        KokeSpace.md,
+                        readyToSing ? KokeSpace.xxl : 18,
+                        18,
+                      ),
                       child: CustomScrollView(
-                        slivers: [
+                        slivers: readyToSing
+                            ? [
+                                SliverFillRemaining(
+                                  hasScrollBody: false,
+                                  child: _readyToSing(context),
+                                ),
+                              ]
+                            : [
                           SliverToBoxAdapter(
                             child: SizedBox(
                               width: double.infinity,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  KokeStateTransition(
-                                    stateKey:
-                                        playback.playbackId ??
-                                        'no-current-song',
-                                    child: Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: KokeColors.of(context).surface,
-                                        borderRadius: BorderRadius.circular(15),
-                                        border: Border.all(
-                                          color: playback.title == null
-                                              ? KokeColors.of(context).border
-                                              : KokeColors.of(context).cyan,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.music_note_rounded,
-                                            color: KokeColors.of(context)
-                                                .highlight,
-                                            size: 24,
+                                  if (session.hasAuthoritativeSnapshot || playback.title != null) ...[
+                                    KokeStateTransition(
+                                      stateKey:
+                                          playback.playbackId ??
+                                          'no-current-song',
+                                      child: Container(
+                                        padding: const EdgeInsets.all(KokeSpace.lg),
+                                        decoration: BoxDecoration(
+                                          color: KokeColors.of(context).surface,
+                                          borderRadius: BorderRadius.circular(15),
+                                          border: Border.all(
+                                            color: playback.title == null
+                                                ? KokeColors.of(context).border
+                                                : KokeColors.of(context).cyan,
                                           ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  'NOW PLAYING',
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .labelSmall
-                                                      ?.copyWith(
-                                                        color:
-                                                            playback.title ==
-                                                                null
-                                                            ? KokeColors.of(
-                                                                context,
-                                                              ).muted
-                                                            : KokeColors.of(
-                                                                context,
-                                                              ).cyan,
-                                                      ),
-                                                ),
-                                                Text(
-                                                  currentDisplay?.title ??
-                                                      'Nothing is playing',
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .titleMedium
-                                                      ?.copyWith(
-                                                        color:
-                                                            playback.title ==
-                                                                null
-                                                            ? KokeColors.of(
-                                                                context,
-                                                              ).muted
-                                                            : KokeColors.of(
-                                                                context,
-                                                              ).text,
-                                                      ),
-                                                ),
-                                                if (currentArtist.isNotEmpty)
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment: CrossAxisAlignment.center,
+                                          children: [
+                                            FaIcon(
+                                              FontAwesomeIcons.music,
+                                              color: KokeColors.of(context)
+                                                  .highlight,
+                                              size: 24,
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
                                                   Text(
-                                                    currentArtist,
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
+                                                    'NOW PLAYING',
                                                     style: Theme.of(context)
                                                         .textTheme
-                                                        .bodySmall
+                                                        .labelSmall
                                                         ?.copyWith(
-                                                          color: KokeColors.of(
-                                                            context,
-                                                          ).muted,
+                                                          color:
+                                                              playback.title ==
+                                                                  null
+                                                              ? KokeColors.of(
+                                                                  context,
+                                                                ).muted
+                                                              : KokeColors.of(
+                                                                  context,
+                                                                ).cyan,
                                                         ),
                                                   ),
-                                              ],
+                                                  if (currentDisplay != null)
+                                                    Text(
+                                                      currentDisplay.title,
+                                                      semanticsLabel: playback.title,
+                                                      maxLines: currentArtist.isEmpty ? 2 : 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: Theme.of(context).textTheme.titleMedium,
+                                                    )
+                                                  else
+                                                    const SongRowText.title(
+                                                      'Nothing is playing',
+                                                      muted: true,
+                                                    ),
+                                                  if (currentArtist.isNotEmpty) ...[
+                                                    const SizedBox(height: KokeSpace.xs),
+                                                    Text(
+                                                      currentArtist,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: Theme.of(context).textTheme.bodySmall,
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
                                             ),
-                                          ),
-                                          if (playback.title != null) ...[
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              remoteTime(playback.positionMs),
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall
-                                                  ?.copyWith(
-                                                    color: KokeColors.of(
-                                                      context,
-                                                    ).muted,
-                                                  ),
-                                            ),
+                                            if (playback.title != null) ...[
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                remoteTime(playback.positionMs),
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: KokeColors.of(
+                                                        context,
+                                                      ).muted,
+                                                    ),
+                                              ),
+                                            ],
                                           ],
-                                        ],
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  SizedBox(
-                                    key: const Key('queue_up_next_header'),
-                                    width: double.infinity,
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Row(
+                                    const SizedBox(height: KokeSpace.lg),
+                                  ],
+                                  if (session.hasAuthoritativeSnapshot || awaitingSnapshot || session.upcoming.isNotEmpty) ...[
+                                    Padding(
+                                      key: const Key('queue_up_next_header'),
+                                      padding: const EdgeInsets.symmetric(horizontal: KokeSpace.md),
+                                      child: Builder(
+                                        builder: (context) {
+                                          final count = session.upcoming.length;
+                                          final heading = Row(
                                             children: [
                                               Flexible(
                                                 child: Text(
-                                                  'UP NEXT',
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .titleLarge,
+                                                  'Up Next',
+                                                  maxLines: stackedHeader ? null : 1,
+                                                  overflow: stackedHeader
+                                                      ? null
+                                                      : TextOverflow.ellipsis,
+                                                  style: Theme.of(context).textTheme.titleLarge,
                                                 ),
                                               ),
-                                              if (session
-                                                  .upcoming
-                                                  .isNotEmpty) ...[
-                                                const SizedBox(width: 8),
+                                              if (count > 0) ...[
+                                                const SizedBox(width: KokeSpace.sm),
                                                 AnimatedSwitcher(
-                                                  key: const Key(
-                                                    'queue_count_badge',
-                                                  ),
-                                                  duration: KokeMotion.duration(
-                                                    context,
-                                                    KokeMotion.fast,
-                                                  ),
+                                                  key: const Key('queue_count_badge'),
+                                                  duration: KokeMotion.duration(context, KokeMotion.fast),
                                                   child: Container(
-                                                    key: ValueKey(
-                                                      session.upcoming.length,
-                                                    ),
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 8,
-                                                          vertical: 3,
-                                                        ),
+                                                    key: ValueKey(count),
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                                     decoration: BoxDecoration(
-                                                      color: KokeColors.of(
-                                                        context,
-                                                      ).surfaceAlt,
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            9,
-                                                          ),
+                                                      color: KokeColors.of(context).surfaceAlt,
+                                                      borderRadius: BorderRadius.circular(9),
                                                     ),
                                                     child: Text(
-                                                      '${session.upcoming.length}',
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .labelSmall
-                                                          ?.copyWith(
-                                                            color:
-                                                                KokeColors.of(
-                                                                  context,
-                                                                ).cyan,
-                                                          ),
+                                                      '$count',
+                                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                                        color: KokeColors.of(context).cyan,
+                                                        fontWeight: KokeType.numericWeight,
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
                                               ],
                                             ],
-                                          ),
-                                        ),
-                                        if (session.upcoming.isNotEmpty)
-                                          const SizedBox(width: 8),
-                                        if (session.upcoming.isNotEmpty)
-                                          SizedBox(
-                                            width: 104,
+                                          );
+                                          if (count == 0) return heading;
+                                          final clearAll = SizedBox(
+                                            width: stackedHeader ? null : 104,
                                             child: TextButton(
                                               key: const Key('queue_clear_all'),
-                                              onPressed:
-                                                  session.canWrite && !busy
-                                                  ? clear
-                                                  : null,
-                                              style: TextButton.styleFrom(
-                                                minimumSize: const Size(0, 48),
-                                                padding: const EdgeInsets.only(
-                                                  left: 4,
+                                              onPressed: session.canWrite && !busy ? clear : null,
+                                              style: KokeButtons.destructive(context).copyWith(
+                                                alignment: AlignmentDirectional.centerEnd,
+                                                padding: const WidgetStatePropertyAll(
+                                                  EdgeInsetsDirectional.only(start: KokeSpace.xs),
                                                 ),
-                                                foregroundColor: KokeColors.of(
-                                                  context,
-                                                ).errorText,
                                               ),
-                                              child: Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.end,
-                                                children: [
-                                                  Icon(
-                                                    Icons
-                                                        .delete_outline_rounded,
-                                                    size: 18,
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  Flexible(
-                                                    child: FittedBox(
-                                                      fit: BoxFit.scaleDown,
-                                                      child: Text(
-                                                        'Clear all',
-                                                        maxLines: 1,
-                                                        style: Theme.of(context)
-                                                            .textTheme
-                                                            .labelLarge,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
+                                              child: const Text('Clear all', textAlign: TextAlign.end),
                                             ),
+                                          );
+                                          return stackedHeader
+                                              ? Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                                  children: [heading, clearAll],
+                                                )
+                                              : Row(
+                                                  children: [
+                                                    Expanded(child: heading),
+                                                    const SizedBox(width: KokeSpace.sm),
+                                                    clearAll,
+                                                  ],
+                                                );
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                  ],
+                                  if (awaitingSnapshot)
+                                    const KokeSkeletonRows(
+                                      count: 3,
+                                      kind: KokeSkeletonKind.queue,
+                                    )
+                                  else if (!session.hasAuthoritativeSnapshot) ...[
+                                    KokeContentState(
+                                      icon: session.state == 'joined'
+                                          ? FontAwesomeIcons.triangleExclamation
+                                          : FontAwesomeIcons.plugCircleXmark,
+                                      title: session.state != 'joined'
+                                          ? 'TV not connected'
+                                          : session.error == null
+                                          ? 'Syncing with TV…'
+                                          : 'Queue couldn’t sync',
+                                      description: session.upcoming.isEmpty
+                                          ? 'Open Connection to see the shared queue.'
+                                          : 'Showing the last queue received from your TV.',
+                                    ),
+                                    if (session.state != 'joined' && widget.onOpenConnection != null)
+                                      Align(
+                                        alignment: AlignmentDirectional.centerStart,
+                                        child: TextButton(
+                                          onPressed: widget.onOpenConnection,
+                                          child: const Text('Open Connection'),
+                                        ),
+                                      ),
+                                  ] else if (noUpcoming)
+                                    Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      spacing: KokeSpace.sm,
+                                      children: [
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(vertical: KokeSpace.sm),
+                                          child: Text(
+                                            'No upcoming songs',
+                                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                              color: KokeColors.of(context).muted,
+                                            ),
+                                          ),
+                                        ),
+                                        if (widget.onOpenSearch != null)
+                                          TextButton(
+                                            onPressed: widget.onOpenSearch,
+                                            child: const Text('Search songs'),
                                           ),
                                       ],
                                     ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  KokeStateTransition(
-                                    stateKey: awaitingSnapshot
-                                        ? 'queue-loading'
-                                        : session.upcoming.isEmpty
-                                        ? 'queue-empty'
-                                        : 'queue-filled',
-                                    child: awaitingSnapshot
-                                        ? const KokeSkeletonRows(
-                                            count: 3,
-                                            kind: KokeSkeletonKind.queue,
-                                          )
-                                        : session.upcoming.isEmpty
-                                        ? Padding(
-                                            padding: EdgeInsets.symmetric(
-                                              vertical: 22,
-                                            ),
-                                            child: Text(
-                                              'No upcoming songs',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall
-                                                  ?.copyWith(
-                                                    color: KokeColors.of(
-                                                      context,
-                                                    ).muted,
-                                                  ),
-                                            ),
-                                          )
-                                        : const SizedBox.shrink(),
-                                  ),
                                 ],
                               ),
                             ),
@@ -1466,6 +1386,10 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                                   session.participantId != null &&
                                   item.addedById.isNotEmpty &&
                                   item.addedById == session.participantId;
+                              final owner = item.addedByName.trim();
+                              final addedBy = owner.isNotEmpty
+                                  ? owner
+                                  : item.singerName.trim();
                               final display = queueCardDisplay(
                                 item,
                                 catalogMatch:
@@ -1473,230 +1397,185 @@ class _PhoneQueueScreenState extends State<PhoneQueueScreen>
                               );
                               return Container(
                                 key: Key('queue_item_${item.id}'),
-                                margin: const EdgeInsets.only(bottom: 12),
+                                margin: const EdgeInsets.only(bottom: KokeSpace.md),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
+                                  horizontal: KokeSpace.lg,
+                                  vertical: 14,
                                 ),
                                 decoration: BoxDecoration(
                                   color: KokeColors.of(context).surface,
-                                  borderRadius: BorderRadius.circular(13),
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Container(
-                                      key: Key('queue_number_${item.id}'),
-                                      width: 28,
-                                      height: 28,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: KokeColors.of(context)
-                                            .surfaceAlt,
-                                        borderRadius: BorderRadius.circular(7),
-                                      ),
-                                      child: Text(
-                                        '${index + 1}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: KokeColors.of(context)
-                                                  .highlight,
-                                            ),
-                                      ),
+                                child: SongCardLayout(
+                                  leading: Container(
+                                    key: Key('queue_number_${item.id}'),
+                                    width: 28,
+                                    height: 28,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: KokeColors.of(context)
+                                          .surfaceAlt,
+                                      borderRadius: BorderRadius.circular(KokeSpace.sm),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        key: Key('queue_details_${item.id}'),
+                                    child: Text(
+                                      '${index + 1}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            fontWeight: KokeType.numericWeight,
+                                            color: KokeColors.of(context)
+                                                .highlight,
+                                          ),
+                                    ),
+                                  ),
+                                  details: Column(
+                                    key: Key('queue_details_${item.id}'),
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        key: Key('queue_title_${item.id}'),
+                                        mainAxisSize: MainAxisSize.min,
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Row(
-                                            key: Key('queue_title_${item.id}'),
-                                            mainAxisSize: MainAxisSize.min,
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Flexible(
-                                                fit: FlexFit.loose,
+                                          Flexible(
+                                            fit: FlexFit.loose,
+                                            child: Text(
+                                              display.title,
+                                              semanticsLabel: item.title,
+                                              maxLines: display.metadata.isEmpty ? 2 : 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context).textTheme.titleSmall,
+                                            ),
+                                          ),
+                                          if (own)
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.only(
+                                                    left: 6,
+                                                    top: 2,
+                                                  ),
+                                              child: Container(
+                                                key: Key(
+                                                  'queue_you_${item.id}',
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 4,
+                                                      vertical: 2,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      KokeColors.of(context)
+                                                          .connected
+                                                          .withValues(
+                                                            alpha: 0.14,
+                                                          ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        5,
+                                                      ),
+                                                ),
                                                 child: Text(
-                                                  display.title,
-                                                  maxLines: 3,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                                                  'YOU',
                                                   style: Theme.of(context)
                                                       .textTheme
-                                                      .titleMedium,
-                                                ),
-                                              ),
-                                              if (own)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        left: 6,
-                                                        top: 2,
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        color:
+                                                            KokeColors.of(
+                                                              context,
+                                                            ).connected,
                                                       ),
-                                                  child: Container(
-                                                    key: Key(
-                                                      'queue_you_${item.id}',
-                                                    ),
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 4,
-                                                          vertical: 2,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color:
-                                                          KokeColors.of(context)
-                                                              .connected
-                                                              .withValues(
-                                                                alpha: 0.14,
-                                                              ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            5,
-                                                          ),
-                                                    ),
-                                                    child: Text(
-                                                      'YOU',
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .labelSmall
-                                                          ?.copyWith(
-                                                            color:
-                                                                KokeColors.of(
-                                                                  context,
-                                                                ).connected,
-                                                          ),
-                                                    ),
-                                                  ),
                                                 ),
-                                            ],
-                                          ),
-                                          if (display.metadata.isNotEmpty) ...[
-                                            const SizedBox(height: 5),
-                                            Text(
-                                              display.metadata,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall
-                                                  ?.copyWith(
-                                                    color: KokeColors.of(
-                                                      context,
-                                                    ).muted,
-                                                  ),
+                                              ),
                                             ),
-                                          ],
-                                          if (own) ...[
-                                            const SizedBox(height: 4),
-                                            Row(
-                                              children: [
-                                                Icon(
-                                                  Icons.schedule_rounded,
-                                                  size: 13,
-                                                  color: KokeColors.of(context)
-                                                      .muted,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Flexible(
-                                                  child: Text(
-                                                    queueWaitLabel(
-                                                      queue: session.upcoming,
-                                                      targetId: item.id,
-                                                      playback: playback,
-                                                      durations: durations,
-                                                      now: DateTime.now(),
-                                                      connected: session
-                                                          .hasAuthoritativeSnapshot,
-                                                    ),
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall
-                                                        ?.copyWith(
-                                                          color: KokeColors.of(
-                                                            context,
-                                                          ).muted,
-                                                        ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
                                         ],
                                       ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    SizedBox(
-                                      key: Key('queue_actions_${item.id}'),
-                                      width: own ? 100 : 48,
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.end,
-                                        children: [
-                                          ReorderableDragStartListener(
-                                            index: index,
-                                            enabled:
-                                                session.canWrite &&
-                                                !busy &&
-                                                session.upcoming.length > 1,
-                                            child: Tooltip(
-                                              message: 'Drag to reorder',
-                                              child: SizedBox(
-                                                key: Key(
-                                                  'queue_drag_${item.id}',
-                                                ),
-                                                width: 48,
-                                                height: 48,
-                                                child: Center(
-                                                  child: Icon(
-                                                    Icons.drag_handle_rounded,
-                                                    size: 20,
-                                                    color: KokeColors.of(
-                                                      context,
-                                                    ).muted,
-                                                  ),
+                                      if (display.metadata.isNotEmpty) ...[
+                                        const SizedBox(height: KokeSpace.xs),
+                                        Text(
+                                          display.metadata,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context).textTheme.bodySmall,
+                                        ),
+                                      ],
+                                      if (!own && addedBy.isNotEmpty) ...[
+                                        const SizedBox(height: KokeSpace.xs),
+                                        Text(
+                                          'Added by $addedBy',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context).textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  actions: SizedBox(
+                                    key: Key('queue_actions_${item.id}'),
+                                    width: own ? 100 : 48,
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.end,
+                                      children: [
+                                        ReorderableDragStartListener(
+                                          index: index,
+                                          enabled:
+                                              session.canWrite &&
+                                              !busy &&
+                                              session.upcoming.length > 1,
+                                          child: Tooltip(
+                                            message: 'Drag to reorder',
+                                            child: SizedBox(
+                                              key: Key(
+                                                'queue_drag_${item.id}',
+                                              ),
+                                              width: 48,
+                                              height: 48,
+                                              child: Center(
+                                                child: FaIcon(
+                                                  FontAwesomeIcons.gripLines,
+                                                  size: 20,
+                                                  color: KokeColors.of(
+                                                    context,
+                                                  ).muted,
                                                 ),
                                               ),
                                             ),
                                           ),
-                                          if (own) ...[
-                                            const SizedBox(width: 4),
-                                            IconButton(
-                                              tooltip: 'Remove your song',
-                                              constraints:
-                                                  const BoxConstraints.tightFor(
-                                                    width: 48,
-                                                    height: 48,
-                                                  ),
-                                              padding: EdgeInsets.zero,
-                                              icon: Icon(
-                                                Icons.delete_outline_rounded,
-                                                size: 20,
-                                                color: KokeColors.of(context)
-                                                    .errorText,
-                                              ),
-                                              onPressed:
-                                                  session.canWrite && !busy
-                                                  ? () => send(
-                                                      () => session
-                                                          .removeUpcoming(
-                                                            item.id,
-                                                          ),
-                                                    )
-                                                  : null,
+                                        ),
+                                        if (own) ...[
+                                          const SizedBox(width: 4),
+                                          IconButton(
+                                            tooltip: 'Remove your song',
+                                            constraints:
+                                                const BoxConstraints.tightFor(
+                                                  width: 48,
+                                                  height: 48,
+                                                ),
+                                            padding: EdgeInsets.zero,
+                                            style: KokeButtons.destructive(context),
+                                            icon: const FaIcon(
+                                              FontAwesomeIcons.solidTrashCan,
+                                              size: 20,
                                             ),
-                                          ],
+                                            onPressed:
+                                                session.canWrite && !busy
+                                                ? () => send(
+                                                    () => session
+                                                        .removeUpcoming(
+                                                          item.id,
+                                                        ),
+                                                  )
+                                                : null,
+                                          ),
                                         ],
-                                      ),
+                                      ],
                                     ),
-                                  ],
+                                  ),
                                 ),
                               );
                             },

@@ -1,3 +1,4 @@
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -40,20 +41,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     (
       title: 'Connect your TV',
       description: 'Scan the QR code displayed on your TV.',
-      icon: Icons.qr_code_2_rounded,
-      badge: Icons.smartphone_rounded,
+      icon: FontAwesomeIcons.qrcode,
+      badge: FontAwesomeIcons.mobileScreenButton,
     ),
     (
       title: 'Find your song',
       description: 'Search for your favorites and add them to the queue.',
-      icon: Icons.queue_music_rounded,
-      badge: Icons.search_rounded,
+      icon: FontAwesomeIcons.listUl,
+      badge: FontAwesomeIcons.magnifyingGlass,
     ),
     (
       title: 'Sing together',
       description: 'Invite friends, take turns, and enjoy karaoke together.',
-      icon: Icons.mic_none_rounded,
-      badge: Icons.people_outline_rounded,
+      icon: FontAwesomeIcons.microphone,
+      badge: FontAwesomeIcons.users,
     ),
   ];
 
@@ -163,7 +164,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                       style: text.headlineLarge,
                                     ),
                                   ),
-                                  const SizedBox(height: KokeSpace.sm),
+                                  const SizedBox(height: KokeSpace.md),
                                   Text(
                                     slide.description,
                                     textAlign: TextAlign.center,
@@ -263,8 +264,8 @@ class _OnboardingArtwork extends StatelessWidget {
     required this.height,
   });
 
-  final IconData icon;
-  final IconData badge;
+  final FaIconData icon;
+  final FaIconData badge;
   final double height;
 
   @override
@@ -280,43 +281,13 @@ class _OnboardingArtwork extends StatelessWidget {
             height: 188,
             child: Stack(
               children: [
-                Center(
-                  child: Container(
-                    width: 166,
-                    height: 166,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colors.cyan.withValues(alpha: .08),
-                    ),
-                  ),
+                Align(
+                  alignment: const Alignment(-.24, -.17),
+                  child: FaIcon(icon, size: 65, color: colors.cyan),
                 ),
                 Align(
-                  alignment: const Alignment(-.35, -.2),
-                  child: Container(
-                    width: 142,
-                    height: 102,
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: colors.border),
-                    ),
-                    child: Icon(icon, size: 65, color: colors.cyan),
-                  ),
-                ),
-                Align(
-                  alignment: const Alignment(.74, .66),
-                  child: Container(
-                    width: 66,
-                    height: 66,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(19),
-                      border: Border.all(
-                        color: colors.cyan.withValues(alpha: .4),
-                      ),
-                    ),
-                    child: Icon(badge, size: 35, color: colors.cyan),
-                  ),
+                  alignment: const Alignment(.55, .46),
+                  child: FaIcon(badge, size: 35, color: colors.muted),
                 ),
               ],
             ),

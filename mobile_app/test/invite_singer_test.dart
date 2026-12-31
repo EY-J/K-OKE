@@ -56,7 +56,6 @@ void main() {
         home: ConnectionModal(
           session: session,
           onScanQr: () {},
-          onPasteQr: () {},
           onReconnect: () {},
           onLeave: () {},
           onClose: () {},
