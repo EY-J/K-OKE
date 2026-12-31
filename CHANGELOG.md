@@ -1,6 +1,8 @@
 # Changelog
 
-## Phone 1.0.12 and TV 0.5.9 — Local device-acceptance builds (2026-12-31)
+## Phone 1.0.12 and TV 0.5.9 — Device-acceptance pre-release (2026-12-31)
+
+[GitHub pre-release and downloads](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.31-rc1).
 
 - Switched Phone and TV typography to bundled Kanit. Phone uses Font Awesome Classic Solid with an outlined heart for unfavorited songs. Refined the welcome and consent screens, navigation cards, search results and states, and TV pairing instructions.
 - Improved the Phone Songbook and Connection modals, invitation presentation, and QR and PIN flow feedback. The Connection screen shows pairing and reconnect status, preserves nickname editing, and uses the existing scan and upload paths.

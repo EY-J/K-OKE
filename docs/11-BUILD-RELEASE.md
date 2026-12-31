@@ -4,7 +4,7 @@
 
 Phone 1.0.12 (code 13) and TV 0.5.9 (code 10) are the signed candidates for physical testing. The local `releases/2026-12-31/` folder holds the two APKs, checksums, release notes and the device test guide. Back up both Phone Release output paths and the TV Release output before a rebuild. Keep APKs and local release records outside Git.
 
-Use the production signing helper below, then verify the package IDs, versions, SHA-256 and original certificates before copying the files. Check that the APKs are non-debuggable, that both contain the licensed Kanit fonts, and that the only active Phone Songbook asset is v7 with 52,601 entries and a matching source hash. The TV uses its active LAN IPv4 address on port 8766 on physical hardware. Confirm live Release YouTube access and physical playback during acceptance. The published downloads remain the earlier candidates.
+Use the production signing helper below, then verify the package IDs, versions, SHA-256 and original certificates before copying the files. Check that the APKs are non-debuggable, that both contain the licensed Kanit fonts, and that the only active Phone Songbook asset is v7 with 52,601 entries and a matching source hash. The TV uses its active LAN IPv4 address on port 8766 on physical hardware. Confirm live Release YouTube access and physical playback during acceptance. The [GitHub device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.31-rc1) provides the same verified APKs.
 
 ## Previous device-acceptance release (2026-12-18)
 

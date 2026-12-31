@@ -1,8 +1,6 @@
 # Install K-OKE on Android TV
 
-For controlled manual testing with the December 31 local candidate, use `releases/2026-12-31/K-OKE-TV-v0.5.9.apk` and the accompanying local installation guide. Install over an existing compatible Release copy. During acceptance, verify the TV stays on past its normal screen timeout while playing, and confirm picture and audio on the target device.
-
-The TV app requires an **Android TV or Google TV device running Android 6.0 or newer**. Download the [K-OKE TV 0.5.8 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc1/K-OKE-TV-0.5.8.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.25-rc1). The Phone APK is a different file.
+The TV app requires an **Android TV or Google TV device running Android 6.0 or newer**. Download the [K-OKE TV 0.5.9 APK](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.31-rc1/K-OKE-TV-v0.5.9.apk) from the [device-acceptance pre-release](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.31-rc1). The Phone APK is a different file.
 
 ## Install and open
 
@@ -16,7 +14,7 @@ Guests can add eligible songs without an Owner PIN or separate activation step. 
 
 ## Xiaomi Mi TV Stick
 
-A Xiaomi Mi TV Stick is a possible Android TV target, but **physical-device acceptance has not been completed**. To transfer the APK with Send files to TV:
+TV 0.5.9 installed in place and launched on a physical Xiaomi TV. Full physical-device acceptance, including TV sleep behavior, picture and audio, remains pending. To transfer the APK with Send files to TV:
 
 1. Install **Send files to TV** on the stick and on the Android phone that will send the file.
 2. Download the TV APK from the release page to the sending phone.

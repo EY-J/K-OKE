@@ -4,12 +4,12 @@ K-OKE brings karaoke to your Android phone and TV. Use your phone to find songs,
 
 ## Download
 
-These are published device acceptance candidates. Physical-device testing is pending, and the source can be newer than the downloads.
+These signed [device-acceptance builds](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.31-rc1) are available for manual installation. Full physical-device acceptance is pending.
 
 | Device | APK |
 | --- | --- |
-| Android phone | [K-OKE Phone 1.0.11](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc2/K-OKE-PHONE-1.0.11.apk) |
-| Android TV or Google TV | [K-OKE TV 0.5.8](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.25-rc1/K-OKE-TV-0.5.8.apk) |
+| Android phone | [K-OKE Phone 1.0.12](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.31-rc1/K-OKE-Phone-v1.0.12.apk) |
+| Android TV or Google TV | [K-OKE TV 0.5.9](https://github.com/EY-J/K-OKE/releases/download/koke-2026.12.31-rc1/K-OKE-TV-v0.5.9.apk) |
 
 See the [Phone installation guide](docs/04-PHONE-INSTALLATION.md) and [TV installation guide](docs/05-TV-INSTALLATION.md), including Xiaomi Mi TV Stick transfer steps. K-OKE requires Android 7.0 or newer on phones and Android 6.0 or newer on TV devices. Both devices need internet and a local network that allows them to communicate.
 

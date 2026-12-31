@@ -1,5 +1,9 @@
 # K-OKE project status
 
+## Published device-acceptance pre-release (2026-12-31)
+
+[Phone 1.0.12 (code 13) and TV 0.5.9 (code 10)](https://github.com/EY-J/K-OKE/releases/tag/koke-2026.12.31-rc1) were published from commit 63263a7aeee8593e612985a4609b41d5201cf475. Both GitHub asset hashes match the verified local APKs. The signed TV upgraded in place from 0.5.7 on the physical Xiaomi TV and launched successfully. Phone installation and full physical pairing, live YouTube and playback acceptance remain pending.
+
 ## New Year's Eve pre-release audit (2026-12-31)
 
 **GO for local signed device-acceptance APK generation and controlled physical testing. Physical event readiness remains pending.** Recommended candidates are Phone 1.0.12 (code 13, already configured locally) and TV 0.5.9 (code 10, proposed for the local TV changes after published 0.5.8). No version or application source changes were made.
